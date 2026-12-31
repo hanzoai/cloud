@@ -111,7 +111,7 @@ func misfiled(path, app string) (string, bool) {
 		// /v1/email and /v1/tel are folded into notify (Wave 2).
 		return r, false
 	case app == "auto" && (r == "/v1/autopilot" || r == "/v1/inbox"):
-		// /v1/autopilot (IFTTT rules) and /v1/inbox (Unified Inbox, HIP-1452) are
+		// /v1/autopilot (flows, routines, rules) and /v1/inbox (Unified Inbox, HIP-1452) are
 		// canonical resource planes hosted by auto over its single store.
 		return r, false
 	case app == "compute" && (r == "/v1/gpus" || r == "/v1/devices" || r == "/v1/link" || r == "/v1/node"):

@@ -16,9 +16,9 @@ package auto
 // refused rather than allowed to move it. Nobody lists another member's jobs — not
 // an org admin — and a job recorded for nobody is listed to nobody.
 //
-//	✓ GET /v1/auto/jobs        your jobs, newest first, across every product
-//	✓ GET /v1/auto/jobs/:id    one
-//	  GET /v1/auto/events      the same rows, live, as Server-Sent Events
+//	✓ GET /v1/autopilot/jobs        your jobs, newest first, across every product
+//	✓ GET /v1/autopilot/jobs/:id    one
+//	  GET /v1/autopilot/events      the same rows, live, as Server-Sent Events
 
 import (
 	"bufio"
@@ -747,12 +747,12 @@ var (
 )
 
 func init() {
-	spec.Register("/v1/auto/events", http.MethodGet, nil, spec.Bytes{Type: "text/event-stream"})
-	spec.Describe("/v1/auto/events", http.MethodGet,
+	spec.Register("/v1/autopilot/events", http.MethodGet, nil, spec.Bytes{Type: "text/event-stream"})
+	spec.Describe("/v1/autopilot/events", http.MethodGet,
 		"Stream your jobs and automations as they change, as Server-Sent Events",
 		"Holds one text/event-stream open and writes a frame each time one of your jobs or automations "+
-			"changes: `event: job` with the job as GET /v1/auto/jobs/{id} answers it, and `event: automation` "+
-			"with the automation as GET /v1/auto/automations/{id} answers it. Only your own rows are sent; "+
+			"changes: `event: job` with the job as GET /v1/autopilot/jobs/{id} answers it, and `event: automation` "+
+			"with the automation as GET /v1/autopilot/routines/{id} answers it. Only your own rows are sent; "+
 			"another member's never are. Authenticate with `Authorization: Bearer` — a fetch-based reader, "+
 			"since a browser EventSource cannot set it. A `: ping` comment is written every 15 seconds, and "+
 			"the server closes the stream after 15 minutes; reconnect and re-read the lists. Frames carry no "+

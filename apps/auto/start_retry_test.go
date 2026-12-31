@@ -66,10 +66,10 @@ func scripted(t *testing.T, answers ...error) *scriptedStart {
 // begin makes an automation and one of its runs, and starts that run.
 func begin(t *testing.T, app *zip.App) (AgentStarted, string, error) {
 	t.Helper()
-	a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+	a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 		"name": "Ideas", "instructions": "Draft ideas.",
 	}))
-	run := decode[runStarted](t, req(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)).Run
+	run := decode[runStarted](t, req(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)).Run
 	got, err := StartAgentActivity(context.Background(), AgentStart{Owner: "acme", FlowID: a.ID, RunID: run.ID})
 	return got, run.ID, err
 }

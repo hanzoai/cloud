@@ -2,7 +2,7 @@ package provider
 
 // key_actions_test.go proves the declarative keySpec connectors are real in
 // both invocation surfaces: an ActionFor/run action and script.Run (the plane's
-// POST /v1/auto/provider/:id/run).
+// POST /v1/autopilot/provider/:id/run).
 
 import (
 	"context"
@@ -33,7 +33,7 @@ func TestAPIKeyConnectorsAreRunnableAndShopifyExecutes(t *testing.T) {
 		t.Fatal("github must remain excluded from WithActions()")
 	}
 	if !script.Has("shopify") {
-		t.Fatal("script.Has(shopify) = false, want true so POST /v1/auto/provider/shopify/run works")
+		t.Fatal("script.Has(shopify) = false, want true so POST /v1/autopilot/provider/shopify/run works")
 	}
 	// Every keySpec connector is runnable through the native runner and offers
 	// the generic request in the action registry.
@@ -99,7 +99,7 @@ func TestAPIKeyConnectorsAreRunnableAndShopifyExecutes(t *testing.T) {
 		t.Fatalf("unexpected result: %#v", res)
 	}
 
-	// 2. Execute via script.Run (POST /v1/auto/provider/shopify/run path).
+	// 2. Execute via script.Run (POST /v1/autopilot/provider/shopify/run path).
 	gotHeaderShopify, gotPath = "", ""
 	out, err := script.Run(context.Background(), "carbondistrict", "shopify", "api_request", map[string]any{
 		"adminToken": "shpat_runner_token_999999",

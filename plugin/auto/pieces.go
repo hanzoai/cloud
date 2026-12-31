@@ -12,7 +12,7 @@ import (
 // holds the org's credential — the registry's action asks it over the plane —
 // so no credential and no runner is installed here. The programs are, for the
 // one route that runs an action with a credential its caller supplies
-// (/v1/auto/provider/:id/run).
+// (/v1/autopilot/provider/:id/run).
 func init() {
 	go catalog.Load()
 	script.Install(catalog.Program, catalog.Programs())

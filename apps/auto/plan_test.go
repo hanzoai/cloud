@@ -83,8 +83,8 @@ func TestTheFreePlanPaysOrIsAskedToUpgrade(t *testing.T) {
 		if he := refusal(t, err); he.Status != http.StatusPaymentRequired || he.Code != "paid_plan_required" {
 			t.Fatalf("an unfunded free org = %+v", he)
 		}
-		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{"name": "a", "instructions": "x"}))
-		run := ask(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)
+		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{"name": "a", "instructions": "x"}))
+		run := ask(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)
 		if run.Code != http.StatusPaymentRequired || !strings.Contains(string(run.Body), "paid_plan_required") {
 			t.Fatalf("Run now on an unfunded free org = %d %s", run.Code, run.Body)
 		}
@@ -119,9 +119,9 @@ func TestASkippedStartGivesItsRunBack(t *testing.T) {
 		taken := planned(t, true, &client.Allowance{Plan: "pro", Limit: 50, Used: 1}, false)
 		engineFor(ctx, t, "acme")
 		devPlane(t, client.TurnEvents{})
-		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{"name": "a", "instructions": "x"}))
-		first := ask(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)
-		second := decode[runStarted](t, ask(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil))
+		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{"name": "a", "instructions": "x"}))
+		first := ask(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)
+		second := decode[runStarted](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil))
 		if first.Code != http.StatusCreated || second.Run.Status != "skipped" || *taken != 1 {
 			t.Fatalf("first %d, second %+v, counted %d", first.Code, second, *taken)
 		}

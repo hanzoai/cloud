@@ -164,7 +164,7 @@ func FlowRunWorkflow(ctx workflow.Context, in FlowRunInput) (FlowRunResult, erro
 		// would put someone else's words in its person's Dev run.
 		if step.ProviderName == coreProvider && step.ActionName == agentAction {
 			if !in.Exclusive {
-				err := errors.New("an agent step runs only in an automation (/v1/auto/automations)")
+				err := errors.New("an agent step runs only in an automation (/v1/autopilot/routines)")
 				_ = workflow.ExecuteActivity(bkCtx, RecordRunEndActivity, RunEndInput{RunID: runID, Owner: in.Owner, Status: string(RunFailed)}).Get(bkCtx, nil)
 				return FlowRunResult{RunID: runID, Status: RunFailed, Outputs: outputs, Steps: len(outputs)}, err
 			}
@@ -189,7 +189,7 @@ func FlowRunWorkflow(ctx workflow.Context, in FlowRunInput) (FlowRunResult, erro
 		// the accounts it posts to are its person's org's, chosen with its words.
 		if step.ProviderName == coreProvider && step.ActionName == postAction {
 			if !in.Exclusive {
-				err := errors.New("a post step runs only in an automation (/v1/auto/automations)")
+				err := errors.New("a post step runs only in an automation (/v1/autopilot/routines)")
 				_ = workflow.ExecuteActivity(bkCtx, RecordRunEndActivity, RunEndInput{RunID: runID, Owner: in.Owner, Status: string(RunFailed)}).Get(bkCtx, nil)
 				return FlowRunResult{RunID: runID, Status: RunFailed, Outputs: outputs, Steps: len(outputs)}, err
 			}

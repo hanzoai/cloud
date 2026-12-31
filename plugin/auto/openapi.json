@@ -27,447 +27,13 @@
     }
   ],
   "paths": {
-    "/v1/auto/automations": {
-      "get": {
-        "operationId": "get_auto_automations",
-        "summary": "Returns your automations — another member's are never listed.",
-        "description": "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "q",
-            "in": "query",
-            "required": false,
-            "description": "Q keeps the automations whose name or instructions contain it, ignoring case.",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sort",
-            "in": "query",
-            "required": false,
-            "description": "Sort is name, next or updated (the default, newest first).",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "source",
-            "in": "query",
-            "required": false,
-            "description": "Source keeps the automations made in one product: chat, dev, studio or workflow.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.automationPage"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
+    "/v1/autopilot/compile": {
       "post": {
-        "operationId": "post_auto_automations",
-        "summary": "Creates an automation and arms its schedule.",
-        "description": "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
-        "tags": [
-          "auto"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "instructions": "What needs my attention today across calendar, email and messages.",
-                "name": "Daily briefing",
-                "notify": true,
-                "permissions": "ask",
-                "schedule": {
-                  "at": "08:00",
-                  "kind": "weekdays",
-                  "tz": "America/Los_Angeles"
-                }
-              },
-              "schema": {
-                "$ref": "#/components/schemas/auto.automationIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.Automation"
-                }
-              }
-            },
-            "description": "created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/automations/{id}": {
-      "delete": {
-        "operationId": "delete_auto_automations_by_id",
-        "summary": "Deletes an automation, its schedule and its run history, and stops a Dev run it has going.",
-        "description": "Deletes an automation, its schedule and its run history, and\nstops a Dev run it has going. It answers no content.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "get": {
-        "operationId": "get_auto_automations_by_id",
-        "summary": "Returns one automation.",
-        "description": "Returns one automation. A flow of the org that is not an\nautomation, and anything of another org, answers not-found.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.Automation"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "patch": {
-        "operationId": "patch_auto_automations_by_id",
-        "summary": "Changes an automation, for the person it runs as: any field it was created with, and `enabled`, which arms or disarms its schedule.",
-        "description": "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "id": "flow_1",
-                "schedule": {
-                  "at": "16:00",
-                  "day": "fri",
-                  "kind": "weekly",
-                  "tz": "Europe/London"
-                }
-              },
-              "schema": {
-                "$ref": "#/components/schemas/auto.automationPatch"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.Automation"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/automations/{id}/run": {
-      "post": {
-        "operationId": "post_auto_automations_by_id_run",
-        "summary": "Starts one run now, whether or not its schedule is armed.",
-        "description": "Starts one run now, whether or not its schedule is armed. Only\nthe person it runs as may start one; who did is kept. An\nautomation runs one at a time: while a run is going, this records a skipped\nstart and answers it. Every run first asks IAM whether the person it runs as\nis still a member of the org; one who is not makes the run refused and turns\nthe automation off.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          }
-        ],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.runStarted"
-                }
-              }
-            },
-            "description": "created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/automations/{id}/runs": {
-      "get": {
-        "operationId": "get_auto_automations_by_id_runs",
-        "summary": "Returns one automation's runs, newest first, to the person it runs as.",
-        "description": "Returns one automation's runs, newest first, to the person\nit runs as. Each links the\nDev run it started as `transcript`. The optional `limit` bounds the page.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          },
-          {
-            "name": "limit",
-            "in": "query",
-            "required": false,
-            "description": "Limit bounds the page (default 200, maximum 1000).",
-            "schema": {
-              "format": "int64",
-              "type": "integer"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.automationRunPage"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/automations/{id}/runs/{run}/review": {
-      "post": {
-        "operationId": "post_auto_automations_by_id_runs_by_run_review",
-        "summary": "Answers a run that holds a post for review, for the person the automation runs as: `post` true posts it to the automation's accounts and answers the run while it posts; false discards it.",
-        "description": "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "description": "ID is the automation, and Run its run in review, from the path.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "flow_1"
-          },
-          {
-            "name": "run",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "example": "run_1"
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "example": {
-                "id": "flow_1",
-                "post": true,
-                "run": "run_1"
-              },
-              "schema": {
-                "$ref": "#/components/schemas/auto.reviewIn"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.AutomationRun"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/compile": {
-      "post": {
-        "operationId": "post_auto_compile",
+        "operationId": "post_autopilot_compile",
         "summary": "Validates and compiles an IFTTT rule into a canonical /v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without mutating state.",
         "description": "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state.",
         "tags": [
-          "auto"
+          "autopilot"
         ],
         "requestBody": {
           "content": {
@@ -523,11 +89,11 @@
         "x-tool": true
       }
     },
-    "/v1/auto/cron": {
+    "/v1/autopilot/cron": {
       "post": {
-        "operationId": "post_auto_cron",
+        "operationId": "post_autopilot_cron",
         "summary": "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\", \"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field cron expression — in your time zone, and answers the schedule an automation takes, said back in plain words, with when it would first run.",
-        "description": "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\",\n\"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field\ncron expression — in your time zone, and answers the schedule an automation\ntakes, said back in plain words, with when it would first run. Nothing is\ncreated: send the schedule to POST /v1/auto/automations. A phrase that no rule\nreads is read by a model; a phrase that names no schedule answers 422.",
+        "description": "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\",\n\"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field\ncron expression — in your time zone, and answers the schedule an automation\ntakes, said back in plain words, with when it would first run. Nothing is\ncreated: send the schedule to POST /v1/autopilot/routines. A phrase that no rule\nreads is read by a model; a phrase that names no schedule answers 422.",
         "tags": [
           "auto"
         ],
@@ -571,11 +137,11 @@
         "x-tool": true
       }
     },
-    "/v1/auto/events": {
+    "/v1/autopilot/events": {
       "get": {
-        "operationId": "get_auto_events",
+        "operationId": "get_autopilot_events",
         "summary": "Stream your jobs and automations as they change, as Server-Sent Events",
-        "description": "Holds one text/event-stream open and writes a frame each time one of your jobs or automations changes: `event: job` with the job as GET /v1/auto/jobs/{id} answers it, and `event: automation` with the automation as GET /v1/auto/automations/{id} answers it. Only your own rows are sent; another member's never are. Authenticate with `Authorization: Bearer` — a fetch-based reader, since a browser EventSource cannot set it. A `: ping` comment is written every 15 seconds, and the server closes the stream after 15 minutes; reconnect and re-read the lists. Frames carry no `id`: the lists are the truth, and the stream is a live hint over them.",
+        "description": "Holds one text/event-stream open and writes a frame each time one of your jobs or automations changes: `event: job` with the job as GET /v1/autopilot/jobs/{id} answers it, and `event: automation` with the automation as GET /v1/autopilot/routines/{id} answers it. Only your own rows are sent; another member's never are. Authenticate with `Authorization: Bearer` — a fetch-based reader, since a browser EventSource cannot set it. A `: ping` comment is written every 15 seconds, and the server closes the stream after 15 minutes; reconnect and re-read the lists. Frames carry no `id`: the lists are the truth, and the stream is a live hint over them.",
         "tags": [
           "auto"
         ],
@@ -595,9 +161,9 @@
         "x-public": true
       }
     },
-    "/v1/auto/flows": {
+    "/v1/autopilot/flows": {
       "get": {
-        "operationId": "get_auto_flows",
+        "operationId": "get_autopilot_flows",
         "summary": "Returns the caller org's automations, most-recently-updated first.",
         "description": "Returns the caller org's automations, most-recently-updated first. The\noptional `limit` query bounds the page.",
         "tags": [
@@ -641,9 +207,9 @@
         "x-tool": true
       },
       "post": {
-        "operationId": "post_auto_flows",
+        "operationId": "post_autopilot_flows",
         "summary": "Creates an automation and its initial DRAFT version in one call.",
-        "description": "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/auto/flows/{id}/enable does that.",
+        "description": "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/autopilot/flows/{id}/enable does that.",
         "tags": [
           "auto"
         ],
@@ -696,9 +262,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}": {
+    "/v1/autopilot/flows/{id}": {
       "delete": {
-        "operationId": "delete_auto_flows_by_id",
+        "operationId": "delete_autopilot_flows_by_id",
         "summary": "Deletes one automation, its versions and its run history.",
         "description": "Deletes one automation, its versions and its run history. It answers\nno content, and a flow of another org answers not-found.",
         "tags": [
@@ -735,7 +301,7 @@
         "x-tool": true
       },
       "get": {
-        "operationId": "get_auto_flows_by_id",
+        "operationId": "get_autopilot_flows_by_id",
         "summary": "Returns one automation and its latest version.",
         "description": "Returns one automation and its latest version. That is the flow record\nplus the step tree the builder edits; a flow of another org answers not-found.",
         "tags": [
@@ -779,7 +345,7 @@
         "x-tool": true
       },
       "patch": {
-        "operationId": "patch_auto_flows_by_id",
+        "operationId": "patch_autopilot_flows_by_id",
         "summary": "Updates one automation's metadata in place.",
         "description": "Updates one automation's metadata in place. Every field is optional; a\nfield the request omits is left alone. Publishing a version pins which one runs,\nand is refused unless that version belongs to this flow.",
         "tags": [
@@ -837,9 +403,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}/compile": {
+    "/v1/autopilot/flows/{id}/compile": {
       "get": {
-        "operationId": "get_auto_flows_by_id_compile",
+        "operationId": "get_autopilot_flows_by_id_compile",
         "summary": "Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list.",
         "description": "Compiles an existing flow into its canonical /v1/flows\n(hanzo.flow/v1) DAG graph and resolved provider step list.",
         "tags": [
@@ -883,9 +449,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}/disable": {
+    "/v1/autopilot/flows/{id}/disable": {
       "post": {
-        "operationId": "post_auto_flows_by_id_disable",
+        "operationId": "post_autopilot_flows_by_id_disable",
         "summary": "Disarms a flow's trigger and marks it DISABLED.",
         "description": "Disarms a flow's trigger and marks it DISABLED. Its schedule and its\nevent subscriptions are dropped, so a disabled flow is never a live target; runs\nalready in flight are unaffected, and it can still be started on demand.",
         "tags": [
@@ -929,9 +495,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}/enable": {
+    "/v1/autopilot/flows/{id}/enable": {
       "post": {
-        "operationId": "post_auto_flows_by_id_enable",
+        "operationId": "post_autopilot_flows_by_id_enable",
         "summary": "Arms a flow's trigger and marks it ENABLED.",
         "description": "Arms a flow's trigger and marks it ENABLED. A scheduled trigger gets\na durable cron schedule on /v1/tasks; a WEBHOOK trigger gets a subscription in the\nrouting index, so an inbound event starts it; a MANUAL trigger arms nothing and\nstill runs on demand.",
         "tags": [
@@ -975,9 +541,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}/operations": {
+    "/v1/autopilot/flows/{id}/operations": {
       "post": {
-        "operationId": "post_auto_flows_by_id_operations",
+        "operationId": "post_autopilot_flows_by_id_operations",
         "summary": "Edit a flow — rename it, retarget its trigger, or add, move and delete steps",
         "description": "Applies ONE flow operation and answers the thing it changed. The operation is named by `type`, with its arguments under `request`: `CHANGE_NAME`, `UPDATE_TRIGGER`, `ADD_ACTION`, `UPDATE_ACTION`, `MOVE_ACTION`, `DELETE_ACTION` edit the flow's LATEST version and answer with that version, and `CHANGE_STATUS` instead enables or disables the flow and answers with the FLOW. Two response shapes on one address is the rule a reader would otherwise get wrong, and it is why this route is not a typed op.\n\nEdits land on the latest version only — the published version a run executes is untouched until it is republished — and the whole resulting step tree is re-validated against the step-count and size caps after every operation, so a long sequence of `ADD_ACTION` calls cannot grow a flow past a bound one step at a time (422 when it would). Org-scoped and fails closed: a validated principal is required (401 without one), the flow and its version are read under the caller's OWN org so another tenant's id is a 404, and an operation whose `request` does not decode is a 400.",
         "tags": [
@@ -996,9 +562,9 @@
         "x-public": true
       }
     },
-    "/v1/auto/flows/{id}/run": {
+    "/v1/autopilot/flows/{id}/run": {
       "post": {
-        "operationId": "post_auto_flows_by_id_run",
+        "operationId": "post_autopilot_flows_by_id_run",
         "summary": "Starts one durable run of a flow now.",
         "description": "Starts one durable run of a flow now. It runs the flow's published\nversion if one is pinned, else its latest, and answers the run record it created.\nThe run is bounded by the org's per-minute run-start budget and its in-flight\nconcurrency ceiling; over either, or with the engine not ready, no run is started\nand no run id is burned.",
         "tags": [
@@ -1042,9 +608,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/flows/{id}/versions": {
+    "/v1/autopilot/flows/{id}/versions": {
       "get": {
-        "operationId": "get_auto_flows_by_id_versions",
+        "operationId": "get_autopilot_flows_by_id_versions",
         "summary": "Returns one flow's versions, newest first.",
         "description": "Returns one flow's versions, newest first. The optional `limit`\nquery bounds the page.",
         "tags": [
@@ -1098,7 +664,7 @@
         "x-tool": true
       },
       "post": {
-        "operationId": "post_auto_flows_by_id_versions",
+        "operationId": "post_autopilot_flows_by_id_versions",
         "summary": "Adds a new DRAFT version to a flow.",
         "description": "Adds a new DRAFT version to a flow. The version is created invalid\nunless it carries a trigger, and it does not become the running version until it\nis published (PATCH the flow's publishedVersionId) or becomes the latest.",
         "tags": [
@@ -1156,9 +722,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/home": {
+    "/v1/autopilot/home": {
       "get": {
-        "operationId": "get_auto_home",
+        "operationId": "get_autopilot_home",
         "summary": "Returns the continuously synthesized Home Pulse summary: real Needs You / Working / Completed counters, prioritized Inbox attention cards, and Activity / Briefing / Schedule summaries scoped to the authenticated principal's authorized organizations and workspace.",
         "description": "Returns the continuously synthesized Home Pulse summary: real\nNeeds You / Working / Completed counters, prioritized Inbox attention cards,\nand Activity / Briefing / Schedule summaries scoped to the authenticated\nprincipal's authorized organizations and workspace.",
         "tags": [
@@ -1220,9 +786,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/hooks/{source}/{event}": {
+    "/v1/autopilot/hooks/{source}/{event}": {
       "post": {
-        "operationId": "post_auto_hooks_by_source_by_event",
+        "operationId": "post_autopilot_hooks_by_source_by_event",
         "summary": "Fire an event that starts every enabled flow subscribed to it",
         "description": "Delivers one event to the org's automation triggers and answers `{matched:n}` — how many enabled flows had a webhook trigger on this `(source, event)` key and were started by it. A zero match is a success, not an error: nothing was subscribed.\n\nThe path is the trigger key and the JSON object body is the event payload, threaded into each started run as `{{trigger.*}}` with all of its keys intact — which is why this is not a typed op, since a declared input struct would silently DISCARD every payload key it had no field for. Re-delivery is a no-op: an `X-Idempotency-Key` header dedupes, and with none the body is content-hashed instead, so a hammer of identical posts collapses to ONE run rather than minting a fresh one per post. An in-platform producer may propagate `X-Causation-Depth` so a firing that a flow caused is bounded against a loop; an absent or invalid header reads as depth 0, an external origin.\n\nAuthenticated and org-scoped, unlike a provider's public webhook URL: a validated principal is required (401 without one) and the org is that principal's, never the body's, so a producer can only fire into its own tenant's flows. Both path segments are required (400) and a payload over the size limit is a 413.",
         "tags": [
@@ -1249,9 +815,9 @@
         "x-public": true
       }
     },
-    "/v1/auto/inbox": {
+    "/v1/autopilot/inbox": {
       "get": {
-        "operationId": "get_auto_inbox",
+        "operationId": "get_autopilot_inbox",
         "summary": "Lists prioritized Inbox attention cards (decision, todo, read) scoped to the authenticated principal's authorized organizations.",
         "description": "Lists prioritized Inbox attention cards (decision, todo, read)\nscoped to the authenticated principal's authorized organizations.",
         "tags": [
@@ -1367,7 +933,7 @@
         "x-tool": true
       },
       "post": {
-        "operationId": "post_auto_inbox",
+        "operationId": "post_autopilot_inbox",
         "summary": "Creates a decision, todo, or read card in Inbox.",
         "description": "Creates a decision, todo, or read card in Inbox. When type is\ndecision, it validates exact non-wildcard non-prod scope, writes an\nauthoritative approval record in automations_approvals, and durably pauses\nthe task with its continuation payload.",
         "tags": [
@@ -1409,9 +975,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/tasks/{taskId}": {
+    "/v1/autopilot/inbox/tasks/{taskId}": {
       "get": {
-        "operationId": "get_auto_inbox_tasks_by_taskid",
+        "operationId": "get_autopilot_inbox_tasks_by_taskid",
         "summary": "Reads the durable pause/resume continuation state for a task within the caller's acting organization.",
         "description": "Reads the durable pause/resume continuation state for a\ntask within the caller's acting organization.",
         "tags": [
@@ -1454,9 +1020,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/{id}": {
+    "/v1/autopilot/inbox/{id}": {
       "get": {
-        "operationId": "get_auto_inbox_by_id",
+        "operationId": "get_autopilot_inbox_by_id",
         "summary": "Reads one Inbox card by ID within the caller's acting organization.",
         "description": "Reads one Inbox card by ID within the caller's acting organization.",
         "tags": [
@@ -1499,9 +1065,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/{id}/approve": {
+    "/v1/autopilot/inbox/{id}/approve": {
       "post": {
-        "operationId": "post_auto_inbox_by_id_approve",
+        "operationId": "post_autopilot_inbox_by_id_approve",
         "summary": "Authorizes a decision card, atomically transitions the underlying automations_approvals record, resumes the paused task exactly once, dispatches one scoped sandbox Factory build, and posts a read card carrying the Factory build receipt back into Inbox.",
         "description": "Authorizes a decision card, atomically transitions the\nunderlying automations_approvals record, resumes the paused task exactly\nonce, dispatches one scoped sandbox Factory build, and posts a read card\ncarrying the Factory build receipt back into Inbox. Duplicate and concurrent\nApprove requests are idempotent and return the same resolution without\nre-triggering a second build.",
         "tags": [
@@ -1554,9 +1120,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/{id}/consume": {
+    "/v1/autopilot/inbox/{id}/consume": {
       "post": {
-        "operationId": "post_auto_inbox_by_id_consume",
+        "operationId": "post_autopilot_inbox_by_id_consume",
         "summary": "Atomically verifies and consumes an approved HIP-1452 approval record in automations_approvals (approved -\u003e consumed) for a single downstream side-effect execution.",
         "description": "Atomically verifies and consumes an approved HIP-1452\napproval record in automations_approvals (approved -\u003e consumed) for a single\ndownstream side-effect execution. It enforces acting-org ownership (403 on\ncross-org), exact action scope match (403), constant-time paramsDigest and\npolicyVersion binding (409), non-self-approval integrity (409), non-expiry\n(410 Gone), and single-use consumption (409 Conflict on replay or concurrent\nrace losers).",
         "tags": [
@@ -1609,9 +1175,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/{id}/deny": {
+    "/v1/autopilot/inbox/{id}/deny": {
       "post": {
-        "operationId": "post_auto_inbox_by_id_deny",
+        "operationId": "post_autopilot_inbox_by_id_deny",
         "summary": "Denies a decision card, transitions the authoritative approval record to denied, and leaves the paused task held with zero Factory builds dispatched.",
         "description": "Denies a decision card, transitions the authoritative approval\nrecord to denied, and leaves the paused task held with zero Factory builds\ndispatched. Duplicate Deny requests are idempotent.",
         "tags": [
@@ -1664,9 +1230,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/inbox/{id}/read": {
+    "/v1/autopilot/inbox/{id}/read": {
       "post": {
-        "operationId": "post_auto_inbox_by_id_read",
+        "operationId": "post_autopilot_inbox_by_id_read",
         "summary": "Marks a read card as read (distinct from approval) or completes a todo card.",
         "description": "Marks a read card as read (distinct from approval) or completes\na todo card. Calling this on a decision card is refused with 409 Conflict.",
         "tags": [
@@ -1719,9 +1285,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/jobs": {
+    "/v1/autopilot/jobs": {
       "get": {
-        "operationId": "get_auto_jobs",
+        "operationId": "get_autopilot_jobs",
         "summary": "Lists everything of yours that runs without you watching, across every product: each run of your automations and workflows, and every Studio render, long video or other background run a product recorded for you.",
         "description": "Lists everything of yours that runs without you watching, across\nevery product: each run of your automations and workflows, and every Studio\nrender, long video or other background run a product recorded for you. Each\nis in one of five states — scheduled, running, succeeded, failed, cancelled —\nwith what it made (Library item ids) and what it cost when that is known.\nAnother member's jobs are never listed.",
         "tags": [
@@ -1785,9 +1351,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/jobs/{id}": {
+    "/v1/autopilot/jobs/{id}": {
       "get": {
-        "operationId": "get_auto_jobs_by_id",
+        "operationId": "get_autopilot_jobs_by_id",
         "summary": "Reads one of your jobs.",
         "description": "Reads one of your jobs. A job that is not yours answers 404, as one that\ndoes not exist.",
         "tags": [
@@ -1831,9 +1397,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/provider": {
+    "/v1/autopilot/provider": {
       "get": {
-        "operationId": "get_auto_provider",
+        "operationId": "get_autopilot_provider",
         "summary": "Returns the connector catalogue.",
         "description": "Returns the connector catalogue. Each entry is an external service a\nflow step can invoke, carrying its auth descriptor and the input properties of its\nactions and triggers. The catalogue is the same for every tenant, so the gate is a\nvalidated principal rather than a per-org view.",
         "tags": [
@@ -1865,9 +1431,9 @@
         "x-tool": true
       }
     },
-    "/v1/auto/provider/{id}/run": {
+    "/v1/autopilot/provider/{id}/run": {
       "post": {
-        "operationId": "post_auto_provider_by_id_run",
+        "operationId": "post_autopilot_provider_by_id_run",
         "summary": "Executes one provider action in-process and answers the outcome.",
         "description": "Executes one provider action in-process and answers the outcome. The\ncaller's resolved credential travels in `auth`, delivered to the action\nverbatim — the runtime resolves no credential itself. An action that ran and\nfailed (or an action name the provider does not have) answers ok:false with\nthe failure message, not an HTTP error; an unknown provider is 404, a known\nconnector with no program here 422, and a missing action 422.",
         "tags": [
@@ -1929,23 +1495,40 @@
         "x-tool": true
       }
     },
-    "/v1/auto/rules": {
+    "/v1/autopilot/routines": {
       "get": {
-        "operationId": "get_auto_rules",
-        "summary": "Returns the caller's IFTTT autopilot rules, newest first.",
-        "description": "Returns the caller's IFTTT autopilot rules, newest first.",
+        "operationId": "get_autopilot_routines",
+        "summary": "Returns your automations — another member's are never listed.",
+        "description": "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
         "tags": [
           "auto"
         ],
         "parameters": [
           {
-            "name": "limit",
+            "name": "q",
             "in": "query",
             "required": false,
-            "description": "Limit bounds the page (default 200, maximum 1000).",
+            "description": "Q keeps the automations whose name or instructions contain it, ignoring case.",
             "schema": {
-              "format": "int64",
-              "type": "integer"
+              "type": "string"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "description": "Sort is name, next or updated (the default, newest first).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "source",
+            "in": "query",
+            "required": false,
+            "description": "Source keeps the automations made in one product: chat, dev, studio or workflow.",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1954,7 +1537,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.AutopilotRuleList"
+                  "$ref": "#/components/schemas/auto.automationPage"
                 }
               }
             },
@@ -1975,9 +1558,9 @@
         "x-tool": true
       },
       "post": {
-        "operationId": "post_auto_rules",
-        "summary": "Compiles an IFTTT rule, persists it on the shared durable flows store, and optionally arms its event subscription or durable /v1/tasks schedule immediately (zero polling loops).",
-        "description": "Compiles an IFTTT rule, persists it on the shared durable\nflows store, and optionally arms its event subscription or durable /v1/tasks\nschedule immediately (zero polling loops).",
+        "operationId": "post_autopilot_routines",
+        "summary": "Creates an automation and arms its schedule.",
+        "description": "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
         "tags": [
           "auto"
         ],
@@ -1985,26 +1568,18 @@
           "content": {
             "application/json": {
               "example": {
-                "enabled": true,
-                "if": {
-                  "event": "push",
-                  "kind": "event",
-                  "provider": "github"
-                },
-                "name": "Deploy Alert",
-                "then": [
-                  {
-                    "action": "send_message",
-                    "input": {
-                      "channel": "#ops",
-                      "text": "Push to {{trigger.repo}}"
-                    },
-                    "provider": "slack"
-                  }
-                ]
+                "instructions": "What needs my attention today across calendar, email and messages.",
+                "name": "Daily briefing",
+                "notify": true,
+                "permissions": "ask",
+                "schedule": {
+                  "at": "08:00",
+                  "kind": "weekdays",
+                  "tz": "America/Los_Angeles"
+                }
               },
               "schema": {
-                "$ref": "#/components/schemas/auto.AutopilotRuleIn"
+                "$ref": "#/components/schemas/auto.automationIn"
               }
             }
           },
@@ -2015,7 +1590,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.AutopilotRule"
+                  "$ref": "#/components/schemas/auto.Automation"
                 }
               }
             },
@@ -2036,11 +1611,11 @@
         "x-tool": true
       }
     },
-    "/v1/auto/rules/{id}": {
+    "/v1/autopilot/routines/{id}": {
       "delete": {
-        "operationId": "delete_auto_rules_by_id",
-        "summary": "Deletes one IFTTT rule, disarming its event subscription and any durable /v1/tasks schedule.",
-        "description": "Deletes one IFTTT rule, disarming its event subscription\nand any durable /v1/tasks schedule.",
+        "operationId": "delete_autopilot_routines_by_id",
+        "summary": "Deletes an automation, its schedule and its run history, and stops a Dev run it has going.",
+        "description": "Deletes an automation, its schedule and its run history, and\nstops a Dev run it has going. It answers no content.",
         "tags": [
           "auto"
         ],
@@ -2049,7 +1624,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the rule (flow) ID from the path.",
+            "description": "ID is the automation, from the path.",
             "schema": {
               "type": "string"
             },
@@ -2075,9 +1650,9 @@
         "x-tool": true
       },
       "get": {
-        "operationId": "get_auto_rules_by_id",
-        "summary": "Returns one IFTTT autopilot rule and its compiled /v1/flows graph.",
-        "description": "Returns one IFTTT autopilot rule and its compiled /v1/flows graph.",
+        "operationId": "get_autopilot_routines_by_id",
+        "summary": "Returns one automation.",
+        "description": "Returns one automation. A flow of the org that is not an\nautomation, and anything of another org, answers not-found.",
         "tags": [
           "auto"
         ],
@@ -2086,7 +1661,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the rule (flow) ID from the path.",
+            "description": "ID is the automation, from the path.",
             "schema": {
               "type": "string"
             },
@@ -2098,7 +1673,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.AutopilotRule"
+                  "$ref": "#/components/schemas/auto.Automation"
                 }
               }
             },
@@ -2119,9 +1694,9 @@
         "x-tool": true
       },
       "patch": {
-        "operationId": "patch_auto_rules_by_id",
-        "summary": "Updates mutable fields on an existing IFTTT autopilot rule, compiles a new FlowVersion, and atomically re-arms or disarms its event subscription or durable /v1/tasks schedule (zero polling loops).",
-        "description": "Updates mutable fields on an existing IFTTT autopilot rule,\ncompiles a new FlowVersion, and atomically re-arms or disarms its event\nsubscription or durable /v1/tasks schedule (zero polling loops).",
+        "operationId": "patch_autopilot_routines_by_id",
+        "summary": "Changes an automation, for the person it runs as: any field it was created with, and `enabled`, which arms or disarms its schedule.",
+        "description": "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise.",
         "tags": [
           "auto"
         ],
@@ -2130,7 +1705,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the rule (flow) ID from the path.",
+            "description": "ID is the automation, from the path.",
             "schema": {
               "type": "string"
             },
@@ -2141,12 +1716,16 @@
           "content": {
             "application/json": {
               "example": {
-                "enabled": false,
                 "id": "flow_1",
-                "name": "Deploy Alert v2"
+                "schedule": {
+                  "at": "16:00",
+                  "day": "fri",
+                  "kind": "weekly",
+                  "tz": "Europe/London"
+                }
               },
               "schema": {
-                "$ref": "#/components/schemas/auto.AutopilotRulePatchIn"
+                "$ref": "#/components/schemas/auto.automationPatch"
               }
             }
           },
@@ -2157,7 +1736,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.AutopilotRule"
+                  "$ref": "#/components/schemas/auto.Automation"
                 }
               }
             },
@@ -2178,11 +1757,11 @@
         "x-tool": true
       }
     },
-    "/v1/auto/rules/{id}/run": {
+    "/v1/autopilot/routines/{id}/run": {
       "post": {
-        "operationId": "post_auto_rules_by_id_run",
-        "summary": "Starts one durable /v1/tasks execution of an IFTTT autopilot rule immediately on demand and returns the created FlowRun.",
-        "description": "Starts one durable /v1/tasks execution of an IFTTT autopilot rule\nimmediately on demand and returns the created FlowRun.",
+        "operationId": "post_autopilot_routines_by_id_run",
+        "summary": "Starts one run now, whether or not its schedule is armed.",
+        "description": "Starts one run now, whether or not its schedule is armed. Only\nthe person it runs as may start one; who did is kept. An\nautomation runs one at a time: while a run is going, this records a skipped\nstart and answers it. Every run first asks IAM whether the person it runs as\nis still a member of the org; one who is not makes the run refused and turns\nthe automation off.",
         "tags": [
           "auto"
         ],
@@ -2191,7 +1770,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the rule (flow) ID from the path.",
+            "description": "ID is the automation, from the path.",
             "schema": {
               "type": "string"
             },
@@ -2203,7 +1782,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.FlowRun"
+                  "$ref": "#/components/schemas/auto.runStarted"
                 }
               }
             },
@@ -2224,23 +1803,24 @@
         "x-tool": true
       }
     },
-    "/v1/auto/runs": {
+    "/v1/autopilot/routines/{id}/runs": {
       "get": {
-        "operationId": "get_auto_runs",
-        "summary": "Returns your run history, newest first: the runs of the flows you hold.",
-        "description": "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
+        "operationId": "get_autopilot_routines_by_id_runs",
+        "summary": "Returns one automation's runs, newest first, to the person it runs as.",
+        "description": "Returns one automation's runs, newest first, to the person\nit runs as. Each links the\nDev run it started as `transcript`. The optional `limit` bounds the page.",
         "tags": [
           "auto"
         ],
         "parameters": [
           {
-            "name": "flowId",
-            "in": "query",
-            "required": false,
-            "description": "FlowID narrows the history to one flow. Omit it for the whole org's runs.",
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the automation, from the path.",
             "schema": {
               "type": "string"
-            }
+            },
+            "example": "flow_1"
           },
           {
             "name": "limit",
@@ -2258,7 +1838,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.runPage"
+                  "$ref": "#/components/schemas/auto.automationRunPage"
                 }
               }
             },
@@ -2279,11 +1859,11 @@
         "x-tool": true
       }
     },
-    "/v1/auto/runs/{id}": {
-      "get": {
-        "operationId": "get_auto_runs_by_id",
-        "summary": "Returns one run.",
-        "description": "Returns one run. A run that has not reached a terminal status is refreshed\nfrom the durable engine first — scoped to the org's own namespace — so the caller\nsees live progress rather than the last status that happened to be persisted.",
+    "/v1/autopilot/routines/{id}/runs/{run}/review": {
+      "post": {
+        "operationId": "post_autopilot_routines_by_id_runs_by_run_review",
+        "summary": "Answers a run that holds a post for review, for the person the automation runs as: `post` true posts it to the automation's accounts and answers the run while it posts; false discards it.",
+        "description": "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted.",
         "tags": [
           "auto"
         ],
@@ -2292,125 +1872,32 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the run to read, from the path.",
+            "description": "ID is the automation, and Run its run in review, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "flow_1"
+          },
+          {
+            "name": "run",
+            "in": "path",
+            "required": true,
             "schema": {
               "type": "string"
             },
             "example": "run_1"
           }
         ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.FlowRun"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/auto/runs/{id}/resume": {
-      "post": {
-        "operationId": "post_auto_runs_by_id_resume",
-        "summary": "Decide a run waiting at an approval step: approve it or deny it",
-        "description": "Decides the approval request a run is parked on at a `wait_for_approval` waitpoint. Only a PERSON on their own sign-in who is an admin of the run's org may decide it (or the one person the step names, who must still be an admin), and never the run's own identity: the person it was made as (also when made with an API key of theirs), whoever pressed Run, or the person of its flow. An application, an API key, an id_token, a delegated run token, a support session and a SuperAdmin switched into the org are refused, as is the requester (403); a caller who may not see the run, a key or an ordinary member among them, is told it does not exist (404). A run an application requested opens no approval: it fails.\n\nWithout `approval` and `digest` an authorized caller is answered 428 with the request: its operation, target, its canonical parameters (the step's input and the steps that run after it, from the run's own snapshot, rendered with its trigger payload and earlier outputs), their sha256 digest, expiry and policy version, and nothing is decided. Decide it by presenting what was shown: `?approval=\u003cid\u003e\u0026digest=\u003cparamsDigest\u003e`, with `\u0026decision=deny` to refuse. A digest that is not the request's is 409, a request past its expiry is 410, and one already decided or made under another policy version is 409: the first decision wins and nothing later changes it. Answers `{resumed, decision, approval}` once the engine has taken the decision.\n\nThe body is an ARBITRARY JSON value — object, array, string, number — and is the approver's note, delivered into the workflow as `payload` of the waitpoint's output beside `approved`, `by` and `approval`. It decides nothing. That open shape is why this route is not a typed op: an operation's input can carry the payload or the run address, never both.\n\nOrg-scoped and fails closed: a validated principal is required (401 without one), the run is read under the caller's OWN org so another org's run id is a 404, a body that is not JSON is a 400, and a payload over the size limit is a 413 — it becomes durable engine state, so it is bounded here rather than after it lands. Every decision, and every refusal, is audited as `automations.run.approval.*`.",
-        "tags": [
-          "auto"
-        ],
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "x-public": true
-      }
-    },
-    "/v1/auto/templates": {
-      "get": {
-        "operationId": "get_auto_templates",
-        "summary": "Returns the starter automations: a name, what it does, the instructions it runs and the schedule it suggests, in the caller's own zone.",
-        "description": "Returns the starter automations: a name, what it does, the\ninstructions it runs and the schedule it suggests, in the caller's own zone.",
-        "tags": [
-          "auto"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/auto.starterPage"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/autopilot/compile": {
-      "post": {
-        "operationId": "post_autopilot_compile",
-        "summary": "Validates and compiles an IFTTT rule into a canonical /v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without mutating state.",
-        "description": "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state.",
-        "tags": [
-          "autopilot"
-        ],
         "requestBody": {
           "content": {
             "application/json": {
               "example": {
-                "if": {
-                  "event": "push",
-                  "kind": "event",
-                  "provider": "github"
-                },
-                "name": "Deploy Alert",
-                "then": [
-                  {
-                    "action": "send_message",
-                    "input": {
-                      "channel": "#ops",
-                      "text": "Push to {{trigger.repo}}"
-                    },
-                    "provider": "slack"
-                  }
-                ]
+                "id": "flow_1",
+                "post": true,
+                "run": "run_1"
               },
               "schema": {
-                "$ref": "#/components/schemas/auto.AutopilotRuleIn"
+                "$ref": "#/components/schemas/auto.reviewIn"
               }
             }
           },
@@ -2421,7 +1908,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/auto.AutopilotCompileOut"
+                  "$ref": "#/components/schemas/auto.AutomationRun"
                 }
               }
             },
@@ -2737,6 +2224,162 @@
         "x-tool": true
       }
     },
+    "/v1/autopilot/runs": {
+      "get": {
+        "operationId": "get_autopilot_runs",
+        "summary": "Returns your run history, newest first: the runs of the flows you hold.",
+        "description": "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "flowId",
+            "in": "query",
+            "required": false,
+            "description": "FlowID narrows the history to one flow. Omit it for the whole org's runs.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "description": "Limit bounds the page (default 200, maximum 1000).",
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.runPage"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/autopilot/runs/{id}": {
+      "get": {
+        "operationId": "get_autopilot_runs_by_id",
+        "summary": "Returns one run.",
+        "description": "Returns one run. A run that has not reached a terminal status is refreshed\nfrom the durable engine first — scoped to the org's own namespace — so the caller\nsees live progress rather than the last status that happened to be persisted.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "ID is the run to read, from the path.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "run_1"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.FlowRun"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/autopilot/runs/{id}/resume": {
+      "post": {
+        "operationId": "post_autopilot_runs_by_id_resume",
+        "summary": "Decide a run waiting at an approval step: approve it or deny it",
+        "description": "Decides the approval request a run is parked on at a `wait_for_approval` waitpoint. Only a PERSON on their own sign-in who is an admin of the run's org may decide it (or the one person the step names, who must still be an admin), and never the run's own identity: the person it was made as (also when made with an API key of theirs), whoever pressed Run, or the person of its flow. An application, an API key, an id_token, a delegated run token, a support session and a SuperAdmin switched into the org are refused, as is the requester (403); a caller who may not see the run, a key or an ordinary member among them, is told it does not exist (404). A run an application requested opens no approval: it fails.\n\nWithout `approval` and `digest` an authorized caller is answered 428 with the request: its operation, target, its canonical parameters (the step's input and the steps that run after it, from the run's own snapshot, rendered with its trigger payload and earlier outputs), their sha256 digest, expiry and policy version, and nothing is decided. Decide it by presenting what was shown: `?approval=\u003cid\u003e\u0026digest=\u003cparamsDigest\u003e`, with `\u0026decision=deny` to refuse. A digest that is not the request's is 409, a request past its expiry is 410, and one already decided or made under another policy version is 409: the first decision wins and nothing later changes it. Answers `{resumed, decision, approval}` once the engine has taken the decision.\n\nThe body is an ARBITRARY JSON value — object, array, string, number — and is the approver's note, delivered into the workflow as `payload` of the waitpoint's output beside `approved`, `by` and `approval`. It decides nothing. That open shape is why this route is not a typed op: an operation's input can carry the payload or the run address, never both.\n\nOrg-scoped and fails closed: a validated principal is required (401 without one), the run is read under the caller's OWN org so another org's run id is a 404, a body that is not JSON is a 400, and a payload over the size limit is a 413 — it becomes durable engine state, so it is bounded here rather than after it lands. Every decision, and every refusal, is audited as `automations.run.approval.*`.",
+        "tags": [
+          "auto"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "x-public": true
+      }
+    },
+    "/v1/autopilot/templates": {
+      "get": {
+        "operationId": "get_autopilot_templates",
+        "summary": "Returns the starter automations: a name, what it does, the instructions it runs and the schedule it suggests, in the caller's own zone.",
+        "description": "Returns the starter automations: a name, what it does, the\ninstructions it runs and the schedule it suggests, in the caller's own zone.",
+        "tags": [
+          "auto"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/auto.starterPage"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/inbox/approvals": {
       "get": {
         "operationId": "get_inbox_approvals",
@@ -2931,8 +2574,8 @@
     "/v1/inbox/approvals/{id}/consume": {
       "post": {
         "operationId": "post_inbox_approvals_by_id_consume",
-        "summary": "Delegates directly to consumeInboxApproval so both /v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one atomic single-use approved -\u003e consumed transaction in automations_approvals.",
-        "description": "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one\natomic single-use approved -\u003e consumed transaction in automations_approvals.",
+        "summary": "Delegates directly to consumeInboxApproval so both /v1/inbox/approvals/:id/consume and /v1/autopilot/inbox/:id/consume share one atomic single-use approved -\u003e consumed transaction in automations_approvals.",
+        "description": "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/autopilot/inbox/:id/consume share one\natomic single-use approved -\u003e consumed transaction in automations_approvals.",
         "tags": [
           "inbox"
         ],

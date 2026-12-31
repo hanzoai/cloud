@@ -738,12 +738,12 @@ func TestDelegatedAutonomousScienceScopesAdmitResearchAndGPUFleetOnly(t *testing
 func TestADelegatedTokenReachesOnlyTheRoutesItNames(t *testing.T) {
 	named := [][2]string{
 		{http.MethodPost, "/v1/notify/send"},
-		{http.MethodGet, "/v1/auto/flows/:id"},
+		{http.MethodGet, "/v1/autopilot/flows/:id"},
 	}
 	others := [][2]string{
 		{http.MethodPost, "/v1/notify/send/sms"},
 		{http.MethodPost, "/v1/chat/completions"},
-		{http.MethodPost, "/v1/auto/flows/:id"},
+		{http.MethodPost, "/v1/autopilot/flows/:id"},
 		{http.MethodGet, "/v1/models"},
 		{http.MethodPost, "/v1/account/keys"},
 		{http.MethodPost, "/v1/billing/topup"},
@@ -751,9 +751,9 @@ func TestADelegatedTokenReachesOnlyTheRoutesItNames(t *testing.T) {
 	}
 	app, _, _, k, _, _ := boundaryApp(t, append(append([][2]string{}, named...), others...))
 	c := delegatedFor("acme", "member", time.Now().Add(time.Hour))
-	c.Scope = "ai:inference route:GET:/v1/auto/flows/c1 route:POST:/v1/account/keys route:POST:/v1/notify/send"
+	c.Scope = "ai:inference route:GET:/v1/autopilot/flows/c1 route:POST:/v1/account/keys route:POST:/v1/notify/send"
 	tok := k.delegated(t, c)
-	for _, a := range [][2]string{{http.MethodPost, "/v1/notify/send"}, {http.MethodGet, "/v1/auto/flows/c1"}} {
+	for _, a := range [][2]string{{http.MethodPost, "/v1/notify/send"}, {http.MethodGet, "/v1/autopilot/flows/c1"}} {
 		if got := through(t, app, a[0], a[1], tok); got != http.StatusOK {
 			t.Errorf("named %s %s answered %d, want 200", a[0], a[1], got)
 		}
@@ -764,24 +764,24 @@ func TestADelegatedTokenReachesOnlyTheRoutesItNames(t *testing.T) {
 			t.Errorf("%s %s answered %d, want 403", a[0], path, got)
 		}
 	}
-	if got := through(t, app, http.MethodGet, "/v1/auto/flows/c2", tok); got != http.StatusForbidden {
+	if got := through(t, app, http.MethodGet, "/v1/autopilot/flows/c2", tok); got != http.StatusForbidden {
 		t.Errorf("another record answered %d, want 403", got)
 	}
 }
 
 func TestSchedulable(t *testing.T) {
 	for _, r := range []Route{
-		{"POST", "/v1/notify/send"}, {"GET", "/v1/auto/runs"},
-		{"GET", "/v1/auto/flows/abc-1"},
+		{"POST", "/v1/notify/send"}, {"GET", "/v1/autopilot/runs"},
+		{"GET", "/v1/autopilot/flows/abc-1"},
 	} {
 		if !Schedulable(r) {
 			t.Errorf("%s refused", r)
 		}
 	}
 	for _, r := range []Route{
-		{"POST", "/v1/auto/flows"}, {"PATCH", "/v1/auto/flows/a"}, {"POST", "/v1/flows"},
-		{"GET", "/v1/auto/flows/_private"}, {"POST", "/v1/inbox/approvals"}, {"GET", "/v1/auto/flows/.."},
-		{"GET", "/v1/auto/flows/%2e"}, {"GET", "/v1/auto/flows/a/b"}, {"POST", "/v1/iam/users"},
+		{"POST", "/v1/autopilot/flows"}, {"PATCH", "/v1/autopilot/flows/a"}, {"POST", "/v1/flows"},
+		{"GET", "/v1/autopilot/flows/_private"}, {"POST", "/v1/inbox/approvals"}, {"GET", "/v1/autopilot/flows/.."},
+		{"GET", "/v1/autopilot/flows/%2e"}, {"GET", "/v1/autopilot/flows/a/b"}, {"POST", "/v1/iam/users"},
 		{"GET", "/v1/notify/providers"}, {"POST", "/v1/tools/call"}, {"POST", "/mcp"},
 	} {
 		if Schedulable(r) {

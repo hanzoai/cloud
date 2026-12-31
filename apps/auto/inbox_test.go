@@ -210,7 +210,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		t.Cleanup(restore)
 
 		// Step 1: Agent posts baseline + candidate test evidence as a Read card.
-		evRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+		evRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", CreateInboxCardIn{
 			Type:          CardTypeRead,
 			Title:         "Sandbox test suite benchmark: baseline vs candidate",
 			Summary:       "Ran identical test command on baseline (18/18) and candidate (27/27). Next experiment: scoped sandbox Factory build.",
@@ -233,7 +233,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		}
 
 		// Step 2: Agent emits Decision card requesting ONE scoped sandbox Factory build.
-		decRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_sandbox_1"))
+		decRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_sandbox_1"))
 		if decRes.Code != http.StatusCreated {
 			t.Fatalf("create decision card = %d (%s)", decRes.Code, decRes.Body)
 		}
@@ -246,7 +246,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		}
 
 		// Verify Home Pulse summary before reload.
-		homeRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil)
+		homeRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/home", nil)
 		if homeRes.Code != http.StatusOK {
 			t.Fatalf("home before reload = %d (%s)", homeRes.Code, homeRes.Body)
 		}
@@ -268,7 +268,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		app = inboxApp(t, dir)
 
 		// Verify paused continuation survived restart intact.
-		contRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/tasks/task_sandbox_1", nil)
+		contRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox/tasks/task_sandbox_1", nil)
 		if contRes.Code != http.StatusOK {
 			t.Fatalf("get task continuation after reload = %d (%s)", contRes.Code, contRes.Body)
 		}
@@ -281,7 +281,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		}
 
 		// Step 4: Authorized human org admin approves the decision card.
-		apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope:        ScopeFactoryBuildSandbox,
 			ParamsDigest: decCard.ParamsDigest,
 			Note:         "Reviewed baseline vs candidate test report; approved sandbox build.",
@@ -307,7 +307,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		}
 
 		// Step 5: Verify receipt read card is persisted in Inbox and Home counts updated!
-		inboxRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?taskId=task_sandbox_1", nil)
+		inboxRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox?taskId=task_sandbox_1", nil)
 		if inboxRes.Code != http.StatusOK {
 			t.Fatalf("list inbox after approve = %d (%s)", inboxRes.Code, inboxRes.Body)
 		}
@@ -315,7 +315,7 @@ func TestInboxFullSandboxToFactoryLoop(t *testing.T) {
 		if len(list.Data) != 3 {
 			t.Fatalf("expected 3 cards (evidence read, answered decision, receipt read), got %d", len(list.Data))
 		}
-		homeAfter := mustDecode[HomeSummary](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		homeAfter := mustDecode[HomeSummary](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/home", nil))
 		if homeAfter.Counts.NeedsYou != 0 || homeAfter.Counts.Working != 0 || homeAfter.Counts.Completed != 1 {
 			t.Fatalf("unexpected Home counts after completion: %+v", homeAfter.Counts)
 		}
@@ -350,7 +350,7 @@ func TestInboxDuplicateAndConcurrentApproveAtMostOnce(t *testing.T) {
 		})
 		t.Cleanup(restore)
 
-		decRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_race_1"))
+		decRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_race_1"))
 		if decRes.Code != http.StatusCreated {
 			t.Fatalf("create decision = %d (%s)", decRes.Code, decRes.Body)
 		}
@@ -365,7 +365,7 @@ func TestInboxDuplicateAndConcurrentApproveAtMostOnce(t *testing.T) {
 			go func(idx int) {
 				defer wg.Done()
 				<-start
-				results[idx] = inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+				results[idx] = inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 					Scope:        ScopeFactoryBuildSandbox,
 					ParamsDigest: decCard.ParamsDigest,
 				})
@@ -398,7 +398,7 @@ func TestInboxDuplicateAndConcurrentApproveAtMostOnce(t *testing.T) {
 		}
 
 		// Sequential duplicate approve.
-		dupRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		dupRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope: ScopeFactoryBuildSandbox,
 		})
 		if dupRes.Code != http.StatusOK {
@@ -414,7 +414,7 @@ func TestInboxDuplicateAndConcurrentApproveAtMostOnce(t *testing.T) {
 			t.Fatalf("Shutdown: %v", err)
 		}
 		app = inboxApp(t, dir)
-		postRestart := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		postRestart := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope: ScopeFactoryBuildSandbox,
 		})
 		if postRestart.Code != http.StatusOK {
@@ -446,10 +446,10 @@ func TestInboxDenyHoldsTaskZeroBuilds(t *testing.T) {
 		})
 		t.Cleanup(restore)
 
-		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_deny_1")))
+		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_deny_1")))
 
 		// Deny decision.
-		denyRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/deny", DecideInboxCardIn{
+		denyRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/deny", DecideInboxCardIn{
 			Note: "Need broader fuzz coverage before sandbox build.",
 		})
 		if denyRes.Code != http.StatusOK {
@@ -464,13 +464,13 @@ func TestInboxDenyHoldsTaskZeroBuilds(t *testing.T) {
 		}
 
 		// Duplicate deny is idempotent.
-		dupDeny := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/deny", DecideInboxCardIn{})
+		dupDeny := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/deny", DecideInboxCardIn{})
 		if dupDeny.Code != http.StatusOK || !mustDecode[DecisionOutcome](t, dupDeny).Idempotent {
 			t.Fatalf("duplicate deny must be idempotent 200, got %d (%s)", dupDeny.Code, dupDeny.Body)
 		}
 
 		// Approving an already-denied card is refused 409 and dispatches 0 builds.
-		lateApprove := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		lateApprove := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope: ScopeFactoryBuildSandbox,
 		})
 		if lateApprove.Code != http.StatusConflict {
@@ -478,11 +478,11 @@ func TestInboxDenyHoldsTaskZeroBuilds(t *testing.T) {
 		}
 
 		// Continuation stays held.
-		cont := mustDecode[TaskContinuationView](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/tasks/task_deny_1", nil))
+		cont := mustDecode[TaskContinuationView](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox/tasks/task_deny_1", nil))
 		if cont.Status != TaskStatusHeld {
 			t.Fatalf("expected task continuation held, got %q", cont.Status)
 		}
-		home := mustDecode[HomeSummary](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		home := mustDecode[HomeSummary](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/home", nil))
 		if home.Counts.NeedsYou != 0 || home.Briefing.HeldTasks != 1 {
 			t.Fatalf("unexpected Home counts after deny: counts=%+v briefing=%+v", home.Counts, home.Briefing)
 		}
@@ -513,7 +513,7 @@ func TestInboxScopeEnforcementRejectsOutOfScopeAndProdDeploy(t *testing.T) {
 		for _, badScope := range []string{"*", "factory.*", "factory.build.*"} {
 			req := sandboxDecisionReq("task_bad_wildcard")
 			req.Scope = badScope
-			res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req)
+			res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", req)
 			if res.Code != http.StatusBadRequest {
 				t.Fatalf("wildcard scope %q must be 400, got %d (%s)", badScope, res.Code, res.Body)
 			}
@@ -524,7 +524,7 @@ func TestInboxScopeEnforcementRejectsOutOfScopeAndProdDeploy(t *testing.T) {
 			req := sandboxDecisionReq("task_bad_prod")
 			req.Scope = prodScope
 			req.Continuation.Action = prodScope
-			res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req)
+			res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", req)
 			if res.Code != http.StatusForbidden {
 				t.Fatalf("prod/deploy scope %q must be 403, got %d (%s)", prodScope, res.Code, res.Body)
 			}
@@ -533,31 +533,31 @@ func TestInboxScopeEnforcementRejectsOutOfScopeAndProdDeploy(t *testing.T) {
 		// 3. Smuggled deploy flag or prod environment inside continuation rejected 403.
 		smuggledDeploy := sandboxDecisionReq("task_smuggled_deploy")
 		smuggledDeploy.Continuation.Deploy = true
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", smuggledDeploy); res.Code != http.StatusForbidden {
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", smuggledDeploy); res.Code != http.StatusForbidden {
 			t.Fatalf("smuggled deploy=true must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		smuggledProdEnv := sandboxDecisionReq("task_smuggled_env")
 		smuggledProdEnv.Continuation.Environment = "prod"
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", smuggledProdEnv); res.Code != http.StatusForbidden {
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", smuggledProdEnv); res.Code != http.StatusForbidden {
 			t.Fatalf("smuggled environment=prod must be 403, got %d (%s)", res.Code, res.Body)
 		}
 
 		// 4. Attempting to approve a sandbox-build decision with an out-of-scope action (prod deploy) is rejected 403.
-		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_scope_guard")))
-		outOfScope := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_scope_guard")))
+		outOfScope := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope: "factory.deploy.prod",
 		})
 		if outOfScope.Code != http.StatusForbidden {
 			t.Fatalf("approve with mismatched prod deploy scope must be 403, got %d (%s)", outOfScope.Code, outOfScope.Body)
 		}
 		// Decision must remain untouched (needs_you / pending).
-		stillOpen := mustDecode[InboxCard](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/"+decCard.ID, nil))
+		stillOpen := mustDecode[InboxCard](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox/"+decCard.ID, nil))
 		if stillOpen.Status != CardStatusNeedsYou {
 			t.Fatalf("card must remain needs_you after out-of-scope refusal, got %q", stillOpen.Status)
 		}
 
 		// 5. Wrong paramsDigest rejected 409.
-		badDigest := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		badDigest := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope:        ScopeFactoryBuildSandbox,
 			ParamsDigest: "0000000000000000000000000000000000000000000000000000000000000000",
 		})
@@ -593,48 +593,48 @@ func TestInboxAuthzExpiryAndMultiOrgIsolation(t *testing.T) {
 		// Human admin creates a decision card directly (human-originated request).
 		humanReq := sandboxDecisionReq("task_self_approve")
 		humanReq.Agent = ""
-		humanCard := mustDecode[InboxCard](t, inboxAdminTwo.do(t, app, http.MethodPost, "/v1/auto/inbox", humanReq))
+		humanCard := mustDecode[InboxCard](t, inboxAdminTwo.do(t, app, http.MethodPost, "/v1/autopilot/inbox", humanReq))
 
 		// Self-approval refused 403.
-		if res := inboxAdminTwo.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
+		if res := inboxAdminTwo.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
 			t.Fatalf("human self-approval must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		// Agent trying to approve refused 403.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
 			t.Fatalf("agent approving must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		// App trying to approve refused 403.
 		appCaller := inboxCaller{caller: caller{org: "acme", user: "app:acme/bot", app: true}}
-		if res := appCaller.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
+		if res := appCaller.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
 			t.Fatalf("app approving must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		// API key trying to approve refused 403.
 		keyCaller := inboxCaller{caller: caller{org: "acme", user: "admin-bob", admin: true, key: true}}
-		if res := keyCaller.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
+		if res := keyCaller.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
 			t.Fatalf("api key approving must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		// Ordinary non-admin org member refused 403.
-		if res := inboxMember.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
+		if res := inboxMember.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusForbidden {
 			t.Fatalf("non-admin member approving must be 403, got %d (%s)", res.Code, res.Body)
 		}
 		// Cross-tenant admin gets 404 (never leaks existence).
-		if res := inboxOutsider.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusNotFound {
+		if res := inboxOutsider.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusNotFound {
 			t.Fatalf("cross-tenant approve must be 404, got %d (%s)", res.Code, res.Body)
 		}
 		// Read endpoint NEVER approves a decision card.
-		if res := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+humanCard.ID+"/read", AckInboxCardIn{}); res.Code != http.StatusConflict {
+		if res := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+humanCard.ID+"/read", AckInboxCardIn{}); res.Code != http.StatusConflict {
 			t.Fatalf("read ack on decision card must be 409, got %d (%s)", res.Code, res.Body)
 		}
 
 		// Expiry test: force expires_at in the past and confirm 410 Gone + zero builds.
-		expCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_expired")))
+		expCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_expired")))
 		if _, err := mounted.State.store.db.ExecContext(context.Background(),
 			`UPDATE automations_approvals SET expires_at=$1 WHERE org='acme' AND id=$2`,
 			time.Now().Add(-time.Minute).UnixMilli(), expCard.ApprovalID,
 		); err != nil {
 			t.Fatalf("backdate expiry: %v", err)
 		}
-		if res := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+expCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusGone {
+		if res := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+expCard.ID+"/approve", DecideInboxCardIn{Scope: ScopeFactoryBuildSandbox}); res.Code != http.StatusGone {
 			t.Fatalf("expired decision approve must be 410, got %d (%s)", res.Code, res.Body)
 		}
 		if buildCalls.Load() != 0 {
@@ -644,10 +644,10 @@ func TestInboxAuthzExpiryAndMultiOrgIsolation(t *testing.T) {
 		// Multi-org Home summary isolation: create a card in beta and a card in globex.
 		betaAgent := inboxCaller{caller: caller{org: "beta", user: "u-beta", agent: "hanzo-dev"}}
 		globexAgent := inboxCaller{caller: caller{org: "globex", user: "u-globex", agent: "hanzo-dev"}}
-		_ = betaAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+		_ = betaAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", CreateInboxCardIn{
 			Type: CardTypeTodo, Title: "Beta todo item", Agent: "hanzo-dev",
 		})
-		_ = globexAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+		_ = globexAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", CreateInboxCardIn{
 			Type: CardTypeTodo, Title: "Globex secret todo", Agent: "hanzo-dev",
 		})
 
@@ -655,7 +655,7 @@ func TestInboxAuthzExpiryAndMultiOrgIsolation(t *testing.T) {
 			caller: caller{org: "acme", user: "admin-bob", admin: true},
 			orgs:   "acme,beta",
 		}
-		home := mustDecode[HomeSummary](t, multiOrgUser.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		home := mustDecode[HomeSummary](t, multiOrgUser.do(t, app, http.MethodGet, "/v1/autopilot/home", nil))
 		for _, c := range home.Inbox {
 			if c.Org == "globex" {
 				t.Fatalf("multi-org Home leaked unauthorized org globex card: %+v", c)
@@ -672,7 +672,7 @@ func TestInboxAuthzExpiryAndMultiOrgIsolation(t *testing.T) {
 			t.Fatalf("multi-org Home missing authorized beta org card: %+v", home.Inbox)
 		}
 		// Explicit unauthorized ?org=globex refused 403.
-		if res := multiOrgUser.do(t, app, http.MethodGet, "/v1/auto/home?org=globex", nil); res.Code != http.StatusForbidden {
+		if res := multiOrgUser.do(t, app, http.MethodGet, "/v1/autopilot/home?org=globex", nil); res.Code != http.StatusForbidden {
 			t.Fatalf("unauthorized ?org=globex must be 403, got %d (%s)", res.Code, res.Body)
 		}
 	})
@@ -692,14 +692,14 @@ func TestInboxFactoryBuildFailureHonestOutcome(t *testing.T) {
 		})
 		t.Cleanup(restore)
 
-		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", sandboxDecisionReq("task_fail_1")))
-		res := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
+		decCard := mustDecode[InboxCard](t, inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", sandboxDecisionReq("task_fail_1")))
+		res := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+decCard.ID+"/approve", DecideInboxCardIn{
 			Scope: ScopeFactoryBuildSandbox,
 		})
 		if res.Code != http.StatusBadGateway {
 			t.Fatalf("expected 502 on Factory build failure, got %d (%s)", res.Code, res.Body)
 		}
-		cont := mustDecode[TaskContinuationView](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/tasks/task_fail_1", nil))
+		cont := mustDecode[TaskContinuationView](t, inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox/tasks/task_fail_1", nil))
 		if cont.Status != TaskStatusFailed || cont.Error == "" {
 			t.Fatalf("expected failed continuation with honest error, got %+v", cont)
 		}
@@ -765,7 +765,7 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 					Metadata:    map[string]string{"ownerService": tc.agent},
 				},
 			}
-			createRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req)
+			createRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", req)
 			if createRes.Code != http.StatusCreated {
 				t.Fatalf("%s create decision = %d (%s)", tc.name, createRes.Code, createRes.Body)
 			}
@@ -775,21 +775,21 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 			}
 
 			// Mismatched scope on approve is refused 403.
-			if mis := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+			if mis := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/approve", DecideInboxCardIn{
 				Scope: ScopeFactoryBuildSandbox,
 			}); mis.Code != http.StatusForbidden {
 				t.Fatalf("%s scope mismatch approve must be 403, got %d (%s)", tc.name, mis.Code, mis.Body)
 			}
 
 			// Non-admin member cannot approve (403).
-			if mem := inboxMember.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+			if mem := inboxMember.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/approve", DecideInboxCardIn{
 				Scope: tc.scope,
 			}); mem.Code != http.StatusForbidden {
 				t.Fatalf("%s non-admin approve must be 403, got %d (%s)", tc.name, mem.Code, mem.Body)
 			}
 
 			// Signed human org admin approves.
-			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/approve", DecideInboxCardIn{
 				Scope:        tc.scope,
 				ParamsDigest: card.ParamsDigest,
 				Note:         "Reviewed and approved.",
@@ -812,7 +812,7 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 			}
 
 			// Durable continuation is marked dispatched with no Factory build receipt.
-			contRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox/tasks/"+tc.taskID, nil)
+			contRes := inboxAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox/tasks/"+tc.taskID, nil)
 			if contRes.Code != http.StatusOK {
 				t.Fatalf("%s get continuation = %d (%s)", tc.name, contRes.Code, contRes.Body)
 			}
@@ -822,7 +822,7 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 			}
 
 			// Duplicate approve replays idempotently without re-dispatching.
-			dupRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+			dupRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/approve", DecideInboxCardIn{
 				Scope: tc.scope,
 			})
 			if dupRes.Code != http.StatusOK {
@@ -851,7 +851,7 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 					Action: rejected403,
 				},
 			}
-			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req); res.Code != http.StatusForbidden {
+			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", req); res.Code != http.StatusForbidden {
 				t.Fatalf("scope %q must be rejected 403, got %d (%s)", rejected403, res.Code, res.Body)
 			}
 		}
@@ -865,7 +865,7 @@ func TestInboxServiceContinuationScopesApproveWithoutFactoryBuild(t *testing.T) 
 					Action: wildcard,
 				},
 			}
-			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", req); res.Code != http.StatusBadRequest {
+			if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", req); res.Code != http.StatusBadRequest {
 				t.Fatalf("wildcard scope %q must be rejected 400, got %d (%s)", wildcard, res.Code, res.Body)
 			}
 		}
@@ -942,7 +942,7 @@ func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
 
 		// Verify hanzo admin sees exactly 1 open todo with the exact connect action;
 		// another org (globex) sees 0.
-		hanzoList := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo&status=needs_you", nil))
+		hanzoList := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox?type=todo&status=needs_you", nil))
 		if len(hanzoList.Data) != 1 {
 			t.Fatalf("hanzo open todo count = %d, want 1 (%+v)", len(hanzoList.Data), hanzoList.Data)
 		}
@@ -950,11 +950,11 @@ func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
 		if got.ID != first.CardID || got.Org != "hanzo" || got.Scope != "provider.connect.cloudflare" || got.RecommendedAction != "hanzo provider connect cloudflare" {
 			t.Fatalf("unexpected todo card: %+v", got)
 		}
-		hanzoHome := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		hanzoHome := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/autopilot/home", nil))
 		if hanzoHome.Counts.NeedsYou != 1 {
 			t.Fatalf("hanzo Home NeedsYou = %d, want 1", hanzoHome.Counts.NeedsYou)
 		}
-		globexList := mustDecode[InboxList](t, globexAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo", nil))
+		globexList := mustDecode[InboxList](t, globexAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox?type=todo", nil))
 		if len(globexList.Data) != 0 {
 			t.Fatalf("globex must not see hanzo todo card, got %+v", globexList.Data)
 		}
@@ -970,11 +970,11 @@ func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
 		}
 
 		// Home NeedsYou drops back to 0 and card is answered/completed.
-		hanzoHomeAfter := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/home", nil))
+		hanzoHomeAfter := mustDecode[HomeSummary](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/autopilot/home", nil))
 		if hanzoHomeAfter.Counts.NeedsYou != 0 {
 			t.Fatalf("hanzo Home NeedsYou after resolve = %d, want 0", hanzoHomeAfter.Counts.NeedsYou)
 		}
-		allCards := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/auto/inbox?type=todo", nil))
+		allCards := mustDecode[InboxList](t, hanzoAdmin.do(t, app, http.MethodGet, "/v1/autopilot/inbox?type=todo", nil))
 		if len(allCards.Data) != 1 || allCards.Data[0].Status != CardStatusAnswered || allCards.Data[0].Resolution != "completed" {
 			t.Fatalf("card after resolve = %+v, want 1 answered/completed card", allCards.Data)
 		}
@@ -991,7 +991,7 @@ func TestInboxProviderCredentialTodoDedupeAndAutoResolve(t *testing.T) {
 }
 
 // TestInboxApprovalConsumeAtomicSingleUseAndSecurity proves that
-// POST /v1/auto/inbox/:id/consume atomically transitions ONE row in
+// POST /v1/autopilot/inbox/:id/consume atomically transitions ONE row in
 // automations_approvals from approved -> consumed with zero parallel tables,
 // enforces cross-org 403, scope mismatch 403, forged digest 409, self-approval
 // 409, replay 409, expired 410, and allows exact 1 winner under a 10-goroutine
@@ -1005,7 +1005,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 
 		createAndApprove := func(taskID string, requester inboxCaller) InboxCard {
 			t.Helper()
-			res := requester.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+			res := requester.do(t, app, http.MethodPost, "/v1/autopilot/inbox", CreateInboxCardIn{
 				Type:   CardTypeDecision,
 				Title:  "Approve outbound email " + taskID,
 				TaskID: taskID,
@@ -1019,7 +1019,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 				t.Fatalf("create decision %s = %d (%s)", taskID, res.Code, res.Body)
 			}
 			card := mustDecode[InboxCard](t, res)
-			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/approve", DecideInboxCardIn{
+			apprRes := inboxAdmin.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/approve", DecideInboxCardIn{
 				Scope:        ScopeMailSend,
 				ParamsDigest: card.ParamsDigest,
 			})
@@ -1030,7 +1030,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// 1. Pending approval cannot be consumed (409).
-		pendingRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox", CreateInboxCardIn{
+		pendingRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox", CreateInboxCardIn{
 			Type:   CardTypeDecision,
 			Title:  "Pending only",
 			TaskID: "task_consume_pending",
@@ -1043,7 +1043,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 			t.Fatalf("create pending = %d (%s)", pendingRes.Code, pendingRes.Body)
 		}
 		pendingCard := mustDecode[InboxCard](t, pendingRes)
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+pendingCard.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+pendingCard.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: pendingCard.ParamsDigest,
 		}); res.Code != http.StatusConflict {
@@ -1054,7 +1054,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		card := createAndApprove("task_consume_sec", inboxAgent)
 
 		// Cross-org caller (globex) attempting to consume acme's approval -> 403.
-		if res := inboxOutsider.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxOutsider.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: card.ParamsDigest,
 		}); res.Code != http.StatusForbidden {
@@ -1062,7 +1062,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Explicit mismatched orgId -> 403.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			OrgID:        "globex",
 			Scope:        ScopeMailSend,
 			ParamsDigest: card.ParamsDigest,
@@ -1071,7 +1071,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Mismatched scope -> 403.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMarketsPacketPublishExternal,
 			ParamsDigest: card.ParamsDigest,
 		}); res.Code != http.StatusForbidden {
@@ -1079,7 +1079,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Forged digest -> 409.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: "0000000000000000000000000000000000000000000000000000000000000000",
 		}); res.Code != http.StatusConflict {
@@ -1087,7 +1087,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Policy version mismatch -> 409.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:         ScopeMailSend,
 			ParamsDigest:  card.ParamsDigest,
 			PolicyVersion: card.PolicyVersion + 99,
@@ -1096,7 +1096,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Nonexistent ID -> 404.
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/card_does_not_exist/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/card_does_not_exist/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: card.ParamsDigest,
 		}); res.Code != http.StatusNotFound {
@@ -1104,7 +1104,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Valid consume succeeds 200 with authoritative receipt and flips automations_approvals -> consumed.
-		okRes := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		okRes := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			OrgID:         "acme",
 			Scope:         ScopeMailSend,
 			ParamsDigest:  card.ParamsDigest,
@@ -1127,13 +1127,13 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 		}
 
 		// Replay by card ID AND by approval ID both return 409 Conflict.
-		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
+		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: card.ParamsDigest,
 		}); replay.Code != http.StatusConflict {
 			t.Fatalf("replay consume by card ID want 409, got %d (%s)", replay.Code, replay.Body)
 		}
-		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+card.ApprovalID+"/consume", ConsumeInboxApprovalIn{
+		if replay := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+card.ApprovalID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: card.ParamsDigest,
 		}); replay.Code != http.StatusConflict {
@@ -1146,7 +1146,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 			`UPDATE automations_approvals SET decided_by=actor WHERE org=$1 AND id=$2`, "acme", selfCard.ApprovalID); err != nil {
 			t.Fatalf("simulate self-approval row: %v", err)
 		}
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+selfCard.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+selfCard.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: selfCard.ParamsDigest,
 		}); res.Code != http.StatusConflict {
@@ -1160,7 +1160,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 			time.Now().Add(-time.Minute).UnixMilli(), "acme", expCard.ApprovalID); err != nil {
 			t.Fatalf("backdate expires_at: %v", err)
 		}
-		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+expCard.ID+"/consume", ConsumeInboxApprovalIn{
+		if res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+expCard.ID+"/consume", ConsumeInboxApprovalIn{
 			Scope:        ScopeMailSend,
 			ParamsDigest: expCard.ParamsDigest,
 		}); res.Code != http.StatusGone {
@@ -1178,7 +1178,7 @@ func TestInboxApprovalConsumeAtomicSingleUseAndSecurity(t *testing.T) {
 			go func() {
 				defer wg.Done()
 				<-start
-				res := inboxAgent.do(t, app, http.MethodPost, "/v1/auto/inbox/"+raceCard.ApprovalID+"/consume", ConsumeInboxApprovalIn{
+				res := inboxAgent.do(t, app, http.MethodPost, "/v1/autopilot/inbox/"+raceCard.ApprovalID+"/consume", ConsumeInboxApprovalIn{
 					Scope:        ScopeMailSend,
 					ParamsDigest: raceCard.ParamsDigest,
 				})

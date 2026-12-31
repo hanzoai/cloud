@@ -14,7 +14,7 @@ func TestOutcomeAutomationIsArmedWithoutAClockOrAnImmediateRun(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
 		starts := captureStarter(t)
-		got := ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		got := ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Continuous research", "instructions": "Review the measured evidence and propose a tested draft change.",
 			"event": map[string]any{"source": "research", "name": "improvement.reviewed"},
 			"model": "halogen-qwen3.8-flash-next", "target": "my-local-machine", "permissions": "auto",
@@ -76,7 +76,7 @@ func TestOutcomeAutomationKeepsItsDeclaredProject(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
 		starts := captureStarter(t)
-		got := ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		got := ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Project research", "project": "one", "instructions": "Review evidence", "event": map[string]any{"source": "research", "name": "improvement.reviewed"},
 		})
 		if got.Code != http.StatusCreated {

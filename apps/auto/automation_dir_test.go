@@ -23,7 +23,7 @@ func TestAutomationDirReachesTheCodingRun(t *testing.T) {
 			Events: []client.TurnEvent{{Seq: 4, Kind: client.TurnAnswer, Text: "done"}}})
 
 		const folder = "/Users/JamesBurns/CarbonDistrict-HQ"
-		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Local work", "instructions": "Do the work.", "permissions": "auto",
 			"target": "tgt_local", "dir": folder,
 		}))
@@ -32,11 +32,11 @@ func TestAutomationDirReachesTheCodingRun(t *testing.T) {
 		}
 		// dir lives in the flow's step, so the definition must still read back as
 		// an automation after the round trip through the store.
-		got := decode[Automation](t, req(t, app, http.MethodGet, "/v1/auto/automations/"+a.ID, "acme", nil))
+		got := decode[Automation](t, req(t, app, http.MethodGet, "/v1/autopilot/routines/"+a.ID, "acme", nil))
 		if got.Dir == nil || *got.Dir != folder {
 			t.Fatalf("read back = %+v", got)
 		}
-		r := req(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)
+		r := req(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)
 		until(t, "acme", decode[runStarted](t, r).Run.ID)
 
 		dev.mu.Lock()
@@ -45,7 +45,7 @@ func TestAutomationDirReachesTheCodingRun(t *testing.T) {
 		}
 		dev.mu.Unlock()
 
-		p := ask(t, app, http.MethodPatch, "/v1/auto/automations/"+a.ID, "acme", map[string]any{"dir": nil})
+		p := ask(t, app, http.MethodPatch, "/v1/autopilot/routines/"+a.ID, "acme", map[string]any{"dir": nil})
 		if p.Code != http.StatusOK {
 			t.Fatalf("patch = %d %s", p.Code, p.Body)
 		}
@@ -53,7 +53,7 @@ func TestAutomationDirReachesTheCodingRun(t *testing.T) {
 		if cleared.Dir != nil || cleared.Target == nil || *cleared.Target != "tgt_local" {
 			t.Fatalf("patched = %+v", cleared)
 		}
-		r = req(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)
+		r = req(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)
 		until(t, "acme", decode[runStarted](t, r).Run.ID)
 
 		dev.mu.Lock()
@@ -69,7 +69,7 @@ func TestAutomationDirReachesTheCodingRun(t *testing.T) {
 func TestAutomationDirNeedsATarget(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
-		r := ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		r := ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "No machine", "instructions": "Do the work.", "dir": "/Users/JamesBurns/CarbonDistrict-HQ",
 		})
 		if r.Code != http.StatusBadRequest {

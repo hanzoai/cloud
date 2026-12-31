@@ -27,7 +27,7 @@ import (
 //
 //	content_generate → core.wait_for_approval → content_transition → content_publish
 //
-// enabled via POST /v1/auto/flows/:id/enable. wait_for_approval is the review
+// enabled via POST /v1/autopilot/flows/:id/enable. wait_for_approval is the review
 // gate; content_transition advances the lifecycle; content_publish (or the transition's
 // own fan-out) distributes. Tracking each run as a hanzo.team task is a separate flow
 // step (a future "todo" connector over the native /v1/todo REST), keeping content

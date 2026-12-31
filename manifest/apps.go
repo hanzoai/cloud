@@ -590,13 +590,9 @@ var Apps = []App{
 	// /v1/admin/workflow/backup durable tasks, /v1/workflow engine routes, and the
 	// Hanzo Flow DAG/run surface (/v1/flows, aliased at /v1/flow).
 	{Name: "flow", Prefixes: []string{"/v1/flows", "/v1/cron", "/v1/workflow", "/v1/admin/workflow/backup"}, Turn: true, Embedded: true},
-	// The address was already the word: the product is Hanzo Auto, the app has
-	// always served one group at /v1/auto, and HIP-1063's front matter reads
-	// capability: auto. Only the package name was out of step, so HIP-0139 §7.3
-	// closes "/v1/auto automations" by renaming the app and moving no route. What
-	// does NOT move with it: the store's sub name and the ledger product, both
-	// still "automations", because both key rows already written (apps/auto/store.go,
-	// apps/auto/auto.go Mount).
+	// Hanzo Autopilot answers at /v1/autopilot, and the Unified Inbox at
+	// /v1/inbox. /v1/auto is routed here only to answer 410. The app, its store
+	// and tasks keys are named auto; the ledger product is "automations".
 	//
 	// Lazy (Embedded in-process): shares the embedded durable tasks engine (tasks-workflow); active jobs pin external runs until completion.
 	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/autopilot", "/v1/inbox"}, Embedded: true},

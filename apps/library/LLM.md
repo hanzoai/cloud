@@ -43,12 +43,12 @@ markup, SVG and script as `text/plain`.
 **Scheduled is `apps/auto`, the one scheduler.** Schedules are automations on
 the one durable engine. An automation records the product it was made in
 (`source`), and `once` runs one time (at a local moment, or now) and then
-switches itself off. `GET /v1/auto/jobs` lists every run of yours across
+switches itself off. `GET /v1/autopilot/jobs` lists every run of yours across
 products: automation and workflow runs, plus background runs a product records
 with the plane op `auto_job_track` (Studio renders), all in five states
-(scheduled, running, succeeded, failed, cancelled). `GET /v1/auto/events` is the
+(scheduled, running, succeeded, failed, cancelled). `GET /v1/autopilot/events` is the
 same rows as SSE, polled from the store every 2 s, with a stream held 15 min.
-`POST /v1/auto/cron` reads words by rule and falls back to `whenModel` (zen5).
+`POST /v1/autopilot/cron` reads words by rule and falls back to `whenModel` (zen5).
 
 **Every flow, automation, run and job is its person's.** `held`/`heldRun`
 (job.go) answer anyone else 404, org admins included, because an org admin

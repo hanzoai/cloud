@@ -54,7 +54,7 @@ func stand(t *testing.T) *fakes {
 		f.bearers = append(f.bearers, bearer)
 		f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"echo": bearer, "next": "/v1/auto/flows", "results": []any{}})
+		_ = json.NewEncoder(w).Encode(map[string]any{"echo": bearer, "next": "/v1/autopilot/flows", "results": []any{}})
 	}))
 	t.Cleanup(f.platform.Close)
 	t.Setenv("HANZO_API_URL", f.platform.URL)
@@ -285,10 +285,10 @@ func TestWhatAScheduleRefuses(t *testing.T) {
 			why  string
 		}{
 			"templated path":  {map[string]any{"kind": "action", "method": "GET", "endpoint": "{{input}}"}, "written out"},
-			"templated part":  {map[string]any{"kind": "action", "method": "GET", "endpoint": "/v1/auto/flows/{{input}}"}, "written out"},
-			"templated verb":  {map[string]any{"kind": "action", "method": "{{input}}", "endpoint": "/v1/auto/flows"}, "written out"},
+			"templated part":  {map[string]any{"kind": "action", "method": "GET", "endpoint": "/v1/autopilot/flows/{{input}}"}, "written out"},
+			"templated verb":  {map[string]any{"kind": "action", "method": "{{input}}", "endpoint": "/v1/autopilot/flows"}, "written out"},
 			"a write of keys": {map[string]any{"kind": "action", "endpoint": "/v1/ai/keys"}, "may not call POST /v1/ai/keys"},
-			"a new schedule":  {map[string]any{"kind": "action", "endpoint": "/v1/auto/flows"}, "may not call"},
+			"a new schedule":  {map[string]any{"kind": "action", "endpoint": "/v1/autopilot/flows"}, "may not call"},
 			"an mcp step":     {map[string]any{"kind": "mcp", "tool": "x"}, "mcp and tool steps"},
 		} {
 			w := scheduled(t, app, "u1", true, graph(notify(), c.step))

@@ -1,10 +1,10 @@
 package auto
 
-// inbox_http.go — Typed /v1/auto/home and /v1/auto/inbox operations.
+// inbox_http.go — Typed /v1/autopilot/home and /v1/autopilot/inbox operations.
 //
 // Every route here is a TYPED zip op so a single registration projects into
 // REST, OpenAPI (/v1/openapi.json), MCP tools, CLI commands, and generated
-// SDKs. All routes live under /v1/auto (auto's existing manifest prefix) and
+// SDKs. All routes live under /v1/autopilot (auto's existing manifest prefix) and
 // persist decisions into automations_approvals with zero parallel approval
 // store.
 

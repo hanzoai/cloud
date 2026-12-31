@@ -46,10 +46,10 @@ var schedulable = []struct{ method, path string }{
 	{"POST", "/v1/social/posts"},
 	{"POST", "/v1/content/generate"},
 	{"POST", "/v1/campaign"},
-	{"GET", "/v1/auto/flows"},
-	{"GET", "/v1/auto/flows/*"},
-	{"GET", "/v1/auto/runs"},
-	{"GET", "/v1/auto/runs/*"},
+	{"GET", "/v1/autopilot/flows"},
+	{"GET", "/v1/autopilot/flows/*"},
+	{"GET", "/v1/autopilot/runs"},
+	{"GET", "/v1/autopilot/runs/*"},
 }
 
 // Schedulable reports whether a delegation may name r. A wildcard segment is

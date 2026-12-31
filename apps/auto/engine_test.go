@@ -234,7 +234,7 @@ func TestResumeEnabledSchedulesReRegistersOrphanedSchedules(t *testing.T) {
 	app := newApp(t)
 	engineFor(ctx, t, "acme")
 
-	a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "alice", map[string]any{
+	a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "alice", map[string]any{
 		"name":         "Morning digest",
 		"instructions": "Summarize overnight activity.",
 		"schedule":     map[string]any{"kind": "cron", "cron": "*/10 * * * *", "tz": "UTC"},

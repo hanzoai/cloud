@@ -81,7 +81,7 @@ type state struct {
 // mounted is the active service so Shutdown can release the store.
 var mounted *cloud.Service[state]
 
-// Mount wires /v1/auto/* onto app per HIP-0106. Complex flavour: it keeps a
+// Mount wires /v1/autopilot/* onto app per HIP-0106. Complex flavour: it keeps a
 // package global (mounted) for Shutdown and the engine's run hooks, so it constructs
 // the Service value directly.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -130,9 +130,9 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 
 	b.Log.Info("auto mounted", "connectors", len(provider.Connectors()), "runtime", len(provider.WithActions()), "brand", cloud.Brand())
 
-	// Native single-connector execution (HIP-0126): POST /v1/auto/provider/:id/run,
+	// Native single-connector execution (HIP-0126): POST /v1/autopilot/provider/:id/run,
 	// the in-process goja runner paired with the connector catalogue above. It mounts one
-	// route DISTINCT from every automations route (no /v1/auto/* wildcard here, so no
+	// route DISTINCT from every automations route (no /v1/autopilot/* wildcard here, so no
 	// shadow), and was a separate Wire entry purely for that one route — fold it in as a
 	// terminal sub-mount so connector catalogue + execution are ONE automations subsystem.
 	if err := script.Use(app, deps, provider.Registered); err != nil {
@@ -175,35 +175,11 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// its root — never here: the validated org still reaches every typed op below
 	// because the root install parks it on the context.
 
-	// /v1/autopilot is the primary product address for IFTTT automations;
-	// /v1/auto remains supported as a backward-compatible alias. Rule CRUD and
-	// compile are mounted directly as typed ops on /v1/autopilot so they project
-	// cleanly into OpenAPI, MCP, CLI, and SDKs; all remaining automation paths
-	// (/flows/*, /runs/*, /hooks/*, /events, /jobs/*) rewrite seamlessly onto /v1/auto/*.
-	app.Use(zip.H(func(c *zip.Ctx) error {
-		p := c.Path()
-		if strings.HasPrefix(p, "/v1/autopilot/") {
-			rest := strings.TrimPrefix(p, "/v1/autopilot/")
-			if rest != "compile" && rest != "rules" && !strings.HasPrefix(rest, "rules/") {
-				c.Fiber().Path("/v1/auto/" + rest)
-			}
-		}
-		return c.Next()
-	}))
+	app.Use(zip.H(cloud.Under("/v1/auto", gone)))
 
 	o := ops{s: s}
 
-	// Canonical IFTTT autopilot rule surface projected directly onto OpenAPI + MCP.
-	ap := app.Group("/v1/autopilot")
-	ap.Post("/compile", o.compileAutopilotRule)
-	ap.Get("/rules", o.listAutopilotRules)
-	ap.Post("/rules", o.createAutopilotRule, zip.WithStatus(http.StatusCreated))
-	ap.Get("/rules/:id", o.getAutopilotRule)
-	ap.Patch("/rules/:id", o.updateAutopilotRule)
-	ap.Delete("/rules/:id", o.deleteAutopilotRule)
-	ap.Post("/rules/:id/run", o.runAutopilotRule, zip.WithStatus(http.StatusCreated))
-
-	g := app.Group("/v1/auto")
+	g := app.Group("/v1/autopilot")
 	g.Get("/provider", o.connectors)
 
 	g.Get("/flows", o.listFlows)
@@ -223,10 +199,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/flows/:id/disable", o.disableFlow)
 	g.Get("/flows/:id/compile", o.compileFlowGraph)
 
-	// IFTTT autopilot rule surface mirrored under /v1/auto for backward compatibility.
-	// Compiles declarative IFTTT rules onto durable /v1/tasks flows + schedules and
-	// canonical /v1/flows (hanzo.flow/v1) graphs, dispatching external actions through
-	// the ONE provider layer (provider_run.go actProvider).
+	// IFTTT rules compile onto durable /v1/tasks flows and schedules and
+	// hanzo.flow/v1 graphs; external actions go through actProvider.
 	g.Post("/compile", o.compileAutopilotRule)
 	g.Get("/rules", o.listAutopilotRules)
 	g.Post("/rules", o.createAutopilotRule, zip.WithStatus(http.StatusCreated))
@@ -237,14 +211,14 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	// The Automation: a flow that is a schedule and one agent step, said in the
 	// words a person uses (automation.go). Typed, all eight.
-	g.Get("/automations", o.listAutomations)
-	g.Post("/automations", o.createAutomation, zip.WithStatus(http.StatusCreated))
-	g.Get("/automations/:id", o.getAutomation)
-	g.Patch("/automations/:id", o.updateAutomation)
-	g.Delete("/automations/:id", o.deleteAutomation)
-	g.Post("/automations/:id/run", o.runAutomation, zip.WithStatus(http.StatusCreated))
-	g.Get("/automations/:id/runs", o.listAutomationRuns)
-	g.Post("/automations/:id/runs/:run/review", o.reviewRun)
+	g.Get("/routines", o.listAutomations)
+	g.Post("/routines", o.createAutomation, zip.WithStatus(http.StatusCreated))
+	g.Get("/routines/:id", o.getAutomation)
+	g.Patch("/routines/:id", o.updateAutomation)
+	g.Delete("/routines/:id", o.deleteAutomation)
+	g.Post("/routines/:id/run", o.runAutomation, zip.WithStatus(http.StatusCreated))
+	g.Get("/routines/:id/runs", o.listAutomationRuns)
+	g.Post("/routines/:id/runs/:run/review", o.reviewRun)
 	g.Get("/templates", o.listTemplates)
 
 	g.Get("/runs", o.listRuns)
@@ -269,7 +243,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 
 	// Home + Inbox (+ Pulse): unified attention cards (decision/todo/read),
 	// Home summary counts, and durable pause/resume scoped Factory build loop
-	// (inbox.go, inbox_http.go). All typed ops under /v1/auto.
+	// (inbox.go, inbox_http.go). All typed ops under /v1/autopilot.
 	g.Get("/home", o.homeSummary)
 	g.Get("/inbox", o.listInbox)
 	g.Post("/inbox", o.createInboxCard, zip.WithStatus(http.StatusCreated))
@@ -300,6 +274,10 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// what typing is FOR. See inboundHook.
 	g.Raw(http.MethodPost, "/hooks/:source/:event", cloud.Handle(s, inboundHook))
 }
+
+// gone answers the retired /v1/autopilot prefix. The app's health probe keeps its
+// own route there, registered ahead of this.
+func gone(*zip.Ctx) error { return zip.Errorf(http.StatusGone, "gone") }
 
 // Shutdown closes the store. Idempotent — safe when nothing is mounted.
 func Shutdown(_ context.Context) error {
@@ -449,7 +427,7 @@ func populate(f Flow, v *FlowVersion) populatedFlow {
 }
 
 // status is a flow's status as every reader is told it, the flows routes and
-// /v1/auto/automations alike: ENABLED only while the version it runs does
+// /v1/autopilot/routines alike: ENABLED only while the version it runs does
 // something. A flow that does nothing (bare) arms nothing, so it reads DISABLED
 // whatever an older client stored, and setEnabled refuses to store ENABLED for it.
 func status(f Flow, v *FlowVersion) FlowStatus {
@@ -498,7 +476,7 @@ type createFlowReq struct {
 
 // CreateFlow creates an automation and its initial DRAFT version in one call. The
 // new flow is DISABLED — creating it does not arm its trigger; POST
-// /v1/auto/flows/{id}/enable does that.
+// /v1/autopilot/flows/{id}/enable does that.
 //
 // Example: {"displayName": "Nightly Sync", "trigger": {"name": "trigger", "type": "PLUGIN_TRIGGER", "displayName": "Start", "strategy": "MANUAL", "settings": {"pluginName": "core", "triggerName": "manual"}}}
 func (o ops) createFlow(ctx context.Context, in *createFlowReq) (*populatedFlow, error) {
@@ -771,7 +749,7 @@ func (o ops) createVersion(ctx context.Context, in *createVersionIn) (*FlowVersi
 // must be told the rules here. Declared through the same registry Register uses, so a
 // description renders only while the router actually serves the route.
 func init() {
-	spec.Describe("/v1/auto/flows/:id/operations", http.MethodPost,
+	spec.Describe("/v1/autopilot/flows/:id/operations", http.MethodPost,
 		"Edit a flow — rename it, retarget its trigger, or add, move and delete steps",
 		"Applies ONE flow operation and answers the thing it changed. The operation is named "+
 			"by `type`, with its arguments under `request`: `CHANGE_NAME`, `UPDATE_TRIGGER`, "+
@@ -786,7 +764,7 @@ func init() {
 			"would). Org-scoped and fails closed: a validated principal is required (401 without "+
 			"one), the flow and its version are read under the caller's OWN org so another "+
 			"tenant's id is a 404, and an operation whose `request` does not decode is a 400.")
-	spec.Describe("/v1/auto/runs/:id/resume", http.MethodPost,
+	spec.Describe("/v1/autopilot/runs/:id/resume", http.MethodPost,
 		"Decide a run waiting at an approval step: approve it or deny it",
 		"Decides the approval request a run is parked on at a `wait_for_approval` "+
 			"waitpoint. Only a PERSON on their own sign-in who is an admin of the run's org may "+
@@ -817,7 +795,7 @@ func init() {
 			"body that is not JSON is a 400, and a payload over the size limit is a 413 — it "+
 			"becomes durable engine state, so it is bounded here rather than after it lands. "+
 			"Every decision, and every refusal, is audited as `automations.run.approval.*`.")
-	spec.Describe("/v1/auto/hooks/:source/:event", http.MethodPost,
+	spec.Describe("/v1/autopilot/hooks/:source/:event", http.MethodPost,
 		"Fire an event that starts every enabled flow subscribed to it",
 		"Delivers one event to the org's automation triggers and answers `{matched:n}` — how "+
 			"many enabled flows had a webhook trigger on this `(source, event)` key and were "+
@@ -1158,7 +1136,7 @@ func (o ops) getRun(ctx context.Context, in *runRef) (*FlowRun, error) {
 // ── inbound events (IFTTT trigger sink) ─────────────────────────────────────────
 
 // inboundHook is the authenticated inbound event sink:
-// POST /v1/auto/hooks/:source/:event. The org is the VALIDATED principal (never
+// POST /v1/autopilot/hooks/:source/:event. The org is the VALIDATED principal (never
 // the body); the path names the (source,event) trigger key; the JSON body is the event
 // payload threaded to matching flows as {{trigger.*}}. An optional X-Idempotency-Key
 // makes a re-delivery a no-op. Returns how many flows the event matched+started.
@@ -1291,7 +1269,7 @@ func setEnabled(s *cloud.Service[state], ctx context.Context, org, flowID string
 	if err != nil {
 		return nil, err
 	}
-	// An automation is armed and disarmed at /v1/auto/automations, by the person
+	// An automation is armed and disarmed at /v1/autopilot/routines, by the person
 	// it runs as or an admin of the org (automation.go manages).
 	if latest, lerr := s.State.store.LatestVersion(ctx, org, f.ID); lerr == nil && isAutomation(&latest) {
 		return nil, errAutomation(f.ID)
@@ -1301,7 +1279,7 @@ func setEnabled(s *cloud.Service[state], ctx context.Context, org, flowID string
 	// nothing behind it: the automations view reads it off (status).
 	if enable && (verr != nil || bare(v.Trigger)) {
 		return nil, &zip.HTTPError{Status: http.StatusUnprocessableEntity, Code: "nothing_to_run",
-			Msg: "flow " + f.ID + " does nothing yet; give it instructions at /v1/auto/automations/" + f.ID + ", or a step, before turning it on"}
+			Msg: "flow " + f.ID + " does nothing yet; give it instructions at /v1/autopilot/routines/" + f.ID + ", or a step, before turning it on"}
 	}
 
 	if enable {

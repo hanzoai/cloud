@@ -29,10 +29,10 @@ func TestPlanRunSummarySaysPlanOnly(t *testing.T) {
 			{"ask", wantPlanOnly + "Reply to the board"},
 			{"auto", "Reply to the board"},
 		} {
-			a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+			a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 				"name": c.permissions, "instructions": "Draft replies.", "permissions": c.permissions,
 			}))
-			r := req(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)
+			r := req(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)
 			got := until(t, "acme", decode[runStarted](t, r).Run.ID)
 			if got.Status != RunSucceeded || got.Summary != c.want {
 				t.Errorf("%s run = %q (%s), want %q", c.permissions, got.Summary, got.Status, c.want)
@@ -52,10 +52,10 @@ func TestRetriedStartKnowsItIsAPlan(t *testing.T) {
 			permissions string
 			plan        bool
 		}{{"ask", true}, {"auto", false}} {
-			a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+			a := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 				"name": c.permissions, "instructions": "Draft ideas.", "permissions": c.permissions,
 			}))
-			run := decode[runStarted](t, req(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", nil)).Run
+			run := decode[runStarted](t, req(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", nil)).Run
 			in := AgentStart{Owner: "acme", FlowID: a.ID, RunID: run.ID}
 			for range 2 {
 				if got, err := StartAgentActivity(context.Background(), in); err != nil || got.Plan != c.plan {

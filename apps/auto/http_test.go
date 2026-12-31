@@ -18,12 +18,12 @@ func TestOrgGating401(t *testing.T) {
 		gated := []struct {
 			method, path string
 		}{
-			{http.MethodGet, "/v1/auto/provider"},
-			{http.MethodGet, "/v1/auto/flows"},
-			{http.MethodPost, "/v1/auto/flows"},
-			{http.MethodGet, "/v1/auto/flows/x"},
-			{http.MethodGet, "/v1/auto/runs"},
-			{http.MethodPost, "/v1/auto/flows/x/run"},
+			{http.MethodGet, "/v1/autopilot/provider"},
+			{http.MethodGet, "/v1/autopilot/flows"},
+			{http.MethodPost, "/v1/autopilot/flows"},
+			{http.MethodGet, "/v1/autopilot/flows/x"},
+			{http.MethodGet, "/v1/autopilot/runs"},
+			{http.MethodPost, "/v1/autopilot/flows/x/run"},
 		}
 		for _, g := range gated {
 			if r := req(t, app, g.method, g.path, "", nil); r.Code != http.StatusUnauthorized {
@@ -41,7 +41,7 @@ func TestOrgGating401(t *testing.T) {
 func TestConnectorsCatalog(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
-		r := req(t, app, http.MethodGet, "/v1/auto/provider", "acme", nil)
+		r := req(t, app, http.MethodGet, "/v1/autopilot/provider", "acme", nil)
 		if r.Code != http.StatusOK {
 			t.Fatalf("connectors want 200, got %d (%s)", r.Code, r.Body)
 		}
@@ -81,7 +81,7 @@ func TestConnectorsCatalog(t *testing.T) {
 		// name survives a rename, and this one had outlived its argument: it forwarded
 		// verbatim to /connectors, so every client reading the document saw one
 		// capability at two addresses and had to pick.
-		if gone := req(t, app, http.MethodGet, "/v1/auto/providers", "acme", nil); gone.Code != http.StatusNotFound {
+		if gone := req(t, app, http.MethodGet, "/v1/autopilot/providers", "acme", nil); gone.Code != http.StatusNotFound {
 			t.Fatalf("/providers answered %d — the retired name is back", gone.Code)
 		}
 	})
@@ -94,7 +94,7 @@ func TestFlowCRUDHTTP(t *testing.T) {
 		app := newApp(t)
 
 		// Create a flow with an initial draft version.
-		create := req(t, app, http.MethodPost, "/v1/auto/flows", "acme", map[string]any{
+		create := req(t, app, http.MethodPost, "/v1/autopilot/flows", "acme", map[string]any{
 			"displayName": "Nightly Sync",
 			"trigger": map[string]any{
 				"name": "trigger", "type": TriggerTypeProvider, "displayName": "Start",
@@ -118,17 +118,17 @@ func TestFlowCRUDHTTP(t *testing.T) {
 		flowID := pf.ID
 
 		// GET returns the flow + latest version.
-		get := req(t, app, http.MethodGet, "/v1/auto/flows/"+flowID, "acme", nil)
+		get := req(t, app, http.MethodGet, "/v1/autopilot/flows/"+flowID, "acme", nil)
 		if get.Code != http.StatusOK {
 			t.Fatalf("get flow want 200, got %d (%s)", get.Code, get.Body)
 		}
 
 		// A different org cannot see it.
-		if r := req(t, app, http.MethodGet, "/v1/auto/flows/"+flowID, "globex", nil); r.Code != http.StatusNotFound {
+		if r := req(t, app, http.MethodGet, "/v1/autopilot/flows/"+flowID, "globex", nil); r.Code != http.StatusNotFound {
 			t.Fatalf("globex GET acme flow want 404, got %d", r.Code)
 		}
 		// A different org's list is empty.
-		rl := req(t, app, http.MethodGet, "/v1/auto/flows", "globex", nil)
+		rl := req(t, app, http.MethodGet, "/v1/autopilot/flows", "globex", nil)
 		var listOut struct {
 			Data []Flow `json:"data"`
 		}
@@ -138,10 +138,10 @@ func TestFlowCRUDHTTP(t *testing.T) {
 		}
 
 		// DELETE.
-		if r := req(t, app, http.MethodDelete, "/v1/auto/flows/"+flowID, "acme", nil); r.Code != http.StatusNoContent {
+		if r := req(t, app, http.MethodDelete, "/v1/autopilot/flows/"+flowID, "acme", nil); r.Code != http.StatusNoContent {
 			t.Fatalf("delete flow want 204, got %d (%s)", r.Code, r.Body)
 		}
-		if r := req(t, app, http.MethodGet, "/v1/auto/flows/"+flowID, "acme", nil); r.Code != http.StatusNotFound {
+		if r := req(t, app, http.MethodGet, "/v1/autopilot/flows/"+flowID, "acme", nil); r.Code != http.StatusNotFound {
 			t.Fatalf("deleted flow GET want 404, got %d", r.Code)
 		}
 	})
@@ -153,7 +153,7 @@ func TestOperationsApply(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
 
-		create := req(t, app, http.MethodPost, "/v1/auto/flows", "acme", map[string]any{
+		create := req(t, app, http.MethodPost, "/v1/autopilot/flows", "acme", map[string]any{
 			"displayName": "Builder Flow",
 			"trigger": map[string]any{
 				"name": "trigger", "type": TriggerTypeProvider, "displayName": "Start",
@@ -176,7 +176,7 @@ func TestOperationsApply(t *testing.T) {
 				},
 			},
 		}
-		r := req(t, app, http.MethodPost, "/v1/auto/flows/"+flowID+"/operations", "acme", addReq)
+		r := req(t, app, http.MethodPost, "/v1/autopilot/flows/"+flowID+"/operations", "acme", addReq)
 		if r.Code != http.StatusOK {
 			t.Fatalf("ADD_ACTION want 200, got %d (%s)", r.Code, r.Body)
 		}
@@ -190,7 +190,7 @@ func TestOperationsApply(t *testing.T) {
 
 		// CHANGE_NAME.
 		nameReq := map[string]any{"type": string(OpChangeName), "request": map[string]any{"displayName": "Renamed"}}
-		rn := req(t, app, http.MethodPost, "/v1/auto/flows/"+flowID+"/operations", "acme", nameReq)
+		rn := req(t, app, http.MethodPost, "/v1/autopilot/flows/"+flowID+"/operations", "acme", nameReq)
 		var v2 FlowVersion
 		_ = json.Unmarshal(rn.Body, &v2)
 		if v2.DisplayName != "Renamed" {
@@ -205,14 +205,14 @@ func TestOperationsApply(t *testing.T) {
 				"action":     map[string]any{"name": "router1", "type": ActionTypeRouter, "displayName": "Route"},
 			},
 		}
-		if rb := req(t, app, http.MethodPost, "/v1/auto/flows/"+flowID+"/operations", "acme", badReq); rb.Code != http.StatusUnprocessableEntity {
+		if rb := req(t, app, http.MethodPost, "/v1/autopilot/flows/"+flowID+"/operations", "acme", badReq); rb.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("ROUTER add want 422 (unsupported), got %d (%s)", rb.Code, rb.Body)
 		}
 	})
 }
 
 // TestListFlowsDisplayNameAndOrgVisibility verifies that:
-//  1. GET /v1/auto/flows and /v1/autopilot/flows return each flow's latest displayName
+//  1. GET /v1/autopilot/flows and /v1/autopilot/flows return each flow's latest displayName
 //     (including after CHANGE_NAME).
 //  2. Shared org flows (automation=0) and their runs are visible to other members of the
 //     same org while remaining strictly invisible to other orgs.
@@ -224,7 +224,7 @@ func TestListFlowsDisplayNameAndOrgVisibility(t *testing.T) {
 		captureStarter(t)
 
 		// Alice creates a shared org flow (automation=0) and a personal automation (automation=1).
-		created := askAs(t, app, http.MethodPost, "/v1/auto/flows", "acme", "alice", map[string]any{
+		created := askAs(t, app, http.MethodPost, "/v1/autopilot/flows", "acme", "alice", map[string]any{
 			"displayName": "Nightly Billing Sync",
 			"trigger": map[string]any{
 				"name": "trigger", "type": TriggerTypeProvider, "displayName": "Start",
@@ -241,12 +241,12 @@ func TestListFlowsDisplayNameAndOrgVisibility(t *testing.T) {
 		}
 		orgFlow := decode[populatedFlow](t, created)
 
-		personal := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "alice", map[string]any{
+		personal := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "alice", map[string]any{
 			"name": "Alice Private Briefing", "instructions": "Summarize my private inbox.",
 		}))
 
-		// Alice sees BOTH in /v1/auto/flows with their display names.
-		for _, path := range []string{"/v1/auto/flows", "/v1/autopilot/flows"} {
+		// Alice sees BOTH in /v1/autopilot/flows with their display names.
+		for _, path := range []string{"/v1/autopilot/flows", "/v1/autopilot/flows"} {
 			got := askAs(t, app, http.MethodGet, path, "acme", "alice", nil)
 			if got.Code != http.StatusOK {
 				t.Fatalf("alice GET %s = %d (%s)", path, got.Code, got.Body)
@@ -262,7 +262,7 @@ func TestListFlowsDisplayNameAndOrgVisibility(t *testing.T) {
 		}
 
 		// Bob (same org) sees the shared org flow with its displayName, NOT Alice's personal automation.
-		for _, path := range []string{"/v1/auto/flows", "/v1/autopilot/flows"} {
+		for _, path := range []string{"/v1/autopilot/flows", "/v1/autopilot/flows"} {
 			got := askAs(t, app, http.MethodGet, path, "acme", "bob", nil)
 			if got.Code != http.StatusOK {
 				t.Fatalf("bob GET %s = %d (%s)", path, got.Code, got.Body)
@@ -274,13 +274,13 @@ func TestListFlowsDisplayNameAndOrgVisibility(t *testing.T) {
 		}
 
 		// Bob can read the org flow, its versions, and rename it; list reflects the new displayName.
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/flows/"+orgFlow.ID, "acme", "bob", nil); got.Code != http.StatusOK {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/flows/"+orgFlow.ID, "acme", "bob", nil); got.Code != http.StatusOK {
 			t.Fatalf("bob GET org flow = %d (%s)", got.Code, got.Body)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/flows/"+orgFlow.ID+"/versions", "acme", "bob", nil); got.Code != http.StatusOK {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/flows/"+orgFlow.ID+"/versions", "acme", "bob", nil); got.Code != http.StatusOK {
 			t.Fatalf("bob GET org flow versions = %d (%s)", got.Code, got.Body)
 		}
-		if got := askAs(t, app, http.MethodPost, "/v1/auto/flows/"+orgFlow.ID+"/operations", "acme", "bob", map[string]any{
+		if got := askAs(t, app, http.MethodPost, "/v1/autopilot/flows/"+orgFlow.ID+"/operations", "acme", "bob", map[string]any{
 			"type": string(OpChangeName), "request": map[string]any{"displayName": "Billing Sync v2"},
 		}); got.Code != http.StatusOK {
 			t.Fatalf("bob CHANGE_NAME = %d (%s)", got.Code, got.Body)
@@ -291,49 +291,49 @@ func TestListFlowsDisplayNameAndOrgVisibility(t *testing.T) {
 		}
 
 		// Alice runs the org flow AND her personal automation.
-		orgRunRes := askAs(t, app, http.MethodPost, "/v1/auto/flows/"+orgFlow.ID+"/run", "acme", "alice", nil)
+		orgRunRes := askAs(t, app, http.MethodPost, "/v1/autopilot/flows/"+orgFlow.ID+"/run", "acme", "alice", nil)
 		if orgRunRes.Code != http.StatusCreated {
 			t.Fatalf("run org flow = %d (%s)", orgRunRes.Code, orgRunRes.Body)
 		}
 		orgRun := decode[FlowRun](t, orgRunRes)
 
-		persRunRes := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+personal.ID+"/run", "acme", "alice", nil)
+		persRunRes := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+personal.ID+"/run", "acme", "alice", nil)
 		if persRunRes.Code != http.StatusCreated {
 			t.Fatalf("run personal automation = %d (%s)", persRunRes.Code, persRunRes.Body)
 		}
 		persRun := decode[runStarted](t, persRunRes).Run
 
-		// Bob sees ONLY the org flow's run via GET /v1/auto/runs, /runs?flowId=, and /runs/:id;
+		// Bob sees ONLY the org flow's run via GET /v1/autopilot/runs, /runs?flowId=, and /runs/:id;
 		// Alice's personal automation run remains 404 and omitted.
-		bobRuns := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/auto/runs", "acme", "bob", nil))
+		bobRuns := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/runs", "acme", "bob", nil))
 		if len(bobRuns.Data) != 1 || bobRuns.Data[0].ID != orgRun.ID {
-			t.Fatalf("bob GET /v1/auto/runs = %+v, want [%s]", bobRuns.Data, orgRun.ID)
+			t.Fatalf("bob GET /v1/autopilot/runs = %+v, want [%s]", bobRuns.Data, orgRun.ID)
 		}
-		bobFlowRuns := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/auto/runs?flowId="+orgFlow.ID, "acme", "bob", nil))
+		bobFlowRuns := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/runs?flowId="+orgFlow.ID, "acme", "bob", nil))
 		if len(bobFlowRuns.Data) != 1 || bobFlowRuns.Data[0].ID != orgRun.ID {
-			t.Fatalf("bob GET /v1/auto/runs?flowId = %+v, want [%s]", bobFlowRuns.Data, orgRun.ID)
+			t.Fatalf("bob GET /v1/autopilot/runs?flowId = %+v, want [%s]", bobFlowRuns.Data, orgRun.ID)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/runs/"+orgRun.ID, "acme", "bob", nil); got.Code != http.StatusOK {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/runs/"+orgRun.ID, "acme", "bob", nil); got.Code != http.StatusOK {
 			t.Fatalf("bob GET org run = %d (%s)", got.Code, got.Body)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/runs/"+persRun.ID, "acme", "bob", nil); got.Code != http.StatusNotFound {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/runs/"+persRun.ID, "acme", "bob", nil); got.Code != http.StatusNotFound {
 			t.Fatalf("bob GET personal run = %d, want 404", got.Code)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/flows/"+personal.ID, "acme", "bob", nil); got.Code != http.StatusNotFound {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/flows/"+personal.ID, "acme", "bob", nil); got.Code != http.StatusNotFound {
 			t.Fatalf("bob GET personal automation via /flows = %d, want 404", got.Code)
 		}
 
 		// Cross-org isolation: globex sees NOTHING.
-		if got := decode[flowPage](t, askAs(t, app, http.MethodGet, "/v1/auto/flows", "globex", "charlie", nil)); len(got.Data) != 0 {
-			t.Fatalf("globex GET /v1/auto/flows = %+v, want empty", got.Data)
+		if got := decode[flowPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/flows", "globex", "charlie", nil)); len(got.Data) != 0 {
+			t.Fatalf("globex GET /v1/autopilot/flows = %+v, want empty", got.Data)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/flows/"+orgFlow.ID, "globex", "charlie", nil); got.Code != http.StatusNotFound {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/flows/"+orgFlow.ID, "globex", "charlie", nil); got.Code != http.StatusNotFound {
 			t.Fatalf("globex GET acme org flow = %d, want 404", got.Code)
 		}
-		if got := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/auto/runs", "globex", "charlie", nil)); len(got.Data) != 0 {
-			t.Fatalf("globex GET /v1/auto/runs = %+v, want empty", got.Data)
+		if got := decode[runPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/runs", "globex", "charlie", nil)); len(got.Data) != 0 {
+			t.Fatalf("globex GET /v1/autopilot/runs = %+v, want empty", got.Data)
 		}
-		if got := askAs(t, app, http.MethodGet, "/v1/auto/runs/"+orgRun.ID, "globex", "charlie", nil); got.Code != http.StatusNotFound {
+		if got := askAs(t, app, http.MethodGet, "/v1/autopilot/runs/"+orgRun.ID, "globex", "charlie", nil); got.Code != http.StatusNotFound {
 			t.Fatalf("globex GET acme org run = %d, want 404", got.Code)
 		}
 	})

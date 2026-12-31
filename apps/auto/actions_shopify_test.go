@@ -82,7 +82,7 @@ func TestShopifyIsRunnableInAutoCatalog(t *testing.T) {
 		}
 	}
 	if shopify == nil {
-		t.Fatalf("shopify is absent from GET /v1/auto/provider")
+		t.Fatalf("shopify is absent from GET /v1/autopilot/provider")
 	}
 	if !shopify.Runnable {
 		t.Fatalf("shopify is reported runnable:false with %d actions", len(shopify.Actions))

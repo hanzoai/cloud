@@ -98,7 +98,7 @@ func TestAnAutomationPostsWhatItsAgentWrote(t *testing.T) {
 		engineFor(ctx, t, "acme")
 		p := standIn(t, "x", "facebook")
 		dev := devPlane(t, client.TurnEvents{Next: 2, Outcome: client.TurnCompleted, Events: []client.TurnEvent{{Seq: 2, Kind: client.TurnAnswer, Text: "Shipped three things this week."}}})
-		r := askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "admin-ann", map[string]any{
+		r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "admin-ann", map[string]any{
 			"name": "Weekly post", "instructions": "Write this week's post.", "permissions": "auto", "postTo": []string{"x", "facebook", "linkedin"},
 		})
 		if r.Code != http.StatusCreated {
@@ -108,7 +108,7 @@ func TestAnAutomationPostsWhatItsAgentWrote(t *testing.T) {
 		if strings.Join(a.PostTo, ",") != "facebook,linkedin,x" {
 			t.Fatalf("postTo = %v", a.PostTo)
 		}
-		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
+		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
 		got := until(t, "acme", run)
 		if got.Status != RunSucceeded || !strings.Contains(got.Summary, "Posted to Facebook, X; not posted: LinkedIn is not connected") {
 			t.Fatalf("run = %+v", got)
@@ -122,7 +122,7 @@ func TestAnAutomationPostsWhatItsAgentWrote(t *testing.T) {
 		if !strings.Contains(prompt, "social post, published as you write it to Facebook, LinkedIn, X") || !strings.Contains(prompt, "at most 280 characters") {
 			t.Fatalf("prompt = %q", prompt)
 		}
-		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/auto/automations/"+a.ID+"/runs", "acme", "admin-ann", nil)).Data
+		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/routines/"+a.ID+"/runs", "acme", "admin-ann", nil)).Data
 		if len(runs) != 1 || runs[0].Draft != "Shipped three things this week." || len(runs[0].Posts) != 3 {
 			t.Fatalf("runs = %+v", runs)
 		}
@@ -144,12 +144,12 @@ func TestAskFirstHoldsThePostForReview(t *testing.T) {
 		engineFor(ctx, t, "acme")
 		p := standIn(t, "x")
 		devPlane(t, client.TurnEvents{Next: 2, Outcome: client.TurnCompleted, Events: []client.TurnEvent{{Seq: 2, Kind: client.TurnAnswer, Text: "A post to look at first."}}})
-		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "admin-ann", map[string]any{
+		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "admin-ann", map[string]any{
 			"name": "Daily post", "instructions": "Write today's post.", "postTo": []string{"x"},
 		}))
 		held := func() string {
 			t.Helper()
-			run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
+			run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
 			deadline := time.Now().Add(20 * time.Second)
 			for time.Now().Before(deadline) {
 				if r, _ := mounted.State.store.GetRun(context.Background(), "acme", run); r.Status == RunPaused {
@@ -162,26 +162,26 @@ func TestAskFirstHoldsThePostForReview(t *testing.T) {
 		}
 		run := held()
 		// Reading the run where the builder reads runs leaves it in review.
-		_ = req(t, app, http.MethodGet, "/v1/auto/runs/"+run, "acme", nil)
-		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/auto/automations/"+a.ID+"/runs", "acme", "admin-ann", nil)).Data
+		_ = req(t, app, http.MethodGet, "/v1/autopilot/runs/"+run, "acme", nil)
+		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/routines/"+a.ID+"/runs", "acme", "admin-ann", nil)).Data
 		if runs[0].Status != "review" || runs[0].Draft != "A post to look at first." || p.count("x") != 0 {
 			t.Fatalf("held = %+v, posted %d", runs[0], p.count("x"))
 		}
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "mallory", map[string]any{"post": true}); r.Code != http.StatusNotFound {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "mallory", map[string]any{"post": true}); r.Code != http.StatusNotFound {
 			t.Fatalf("a member's review = %d %s", r.Code, r.Body)
 		}
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusOK {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusOK {
 			t.Fatalf("post = %d %s", r.Code, r.Body)
 		}
 		if got := until(t, "acme", run); got.Status != RunSucceeded || got.Summary != "Posted to X." || p.count("x") != 1 {
 			t.Fatalf("posted run = %+v, posted %d", got, p.count("x"))
 		}
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusConflict {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusConflict {
 			t.Fatalf("a second review = %d %s", r.Code, r.Body)
 		}
 
 		run = held()
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": false}); r.Code != http.StatusOK {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": false}); r.Code != http.StatusOK {
 			t.Fatalf("discard = %d %s", r.Code, r.Body)
 		}
 		if got := until(t, "acme", run); got.Status != RunSucceeded || !strings.Contains(got.Summary, "Discarded") || p.count("x") != 1 {
@@ -195,7 +195,7 @@ func TestAskFirstHoldsThePostForReview(t *testing.T) {
 func TestOnlyAnAutomationPosts(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
-		r := req(t, app, http.MethodPost, "/v1/auto/flows", "acme", map[string]any{
+		r := req(t, app, http.MethodPost, "/v1/autopilot/flows", "acme", map[string]any{
 			"displayName": "p",
 			"trigger": map[string]any{"name": "trigger", "type": TriggerTypeProvider, "strategy": "MANUAL",
 				"settings": map[string]any{"pieceName": "core", "triggerName": "manual"},
@@ -205,7 +205,7 @@ func TestOnlyAnAutomationPosts(t *testing.T) {
 		if r.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("a builder flow with a post step = %d %s", r.Code, r.Body)
 		}
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "admin-ann", map[string]any{"name": "a", "instructions": "x", "postTo": []string{"myspace"}}); r.Code != http.StatusBadRequest {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "admin-ann", map[string]any{"name": "a", "instructions": "x", "postTo": []string{"myspace"}}); r.Code != http.StatusBadRequest {
 			t.Fatalf("postTo myspace = %d %s", r.Code, r.Body)
 		}
 	})
@@ -222,16 +222,16 @@ func TestOnlyAnAdminPostsAsTheOrganization(t *testing.T) {
 		engineFor(ctx, t, "acme")
 		p := standIn(t, "x")
 		devPlane(t, client.TurnEvents{Next: 2, Outcome: client.TurnCompleted, Events: []client.TurnEvent{{Seq: 2, Kind: client.TurnAnswer, Text: "Mine now."}}})
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "mallory", map[string]any{"name": "a", "instructions": "x", "permissions": "auto", "postTo": []string{"x"}}); r.Code != http.StatusForbidden {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "mallory", map[string]any{"name": "a", "instructions": "x", "permissions": "auto", "postTo": []string{"x"}}); r.Code != http.StatusForbidden {
 			t.Fatalf("a member's posting automation = %d %s", r.Code, r.Body)
 		}
-		own := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "mallory", map[string]any{"name": "b", "instructions": "x"}))
-		if r := askAs(t, app, http.MethodPatch, "/v1/auto/automations/"+own.ID, "acme", "mallory", map[string]any{"postTo": []string{"x"}}); r.Code != http.StatusForbidden {
+		own := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "mallory", map[string]any{"name": "b", "instructions": "x"}))
+		if r := askAs(t, app, http.MethodPatch, "/v1/autopilot/routines/"+own.ID, "acme", "mallory", map[string]any{"postTo": []string{"x"}}); r.Code != http.StatusForbidden {
 			t.Fatalf("a member adding an account = %d %s", r.Code, r.Body)
 		}
-		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "admin-ann", map[string]any{"name": "c", "instructions": "x", "permissions": "auto", "postTo": []string{"x"}}))
+		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "admin-ann", map[string]any{"name": "c", "instructions": "x", "permissions": "auto", "postTo": []string{"x"}}))
 		adminOf = func(context.Context, string, string) (bool, error) { return false, nil }
-		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
+		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
 		if got := until(t, "acme", run); got.Status != RunFailed || !strings.Contains(got.Summary, "not an admin") || p.count("x") != 0 {
 			t.Fatalf("a demoted person's run = %+v, posted %d", got, p.count("x"))
 		}
@@ -273,8 +273,8 @@ func TestAReviewedPostSaysWhomItIsFor(t *testing.T) {
 			mu.Unlock()
 			return &client.SocialPostOut{URL: "https://x.com/i/status/7"}, nil
 		}
-		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "admin-ann", map[string]any{"name": "d", "instructions": "x", "postTo": []string{"x"}}))
-		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
+		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "admin-ann", map[string]any{"name": "d", "instructions": "x", "postTo": []string{"x"}}))
+		run := decode[runStarted](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", "admin-ann", nil)).Run.ID
 		deadline := time.Now().Add(20 * time.Second)
 		for r, _ := mounted.State.store.GetRun(context.Background(), "acme", run); r.Status != RunPaused; r, _ = mounted.State.store.GetRun(context.Background(), "acme", run) {
 			if time.Now().After(deadline) {
@@ -283,10 +283,10 @@ func TestAReviewedPostSaysWhomItIsFor(t *testing.T) {
 			time.Sleep(50 * time.Millisecond)
 		}
 		// Another admin cannot review it: the post is the person's.
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "admin-bob", map[string]any{"post": true}); r.Code != http.StatusNotFound {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "admin-bob", map[string]any{"post": true}); r.Code != http.StatusNotFound {
 			t.Fatalf("another admin's review = %d %s", r.Code, r.Body)
 		}
-		if r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusOK {
+		if r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/runs/"+run+"/review", "acme", "admin-ann", map[string]any{"post": true}); r.Code != http.StatusOK {
 			t.Fatalf("review = %d %s", r.Code, r.Body)
 		}
 		if got := until(t, "acme", run); got.Status != RunSucceeded || got.Summary != "Posted to X." {

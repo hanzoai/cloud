@@ -595,7 +595,7 @@ func (s *Store) UpdateVersion(ctx context.Context, v FlowVersion) (FlowVersion, 
 }
 
 // errIsAutomation refuses a builder write to a flow that is an automation, which
-// only /v1/auto/automations changes.
+// only /v1/autopilot/routines changes.
 var errIsAutomation = errors.New("flow is an automation")
 
 // isAutomationFlow reports whether flow id of org is marked an automation.

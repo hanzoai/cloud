@@ -58,7 +58,7 @@ func validateTrigger(t *FlowTrigger) error {
 		// An agent step acts as a person, so only the routes that record that
 		// person with it write one (automation.go).
 		if p, act := stepProviderAction(a); p == coreProvider && (act == agentAction || act == postAction) {
-			return errors.New("an agent or post step is written through /v1/auto/automations")
+			return errors.New("an agent or post step is written through /v1/autopilot/routines")
 		}
 	}
 	if cron, ok := scheduleCron(FlowVersion{Trigger: t}, nil); ok {

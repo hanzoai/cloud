@@ -307,9 +307,9 @@ func TestSolarCloudDurableContractEndToEnd(t *testing.T) {
 		t.Fatalf("legitimate gated contract run = %d %s runs=%d", code, ctrRun1, up.runs.Load())
 	}
 
-	// Attempting to re-consume the SAME approval via canonical POST /v1/auto/inbox/:id/consume
+	// Attempting to re-consume the SAME approval via canonical POST /v1/autopilot/inbox/:id/consume
 	// MUST return 409 Conflict!
-	if code, body := doHostJSON(t, app, http.MethodPost, "/v1/auto/inbox/"+aprContract+"/consume", "solar-acme", "u-acme", "reuse-attempt", map[string]any{
+	if code, body := doHostJSON(t, app, http.MethodPost, "/v1/autopilot/inbox/"+aprContract+"/consume", "solar-acme", "u-acme", "reuse-attempt", map[string]any{
 		"orgId":         "solar-acme",
 		"scope":         "solar.lead_to_pto.contract",
 		"paramsDigest":  ctrExecDigest,
@@ -318,13 +318,13 @@ func TestSolarCloudDurableContractEndToEnd(t *testing.T) {
 		t.Fatalf("consumed approval reuse via HTTP = %d %s, want 409", code, body)
 	}
 
-	// 3a. Canonical direct HTTP consume path: POST /v1/auto/inbox/:id/consume returns
+	// 3a. Canonical direct HTTP consume path: POST /v1/autopilot/inbox/:id/consume returns
 	//     signed single-use receipt, AND smuggling that receipt into POST /v1/flow/runs
 	//     without an unconsumed approval MUST be refused (403, zero effect).
 	utilTarget := "flows/" + wfAcme.ID + "/stages/utility_approval/objects/opportunities/opp-1"
 	directDigest := canonDigest("solar-acme", "solar.lead_to_pto.utility_approval", "rep@acme.test", utilTarget, "{}")
 	aprDirect := seedApproval("solar-acme", wfAcme.ID, "utility_approval", "opp-1", "solar.lead_to_pto.utility_approval", "rep@acme.test", "owner@acme.test", directDigest, soon)
-	code, directRcptRaw := doHostJSON(t, app, http.MethodPost, "/v1/auto/inbox/"+aprDirect+"/consume", "solar-acme", "u-acme", "consume-direct-1", map[string]any{
+	code, directRcptRaw := doHostJSON(t, app, http.MethodPost, "/v1/autopilot/inbox/"+aprDirect+"/consume", "solar-acme", "u-acme", "consume-direct-1", map[string]any{
 		"orgId":         "solar-acme",
 		"scope":         "solar.lead_to_pto.utility_approval",
 		"paramsDigest":  directDigest,
@@ -436,7 +436,7 @@ func TestSolarCloudDurableContractEndToEnd(t *testing.T) {
 	}
 
 	// Consumed PTO approval remains consumed across restart -> 409 on new key.
-	if code, body := doHostJSON(t, app, http.MethodPost, "/v1/auto/inbox/"+aprPTO+"/consume", "solar-acme", "u-acme", "post-restart-reuse", map[string]any{
+	if code, body := doHostJSON(t, app, http.MethodPost, "/v1/autopilot/inbox/"+aprPTO+"/consume", "solar-acme", "u-acme", "post-restart-reuse", map[string]any{
 		"orgId":         "solar-acme",
 		"scope":         "solar.lead_to_pto.pto",
 		"paramsDigest":  ptoDigest,

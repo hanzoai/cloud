@@ -217,7 +217,7 @@ type FlowRun struct {
 // Each entry represents an external integration plugin a flow step invokes.
 // See HIP-0126 and HIP-1505.
 
-// Catalog is the browse catalogue served at GET /v1/auto/provider: every
+// Catalog is the browse catalogue served at GET /v1/autopilot/provider: every
 // plugin connector the registry holds and each connector with actions of its own.
 type Catalog struct {
 	ConnectorCount int `json:"connectorCount"`
@@ -294,7 +294,7 @@ const (
 )
 
 // FlowOperation is the discriminated-union envelope the builder POSTs to
-// /v1/auto/flows/:id/operations: a type + an opaque request the apply
+// /v1/autopilot/flows/:id/operations: a type + an opaque request the apply
 // switch decodes per type.
 type FlowOperation struct {
 	Type    FlowOperationType `json:"type"`

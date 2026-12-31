@@ -5,7 +5,7 @@ Guidance for apps/auto. Read it before changing the approval step.
 ## An approval step is a decision by a person, and a decision is a record (CBE-09, #1126)
 
 `core.wait_for_approval` used to be a bare engine signal. Any JSON body to
-`POST /v1/auto/runs/:id/resume` released it, and the only caller the route admitted was the run's
+`POST /v1/autopilot/runs/:id/resume` released it, and the only caller the route admitted was the run's
 own person, so the automation's identity approved its own wait. It is now an approval REQUEST
 (`approval.go`, table `automations_approvals`) that one authorized human decides.
 

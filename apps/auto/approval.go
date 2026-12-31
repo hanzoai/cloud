@@ -3,7 +3,7 @@ package auto
 // approval.go — a waitpoint is a DECISION, and a decision is a record.
 //
 // `core.wait_for_approval` used to be a bare signal: any caller of
-// POST /v1/auto/runs/:id/resume with any JSON body released it, and the caller
+// POST /v1/autopilot/runs/:id/resume with any JSON body released it, and the caller
 // that could do so was the run's own person — the automation's identity approving
 // its own wait (hanzo-inc/cloud#1126, CBE-09). It is now an approval REQUEST that
 // the workflow writes when it reaches the step, and that exactly one authorized

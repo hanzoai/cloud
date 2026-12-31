@@ -211,14 +211,14 @@ func parkedRunWith(t *testing.T, p parked) *rig {
 		},
 	}
 	b, _ := json.Marshal(map[string]any{"displayName": "Gated", "trigger": trigger})
-	created := requester.do(t, app, http.MethodPost, "/v1/auto/flows", string(b))
+	created := requester.do(t, app, http.MethodPost, "/v1/autopilot/flows", string(b))
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create flow = %d %s", created.Code, created.Body)
 	}
 	flow := decode[Flow](t, created)
 	var run FlowRun
 	if p.trigger == nil {
-		started := requester.do(t, app, http.MethodPost, "/v1/auto/flows/"+flow.ID+"/run", "")
+		started := requester.do(t, app, http.MethodPost, "/v1/autopilot/flows/"+flow.ID+"/run", "")
 		if started.Code >= 300 {
 			t.Fatalf("run flow = %d %s", started.Code, started.Body)
 		}
@@ -307,7 +307,7 @@ func (r *rig) exec(q string, args ...any) {
 // resume posts to the resume route as c.
 func (r *rig) resume(c caller, query string) httpResult {
 	r.t.Helper()
-	path := "/v1/auto/runs/" + r.runID + "/resume"
+	path := "/v1/autopilot/runs/" + r.runID + "/resume"
 	if query != "" {
 		path += "?" + query
 	}
@@ -830,7 +830,7 @@ func TestApprovalDoesNotRevealARunToWhoCannotSeeIt(t *testing.T) {
 
 // When another member starts a shared org flow, neither the flow author nor whoever
 // pressed Run may approve it; a distinct org admin can see the parked run in
-// GET /v1/auto/runs and GET /v1/auto/runs/:id and decide it.
+// GET /v1/autopilot/runs and GET /v1/autopilot/runs/:id and decide it.
 func TestApprovalOnSharedOrgFlowPreventsPresserSelfApproval(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -858,14 +858,14 @@ func TestApprovalOnSharedOrgFlowPreventsPresserSelfApproval(t *testing.T) {
 			},
 		}
 		b, _ := json.Marshal(map[string]any{"displayName": "Shared Gated Flow", "trigger": trigger})
-		created := author.do(t, app, http.MethodPost, "/v1/auto/flows", string(b))
+		created := author.do(t, app, http.MethodPost, "/v1/autopilot/flows", string(b))
 		if created.Code != http.StatusCreated {
 			t.Fatalf("create flow = %d %s", created.Code, created.Body)
 		}
 		flow := decode[Flow](t, created)
 
 		// Presser Bob (different org admin) starts the shared flow.
-		started := presser.do(t, app, http.MethodPost, "/v1/auto/flows/"+flow.ID+"/run", "")
+		started := presser.do(t, app, http.MethodPost, "/v1/autopilot/flows/"+flow.ID+"/run", "")
 		if started.Code != http.StatusCreated {
 			t.Fatalf("presser run flow = %d %s", started.Code, started.Body)
 		}
@@ -878,11 +878,11 @@ func TestApprovalOnSharedOrgFlowPreventsPresserSelfApproval(t *testing.T) {
 		})
 		r.waitParked()
 
-		// Decider Carol sees the parked run via GET /v1/auto/runs and GET /v1/auto/runs/:id.
-		if listed := decode[runPage](t, decider.do(t, app, http.MethodGet, "/v1/auto/runs", "")); len(listed.Data) != 1 || listed.Data[0].ID != run.ID {
+		// Decider Carol sees the parked run via GET /v1/autopilot/runs and GET /v1/autopilot/runs/:id.
+		if listed := decode[runPage](t, decider.do(t, app, http.MethodGet, "/v1/autopilot/runs", "")); len(listed.Data) != 1 || listed.Data[0].ID != run.ID {
 			t.Fatalf("decider list runs = %+v, want [%s]", listed.Data, run.ID)
 		}
-		if got := decider.do(t, app, http.MethodGet, "/v1/auto/runs/"+run.ID, ""); got.Code != http.StatusOK {
+		if got := decider.do(t, app, http.MethodGet, "/v1/autopilot/runs/"+run.ID, ""); got.Code != http.StatusOK {
 			t.Fatalf("decider get run = %d %s", got.Code, got.Body)
 		}
 

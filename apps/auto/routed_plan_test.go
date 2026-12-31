@@ -37,15 +37,15 @@ func TestStoredMachineTargetWithAskStillLists(t *testing.T) {
 		}); err != nil {
 			t.Fatalf("seed version: %v", err)
 		}
-		list := decode[automationPage](t, req(t, app, http.MethodGet, "/v1/auto/automations", "acme", nil))
+		list := decode[automationPage](t, req(t, app, http.MethodGet, "/v1/autopilot/routines", "acme", nil))
 		if len(list.Data) != 1 || list.Data[0].Target == nil || *list.Data[0].Target != "my-local-machine" || list.Data[0].Permissions != PermissionAsk {
 			t.Fatalf("list = %+v", list.Data)
 		}
 		id := list.Data[0].ID
-		if r := req(t, app, http.MethodPatch, "/v1/auto/automations/"+id, "acme", map[string]any{"enabled": false}); r.Code != http.StatusOK {
+		if r := req(t, app, http.MethodPatch, "/v1/autopilot/routines/"+id, "acme", map[string]any{"enabled": false}); r.Code != http.StatusOK {
 			t.Fatalf("switching it off = %d %s", r.Code, r.Body)
 		}
-		r := req(t, app, http.MethodPatch, "/v1/auto/automations/"+id, "acme", map[string]any{"name": "Still old"})
+		r := req(t, app, http.MethodPatch, "/v1/autopilot/routines/"+id, "acme", map[string]any{"name": "Still old"})
 		var prob struct {
 			Detail string `json:"detail"`
 		}
@@ -53,7 +53,7 @@ func TestStoredMachineTargetWithAskStillLists(t *testing.T) {
 		if r.Code != http.StatusBadRequest || !strings.Contains(prob.Detail, wantRoutedPlan) {
 			t.Fatalf("renaming it kept the pair: %d %s", r.Code, r.Body)
 		}
-		if r := req(t, app, http.MethodPatch, "/v1/auto/automations/"+id, "acme", map[string]any{"permissions": "auto"}); r.Code != http.StatusOK {
+		if r := req(t, app, http.MethodPatch, "/v1/autopilot/routines/"+id, "acme", map[string]any{"permissions": "auto"}); r.Code != http.StatusOK {
 			t.Fatalf("fixing it = %d %s", r.Code, r.Body)
 		}
 	})

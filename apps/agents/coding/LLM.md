@@ -308,7 +308,7 @@ A run with `targetId` and no `repo` is dispatched to the machine with an empty `
 works in an empty directory, clones and pushes nothing, and reports `changed: false`, so
 `finalizeRouted` closes the session done. Before this, `startSession` refused every such
 run with "a run on your own machine needs the repo it works in", which failed every
-automation (`/v1/auto`) aimed at a machine, since an automation's Dev run never names a
+automation (`/v1/autopilot`) aimed at a machine, since an automation's Dev run never names a
 repo. The refusal now applies only to a machine run that asks for something only a
 repository gives (`needsRepo`): `pull`, `branch`, `base`, or `issue`. The error names
 the field. `Dispatcher.routed` resolves no actor or clone address for such a run.

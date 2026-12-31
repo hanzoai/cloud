@@ -506,7 +506,7 @@ func (s BusinessFlowSpec) Metadata() json.RawMessage {
 			Service:         "inbox",
 			RequestsPath:    "/v1/inbox/requests",
 			OverviewPath:    "/v1/inbox/overview",
-			AutoInboxPath:   "/v1/auto/inbox",
+			AutoInboxPath:   "/v1/autopilot/inbox",
 			ApprovalActions: []string{"approve", "revise", "reject"},
 			DefaultPriority: priority,
 			Action:          s.InboxAction,
@@ -518,7 +518,7 @@ func (s BusinessFlowSpec) Metadata() json.RawMessage {
 // BuildFlow constructs a validated, DISABLED (paused/draft) Flow and its
 // initial FlowVersion ready for persistence in Store. It verifies round-trip
 // fidelity against definitionOf so every built workflow is guaranteed editable
-// and runnable through /v1/auto/automations once an org admin enables it.
+// and runnable through /v1/autopilot/routines once an org admin enables it.
 func (s BusinessFlowSpec) BuildFlow(org string, now int64) (Flow, FlowVersion, error) {
 	if strings.TrimSpace(s.Key) == "" {
 		return Flow{}, FlowVersion{}, errors.New("business flow key is required")

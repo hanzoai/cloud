@@ -45,7 +45,7 @@ var providerAct = func(ctx context.Context, org, providerID, action string, inpu
 }
 
 // actProvider is the ONE canonical provider action dispatcher for /v1/autopilot,
-// /v1/auto flows, in-process InvokeTool, and the unified MCP tool plane.
+// /v1/autopilot flows, in-process InvokeTool, and the unified MCP tool plane.
 //
 // Resolution order:
 //  1. Local provider registry (`provider.ActionFor`), covering built-in core

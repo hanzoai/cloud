@@ -18,7 +18,7 @@ import (
 )
 
 // autopilot.go is the canonical IFTTT ("if this, then that") autopilot surface
-// served at /v1/autopilot/* (and /v1/auto/*).
+// served at /v1/autopilot/*.
 //
 // Rules never introduce a second execution engine, a second database table, or
 // any polling loop:

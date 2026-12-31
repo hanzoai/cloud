@@ -61,13 +61,8 @@
       "url": "/.well-known/agent-skills/_authz/index.json"
     },
     {
-      "name": "auto",
-      "skill_count": 10,
-      "url": "/.well-known/agent-skills/_auto/index.json"
-    },
-    {
       "name": "autopilot",
-      "skill_count": 1,
+      "skill_count": 10,
       "url": "/.well-known/agent-skills/_autopilot/index.json"
     },
     {
@@ -691,7 +686,7 @@
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 847,
+  "skill_count": 846,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -1305,84 +1300,60 @@
       "url": "/.well-known/agent-skills/authz_readyz/SKILL.md"
     },
     {
-      "description": "Read auto automations: Returns your automations — another member's are never listed., Returns one automation., Returns one automation's runs, newest first, to the person it runs as..",
-      "digest": "sha256:6c310ac8a9aacb247c376bcd51f9afa497bebe96042bf1b4af4d4ffda5eb912d",
-      "name": "auto_automations",
-      "service": "auto",
+      "description": "Read autopilot events: Stream your jobs and automations as they change, as Server-Sent Events.",
+      "digest": "sha256:3caaa2f63471b7ed1bb336fea6aca89dcb2eb9d7140e606b6312332ba8278fe6",
+      "name": "autopilot_events",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_automations/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_events/SKILL.md"
     },
     {
-      "description": "Read auto events: Stream your jobs and automations as they change, as Server-Sent Events.",
-      "digest": "sha256:e8e09cfb148ed338b77fd20729eede5c33e4f00d885586820526bfcd34024a2d",
-      "name": "auto_events",
-      "service": "auto",
+      "description": "Read autopilot flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list..",
+      "digest": "sha256:bf62bb9f62e8d5076edee7d29cecc9d6618ab99eac8d4caf78d05ccbb422df98",
+      "name": "autopilot_flows",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_events/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_flows/SKILL.md"
     },
     {
-      "description": "Read auto flows: Returns the caller org's automations, most-recently-updated first., Returns one automation and its latest version., Compiles an existing flow into its canonical /v1/flows (hanzo.flow/v1) DAG graph and resolved provider step list..",
-      "digest": "sha256:3bc86d8627033975ca8993f976bca5f1afbfeb861c6402cc26b7018179b14b03",
-      "name": "auto_flows",
-      "service": "auto",
+      "description": "Read autopilot home: Returns the continuously synthesized Home Pulse summary: real Needs You / Working / Completed counters, prioritized Inbox attention cards, and Activity / Briefing / Schedule summaries scoped to the authenticated principal's authorized organizations and worksp",
+      "digest": "sha256:fa06ea94e8a9f34c33ceefe02baba690e7f0984d919eb3e29f5832d19bcf3e9e",
+      "name": "autopilot_home",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_flows/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_home/SKILL.md"
     },
     {
-      "description": "Read auto home: Returns the continuously synthesized Home Pulse summary: real Needs You / Working / Completed counters, prioritized Inbox attention cards, and Activity / Briefing / Schedule summaries scoped to the authenticated principal's authorized organizations and workspace..",
-      "digest": "sha256:5bf7576d91e4159457bbc04dc9cfa5b894eabc8a979f4a5974a5be45e392cff6",
-      "name": "auto_home",
-      "service": "auto",
+      "description": "Read autopilot inbox: Lists prioritized Inbox attention cards (decision, todo, read) scoped to the authenticated principal's authorized organizations., Reads the durable pause/resume continuation state for a task within the caller's acting organization., Reads one Inbox card by I",
+      "digest": "sha256:fb4b4962eeeb038c2f022ae6161c1f25ad3e5f817c9a79dcfa7e9e7f8fa98a5d",
+      "name": "autopilot_inbox",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_home/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_inbox/SKILL.md"
     },
     {
-      "description": "Read auto inbox: Lists prioritized Inbox attention cards (decision, todo, read) scoped to the authenticated principal's authorized organizations., Reads the durable pause/resume continuation state for a task within the caller's acting organization., Reads one Inbox card by ID wit",
-      "digest": "sha256:88f59223757d2921d9fb5f69e95b6e58d5e74eb48958e34ebb93b7dc877cfe11",
-      "name": "auto_inbox",
-      "service": "auto",
+      "description": "Read autopilot jobs: Lists everything of yours that runs without you watching, across every product: each run of your automations and workflows, and every Studio render, long video or other background run a product recorded for you., Reads one of your jobs..",
+      "digest": "sha256:9084409caf791fc540028eff0563764b11921f24e3ca8b52ffa5d5100e94bb3b",
+      "name": "autopilot_jobs",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_inbox/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_jobs/SKILL.md"
     },
     {
-      "description": "Read auto jobs: Lists everything of yours that runs without you watching, across every product: each run of your automations and workflows, and every Studio render, long video or other background run a product recorded for you., Reads one of your jobs..",
-      "digest": "sha256:3e5b0f059443e27de1a31827101a62273d42f16c7000e37fe47bfd2f9bca1a41",
-      "name": "auto_jobs",
-      "service": "auto",
+      "description": "Read autopilot provider: Returns the connector catalogue..",
+      "digest": "sha256:97393cba11e41720eadd49fed81661fbcbc16f177bd433c2062125a76de7e84e",
+      "name": "autopilot_provider",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_jobs/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_provider/SKILL.md"
     },
     {
-      "description": "Read auto provider: Returns the connector catalogue..",
-      "digest": "sha256:8e8ddabd7b914853b03eec1899f4394fc9671f1f0a2bc230ac102f4e47687d3d",
-      "name": "auto_provider",
-      "service": "auto",
+      "description": "Read autopilot routines: Returns your automations — another member's are never listed., Returns one automation., Returns one automation's runs, newest first, to the person it runs as..",
+      "digest": "sha256:1c63391dd7840bb4cc8acc4f54053e30c2ed2485383d05d93b2b6278b112e4f2",
+      "name": "autopilot_routines",
+      "service": "autopilot",
       "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_provider/SKILL.md"
-    },
-    {
-      "description": "Read auto rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
-      "digest": "sha256:a5de436f200f8a5aad50cb3e62c32627342b2de186c3685f43bc95f33af988b0",
-      "name": "auto_rules",
-      "service": "auto",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_rules/SKILL.md"
-    },
-    {
-      "description": "Read auto runs: Returns your run history, newest first: the runs of the flows you hold., Returns one run..",
-      "digest": "sha256:6114e764bc463a29dafdbf95803bb41fa232efce4fed94f21d28406a93679efd",
-      "name": "auto_runs",
-      "service": "auto",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_runs/SKILL.md"
-    },
-    {
-      "description": "Read auto templates: Returns the starter automations: a name, what it does, the instructions it runs and the schedule it suggests, in the caller's own zone..",
-      "digest": "sha256:c2f92bd6345bff6f46a9a1ff22a8ac775db8c9c312ffde1ca64cd1b877bfbf63",
-      "name": "auto_templates",
-      "service": "auto",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/auto_templates/SKILL.md"
+      "url": "/.well-known/agent-skills/autopilot_routines/SKILL.md"
     },
     {
       "description": "Read autopilot rules: Returns the caller's IFTTT autopilot rules, newest first., Returns one IFTTT autopilot rule and its compiled /v1/flows graph..",
@@ -1391,6 +1362,22 @@
       "service": "autopilot",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/autopilot_rules/SKILL.md"
+    },
+    {
+      "description": "Read autopilot runs: Returns your run history, newest first: the runs of the flows you hold., Returns one run..",
+      "digest": "sha256:6128f06b3466ae5cb3ae864fb5c86b88af76f52bcd7311ede46d70ca72430b62",
+      "name": "autopilot_runs",
+      "service": "autopilot",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/autopilot_runs/SKILL.md"
+    },
+    {
+      "description": "Read autopilot templates: Returns the starter automations: a name, what it does, the instructions it runs and the schedule it suggests, in the caller's own zone..",
+      "digest": "sha256:98283257bb9c5062bfbf3de7480ff88c767e565174c4bc1f8b833aca167698a6",
+      "name": "autopilot_templates",
+      "service": "autopilot",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/autopilot_templates/SKILL.md"
     },
     {
       "description": "Read base bases: Lists every Base the caller can reach, one per org their token carries., Describes ONE org's Base — whether its store exists, and what it occupies..",

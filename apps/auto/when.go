@@ -55,7 +55,7 @@ type whenOut struct {
 // "every monday at 9am", "tomorrow at 7pm", "in 20 minutes", or a five-field
 // cron expression — in your time zone, and answers the schedule an automation
 // takes, said back in plain words, with when it would first run. Nothing is
-// created: send the schedule to POST /v1/auto/automations. A phrase that no rule
+// created: send the schedule to POST /v1/autopilot/routines. A phrase that no rule
 // reads is read by a model; a phrase that names no schedule answers 422.
 //
 // Example: {"text": "every monday at 9am", "tz": "America/Los_Angeles"}

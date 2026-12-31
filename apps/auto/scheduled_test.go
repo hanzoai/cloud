@@ -50,14 +50,14 @@ func TestARunsAnswerIsKeptInItsPersonsLibrary(t *testing.T) {
 			{Seq: 4, Kind: client.TurnAnswer, Text: "## Monday\n\nThree things moved."},
 		}})
 		k := library(t)
-		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/auto/automations", "acme", "alice", map[string]any{
+		a := decode[Automation](t, askAs(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", "alice", map[string]any{
 			"name": "Weekly summary", "instructions": "Summarize my week.", "source": "chat",
 			"schedule": map[string]any{"kind": "cron", "cron": "*/5 * * * *"},
 		}))
 		if a.Source != "chat" {
 			t.Fatalf("source = %q", a.Source)
 		}
-		r := askAs(t, app, http.MethodPost, "/v1/auto/automations/"+a.ID+"/run", "acme", "alice", nil)
+		r := askAs(t, app, http.MethodPost, "/v1/autopilot/routines/"+a.ID+"/run", "acme", "alice", nil)
 		run := until(t, "acme", decode[runStarted](t, r).Run.ID)
 		k.mu.Lock()
 		if len(k.kept) != 1 {
@@ -73,16 +73,16 @@ func TestARunsAnswerIsKeptInItsPersonsLibrary(t *testing.T) {
 		if who.Org != "acme" || who.User != "alice" {
 			t.Fatalf("kept as %+v, want alice of acme", who)
 		}
-		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/auto/automations/"+a.ID+"/runs", "acme", "alice", nil))
+		runs := decode[automationRunPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/routines/"+a.ID+"/runs", "acme", "alice", nil))
 		if len(runs.Data) != 1 || len(runs.Data[0].Outputs) != 1 || runs.Data[0].Outputs[0] != "lib_"+run.ID {
 			t.Fatalf("runs = %+v", runs.Data)
 		}
-		job := decode[client.Job](t, askAs(t, app, http.MethodGet, "/v1/auto/jobs/"+run.ID, "acme", "alice", nil))
+		job := decode[client.Job](t, askAs(t, app, http.MethodGet, "/v1/autopilot/jobs/"+run.ID, "acme", "alice", nil))
 		if job.State != StateSucceeded || job.Product != "chat" || job.Kind != "automation" || len(job.Outputs) != 1 ||
 			job.Automation == nil || *job.Automation != a.ID || job.Session == nil || job.Finished == nil {
 			t.Fatalf("job = %+v", job)
 		}
-		if list := decode[automationPage](t, askAs(t, app, http.MethodGet, "/v1/auto/automations?source=dev", "acme", "alice", nil)); len(list.Data) != 0 {
+		if list := decode[automationPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/routines?source=dev", "acme", "alice", nil)); len(list.Data) != 0 {
 			t.Fatalf("source=dev lists a chat automation: %+v", list.Data)
 		}
 	})
@@ -129,17 +129,17 @@ func TestATrackedJobIsItsPersons(t *testing.T) {
 			t.Fatal("a call naming nobody tracked a job")
 		}
 
-		mine := decode[jobPage](t, askAs(t, app, http.MethodGet, "/v1/auto/jobs?product=studio", "acme", "alice", nil))
+		mine := decode[jobPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/jobs?product=studio", "acme", "alice", nil))
 		if len(mine.Data) != 1 || mine.Data[0].ID != j.ID || mine.Data[0].State != StateSucceeded {
 			t.Fatalf("alice's jobs = %+v", mine.Data)
 		}
-		if theirs := decode[jobPage](t, askAs(t, app, http.MethodGet, "/v1/auto/jobs", "acme", "bob", nil)); len(theirs.Data) != 0 {
+		if theirs := decode[jobPage](t, askAs(t, app, http.MethodGet, "/v1/autopilot/jobs", "acme", "bob", nil)); len(theirs.Data) != 0 {
 			t.Fatalf("bob lists alice's job: %+v", theirs.Data)
 		}
-		if r := askAs(t, app, http.MethodGet, "/v1/auto/jobs/"+j.ID, "acme", "bob", nil); r.Code != http.StatusNotFound {
+		if r := askAs(t, app, http.MethodGet, "/v1/autopilot/jobs/"+j.ID, "acme", "bob", nil); r.Code != http.StatusNotFound {
 			t.Fatalf("bob reads alice's job = %d", r.Code)
 		}
-		if r := askAs(t, app, http.MethodGet, "/v1/auto/jobs/"+j.ID, "globex", "alice", nil); r.Code != http.StatusNotFound {
+		if r := askAs(t, app, http.MethodGet, "/v1/autopilot/jobs/"+j.ID, "globex", "alice", nil); r.Code != http.StatusNotFound {
 			t.Fatalf("another org reads the job = %d", r.Code)
 		}
 	})
@@ -155,20 +155,20 @@ func TestOnceRunsOneTime(t *testing.T) {
 		engineFor(ctx, t, "acme")
 		devPlane(t, client.TurnEvents{Next: 1, Outcome: client.TurnCompleted, Events: []client.TurnEvent{{Seq: 1, Kind: client.TurnAnswer, Text: "Done."}}})
 		library(t)
-		now := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		now := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Background job", "instructions": "Refactor the parser.", "schedule": map[string]any{"kind": "once"},
 		}))
 		if now.Last == nil {
 			t.Fatalf("once with no time did not run: %+v", now)
 		}
 		until(t, "acme", now.Last.ID)
-		if got := decode[Automation](t, ask(t, app, http.MethodGet, "/v1/auto/automations/"+now.ID, "acme", nil)); got.Enabled || got.Next != nil {
+		if got := decode[Automation](t, ask(t, app, http.MethodGet, "/v1/autopilot/routines/"+now.ID, "acme", nil)); got.Enabled || got.Next != nil {
 			t.Fatalf("a once that ran is still on: %+v", got)
 		}
 
 		loc, _ := time.LoadLocation("America/Los_Angeles")
 		at := time.Now().In(loc).Add(48 * time.Hour).Format(onceLayout)
-		later := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		later := decode[Automation](t, ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Later", "instructions": "x", "schedule": map[string]any{"kind": "once", "at": at, "tz": "America/Los_Angeles"},
 		}))
 		if !later.Enabled || later.Next == nil || later.Last != nil {
@@ -179,7 +179,7 @@ func TestOnceRunsOneTime(t *testing.T) {
 			t.Fatalf("next = %s, want %s", *later.Next, want.UTC().Format(time.RFC3339))
 		}
 		past := time.Now().In(loc).Add(-time.Hour).Format(onceLayout)
-		if r := ask(t, app, http.MethodPost, "/v1/auto/automations", "acme", map[string]any{
+		if r := ask(t, app, http.MethodPost, "/v1/autopilot/routines", "acme", map[string]any{
 			"name": "Past", "instructions": "x", "schedule": map[string]any{"kind": "once", "at": past, "tz": "America/Los_Angeles"},
 		}); r.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("a passed moment = %d %s", r.Code, r.Body)
@@ -236,19 +236,19 @@ func TestASchedulesWordsAreRead(t *testing.T) {
 	}
 }
 
-// POST /v1/auto/cron answers the schedule an automation takes, said back, with
+// POST /v1/autopilot/cron answers the schedule an automation takes, said back, with
 // when it first runs; it creates nothing.
 func TestCronAnswersASchedule(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := newApp(t)
-		out := decode[whenOut](t, ask(t, app, http.MethodPost, "/v1/auto/cron", "acme", map[string]any{"text": "every 5 minutes", "tz": "Europe/London"}))
+		out := decode[whenOut](t, ask(t, app, http.MethodPost, "/v1/autopilot/cron", "acme", map[string]any{"text": "every 5 minutes", "tz": "Europe/London"}))
 		if out.Schedule != (Schedule{Kind: KindCron, Cron: "*/5 * * * *", TZ: "Europe/London"}) || out.Says != "Every 5 minutes" || out.Next == nil {
 			t.Fatalf("cron = %+v", out)
 		}
-		if r := ask(t, app, http.MethodPost, "/v1/auto/cron", "acme", map[string]any{"text": "daily at 9", "tz": "Mars/Olympus"}); r.Code != http.StatusUnprocessableEntity {
+		if r := ask(t, app, http.MethodPost, "/v1/autopilot/cron", "acme", map[string]any{"text": "daily at 9", "tz": "Mars/Olympus"}); r.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("a zone that is not one = %d", r.Code)
 		}
-		if r := req(t, app, http.MethodPost, "/v1/auto/cron", "", map[string]any{"text": "daily"}); r.Code != http.StatusUnauthorized && r.Code != http.StatusForbidden {
+		if r := req(t, app, http.MethodPost, "/v1/autopilot/cron", "", map[string]any{"text": "daily"}); r.Code != http.StatusUnauthorized && r.Code != http.StatusForbidden {
 			t.Fatalf("anonymous = %d", r.Code)
 		}
 	})

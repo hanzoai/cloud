@@ -141,10 +141,10 @@ func TestSeedBusinessFlowsIdempotentAndEditable(t *testing.T) {
 			t.Fatalf("second seed = %d, want 0", n2)
 		}
 
-		// List via /v1/auto/automations: every flow is visible, disabled, ask-mode, editable.
-		res := askAs(t, app, http.MethodGet, "/v1/auto/automations", "hanzo", owner.Sub, nil)
+		// List via /v1/autopilot/routines: every flow is visible, disabled, ask-mode, editable.
+		res := askAs(t, app, http.MethodGet, "/v1/autopilot/routines", "hanzo", owner.Sub, nil)
 		if res.Code != http.StatusOK {
-			t.Fatalf("GET /v1/auto/automations = %d (%s)", res.Code, res.Body)
+			t.Fatalf("GET /v1/autopilot/routines = %d (%s)", res.Code, res.Body)
 		}
 		page := decode[automationPage](t, res)
 		if len(page.Data) != len(businessFlowCatalog) {
@@ -162,10 +162,10 @@ func TestSeedBusinessFlowsIdempotentAndEditable(t *testing.T) {
 			}
 		}
 
-		// List via /v1/auto/flows: every flow is DISABLED.
-		fres := askAs(t, app, http.MethodGet, "/v1/auto/flows", "hanzo", owner.Sub, nil)
+		// List via /v1/autopilot/flows: every flow is DISABLED.
+		fres := askAs(t, app, http.MethodGet, "/v1/autopilot/flows", "hanzo", owner.Sub, nil)
 		if fres.Code != http.StatusOK {
-			t.Fatalf("GET /v1/auto/flows = %d (%s)", fres.Code, fres.Body)
+			t.Fatalf("GET /v1/autopilot/flows = %d (%s)", fres.Code, fres.Body)
 		}
 		fpage := decode[flowPage](t, fres)
 		if len(fpage.Data) != len(businessFlowCatalog) {
@@ -191,14 +191,14 @@ func TestSeedBusinessFlowsIdempotentAndEditable(t *testing.T) {
 			}
 		}
 
-		// Verify a seeded flow can be edited via PATCH /v1/auto/automations/:id while staying disabled.
+		// Verify a seeded flow can be edited via PATCH /v1/autopilot/routines/:id while staying disabled.
 		newName := "Synthetic Production Qualification (Customized)"
-		pres := askAs(t, app, http.MethodPatch, "/v1/auto/automations/hanzo-ops-synthetic-qualify", "hanzo", owner.Sub, map[string]any{
+		pres := askAs(t, app, http.MethodPatch, "/v1/autopilot/routines/hanzo-ops-synthetic-qualify", "hanzo", owner.Sub, map[string]any{
 			"name":    newName,
 			"enabled": false,
 		})
 		if pres.Code != http.StatusOK {
-			t.Fatalf("PATCH /v1/auto/automations/hanzo-ops-synthetic-qualify = %d (%s)", pres.Code, pres.Body)
+			t.Fatalf("PATCH /v1/autopilot/routines/hanzo-ops-synthetic-qualify = %d (%s)", pres.Code, pres.Body)
 		}
 		edited := decode[Automation](t, pres)
 		if edited.Name != newName || edited.Enabled {

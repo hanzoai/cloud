@@ -714,7 +714,7 @@ func (o ops) cancelUnifiedApproval(ctx context.Context, in *UnifiedApprovalRef) 
 }
 
 // consumeUnifiedApproval delegates directly to consumeInboxApproval so both
-// /v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one
+// /v1/inbox/approvals/:id/consume and /v1/autopilot/inbox/:id/consume share one
 // atomic single-use approved -> consumed transaction in automations_approvals.
 func (o ops) consumeUnifiedApproval(ctx context.Context, in *ConsumeUnifiedApprovalIn) (*UnifiedApprovalConsumeReceipt, error) {
 	rec, err := o.consumeInboxApproval(ctx, &ConsumeInboxApprovalIn{

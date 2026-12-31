@@ -68,16 +68,16 @@ func post(t *testing.T, app *zip.App, path, org string, body any) (int, []byte) 
 func TestRunWire(t *testing.T) {
 	app := newApp(t)
 
-	if code, body := post(t, app, "/v1/auto/provider/notion/run", "", map[string]any{"action": "x"}); code != http.StatusUnauthorized {
+	if code, body := post(t, app, "/v1/autopilot/provider/notion/run", "", map[string]any{"action": "x"}); code != http.StatusUnauthorized {
 		t.Fatalf("no principal want 401, got %d (%s)", code, body)
 	}
-	if code, body := post(t, app, "/v1/auto/provider/nope/run", "acme", map[string]any{"action": "x"}); code != http.StatusNotFound {
+	if code, body := post(t, app, "/v1/autopilot/provider/nope/run", "acme", map[string]any{"action": "x"}); code != http.StatusNotFound {
 		t.Fatalf("unknown provider want 404, got %d (%s)", code, body)
 	}
-	if code, body := post(t, app, "/v1/auto/provider/notion/run", "acme", map[string]any{}); code != http.StatusUnprocessableEntity {
+	if code, body := post(t, app, "/v1/autopilot/provider/notion/run", "acme", map[string]any{}); code != http.StatusUnprocessableEntity {
 		t.Fatalf("missing action want 422, got %d (%s)", code, body)
 	}
-	code, body := post(t, app, "/v1/auto/provider/notion/run", "acme", map[string]any{"action": "no_such_action"})
+	code, body := post(t, app, "/v1/autopilot/provider/notion/run", "acme", map[string]any{"action": "no_such_action"})
 	if code != http.StatusOK {
 		t.Fatalf("provider-level failure want 200, got %d (%s)", code, body)
 	}
@@ -96,14 +96,14 @@ func TestRunWire(t *testing.T) {
 func TestRunWire_AKnownConnectorWithNoProgramIsNotUnknown(t *testing.T) {
 	app := newApp(t)
 
-	code, body := post(t, app, "/v1/auto/provider/shopify/run", "acme", map[string]any{"action": "x"})
+	code, body := post(t, app, "/v1/autopilot/provider/shopify/run", "acme", map[string]any{"action": "x"})
 	if code != http.StatusUnprocessableEntity {
 		t.Fatalf("known connector with no program want 422, got %d (%s)", code, body)
 	}
 	if !strings.Contains(string(body), "shopify is a known connector but has no action that runs here yet") || strings.Contains(string(body), "unknown provider") {
 		t.Fatalf("the refusal must say the connector is known, got %s", body)
 	}
-	code, body = post(t, app, "/v1/auto/provider/nope/run", "acme", map[string]any{"action": "x"})
+	code, body = post(t, app, "/v1/autopilot/provider/nope/run", "acme", map[string]any{"action": "x"})
 	if code != http.StatusNotFound || !strings.Contains(string(body), `unknown provider \"nope\"`) {
 		t.Fatalf("a nonsense id want 404 unknown provider, got %d (%s)", code, body)
 	}

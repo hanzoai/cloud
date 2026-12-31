@@ -34,7 +34,7 @@ import (
 // hands the instructions to a Dev run (agent.go). This file reads that one shape
 // out of a flow and writes it back, so the builder, the run history, the durable
 // engine and the connector catalogue all see an automation as the flow it is,
-// and /v1/auto/automations is the same record said in the words a person uses.
+// and /v1/autopilot/routines is the same record said in the words a person uses.
 //
 // A DRAFT is a flow that does nothing yet: a manual trigger or none, no step,
 // no pinned version — named, and not yet told what to do. It is listed and read
@@ -703,7 +703,7 @@ func (o ops) plain(ctx context.Context, org, id string) error {
 
 func errAutomation(id string) error {
 	return &zip.HTTPError{Status: http.StatusConflict, Code: "automation",
-		Msg: "flow " + id + " is an automation; change it at /v1/auto/automations/" + id}
+		Msg: "flow " + id + " is an automation; change it at /v1/autopilot/routines/" + id}
 }
 
 // projectOwned asks the project app whether slug is one of org's projects. It is

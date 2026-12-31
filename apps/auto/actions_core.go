@@ -274,7 +274,7 @@ func toFloat(v any) (float64, bool) {
 // nothing to decide and nobody to decide it: it used to answer {"approved": true},
 // which let a caller approve itself (CBE-09). It refuses.
 func runWaitForApproval(_ context.Context, _ provider.RunContext) (any, error) {
-	return nil, errors.New("wait_for_approval is decided by a person on a run (POST /v1/auto/runs/:id/resume); it cannot be invoked directly")
+	return nil, errors.New("wait_for_approval is decided by a person on a run (POST /v1/autopilot/runs/:id/resume); it cannot be invoked directly")
 }
 
 // ── input helpers ────────────────────────────────────────────────────────────

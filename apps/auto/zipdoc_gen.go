@@ -9,24 +9,17 @@ import (
 )
 
 func init() {
-	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/auto/automations/:id", zip.Doc{
-		Description: "Deletes an automation, its schedule and its run history, and\nstops a Dev run it has going. It answers no content.",
-		Fields: map[string]string{
-			"automationRef.id": "ID is the automation, from the path.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/auto/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/autopilot/flows/:id", zip.Doc{
 		Description: "Deletes one automation, its versions and its run history. It answers\nno content, and a flow of another org answers not-found.",
 		Fields: map[string]string{
 			"flowRef.id": "ID is the flow to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/auto/rules/:id", zip.Doc{
-		Description: "Deletes one IFTTT rule, disarming its event subscription\nand any durable /v1/tasks schedule.",
+	zip.Describe("hanzo.ai/cloud/apps/auto DELETE /v1/autopilot/routines/:id", zip.Doc{
+		Description: "Deletes an automation, its schedule and its run history, and\nstops a Dev run it has going. It answers no content.",
 		Fields: map[string]string{
-			"AutopilotRuleRef.id": "ID is the rule (flow) ID from the path.",
+			"automationRef.id": "ID is the automation, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
@@ -37,107 +30,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations", zip.Doc{
-		Description: "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
-		Fields: map[string]string{
-			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
-			"Automation.dir":          "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
-			"Automation.draft":        "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
-			"Automation.enabled":      "Enabled is whether its schedule is armed.",
-			"Automation.event":        "Event runs the automation on a committed product outcome instead of a schedule.",
-			"Automation.id":           "ID is the automation's id, which is also its flow's.",
-			"Automation.instructions": "Instructions are what the agent is asked to do each run.",
-			"Automation.last":         "Last is its most recent run that was not skipped; null before the first.",
-			"Automation.model":        "Model is the model the agent thinks with; null for the default.",
-			"Automation.name":         "Name is what it is called.",
-			"Automation.next":         "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
-			"Automation.notify":       "Notify sends a one-line summary to the automation's person when a run ends.",
-			"Automation.permissions":  "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
-			"Automation.postTo":       "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
-			"Automation.project":      "Project is the Dev project the run works in, by its slug; null for none.",
-			"Automation.readOnly":     "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
-			"Automation.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
-			"Automation.schedule":     "Schedule is when it runs.",
-			"Automation.source":       "Source is the product it was made in: chat, dev, studio or workflow.",
-			"Automation.target":       "Target is an optional registered execution target, such as the person's local machine.",
-			"LastRun.mode":            "Mode is the execution mode the run used: plan or build.",
-			"LastRun.planOnly":        "PlanOnly is true when the run only proposed changes and executed none.",
-			"LastRun.status":          "Status is succeeded, failed, running or queued.",
-			"OutcomeTrigger.name":     "Name is the event, for example improvement.reviewed.",
-			"OutcomeTrigger.source":   "Source is the producing capability, for example research.",
-			"Schedule.at":             "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":           "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":            "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":           "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":             "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-			"automationPage.data":     "Data is the org's automations.",
-			"automationQuery.q":       "Q keeps the automations whose name or instructions contain it, ignoring case.",
-			"automationQuery.sort":    "Sort is name, next or updated (the default, newest first).",
-			"automationQuery.source":  "Source keeps the automations made in one product: chat, dev, studio or workflow.",
-		},
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations/:id", zip.Doc{
-		Description: "Returns one automation. A flow of the org that is not an\nautomation, and anything of another org, answers not-found.",
-		Fields: map[string]string{
-			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
-			"Automation.dir":          "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
-			"Automation.draft":        "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
-			"Automation.enabled":      "Enabled is whether its schedule is armed.",
-			"Automation.event":        "Event runs the automation on a committed product outcome instead of a schedule.",
-			"Automation.id":           "ID is the automation's id, which is also its flow's.",
-			"Automation.instructions": "Instructions are what the agent is asked to do each run.",
-			"Automation.last":         "Last is its most recent run that was not skipped; null before the first.",
-			"Automation.model":        "Model is the model the agent thinks with; null for the default.",
-			"Automation.name":         "Name is what it is called.",
-			"Automation.next":         "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
-			"Automation.notify":       "Notify sends a one-line summary to the automation's person when a run ends.",
-			"Automation.permissions":  "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
-			"Automation.postTo":       "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
-			"Automation.project":      "Project is the Dev project the run works in, by its slug; null for none.",
-			"Automation.readOnly":     "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
-			"Automation.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
-			"Automation.schedule":     "Schedule is when it runs.",
-			"Automation.source":       "Source is the product it was made in: chat, dev, studio or workflow.",
-			"Automation.target":       "Target is an optional registered execution target, such as the person's local machine.",
-			"LastRun.mode":            "Mode is the execution mode the run used: plan or build.",
-			"LastRun.planOnly":        "PlanOnly is true when the run only proposed changes and executed none.",
-			"LastRun.status":          "Status is succeeded, failed, running or queued.",
-			"OutcomeTrigger.name":     "Name is the event, for example improvement.reviewed.",
-			"OutcomeTrigger.source":   "Source is the producing capability, for example research.",
-			"Schedule.at":             "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":           "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":            "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":           "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":             "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-			"automationRef.id":        "ID is the automation, from the path.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/automations/:id/runs", zip.Doc{
-		Description: "Returns one automation's runs, newest first, to the person\nit runs as. Each links the\nDev run it started as `transcript`. The optional `limit` bounds the page.",
-		Fields: map[string]string{
-			"AutomationRun.at":          "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
-			"AutomationRun.draft":       "Draft is the post the agent wrote, for an automation that posts; empty\notherwise.",
-			"AutomationRun.mode":        "Mode is the execution mode the run used: plan or build.",
-			"AutomationRun.outputs":     "Outputs are the Library items the run made: its answer, kept as a\ndocument. Never null.",
-			"AutomationRun.planOnly":    "PlanOnly is true when the run only proposed changes and executed none.",
-			"AutomationRun.posts":       "Posts are where it went: one per account, its link or the platform's\nreason it did not go. Never null.",
-			"AutomationRun.status":      "Status is succeeded, failed, running, queued, review for a post waiting\nfor its person to post or discard it, skipped for a start that found the\nprevious run still going, or refused for a run whose person is no longer a\nmember of the org.",
-			"AutomationRun.summary":     "Summary is one line on how it went.",
-			"AutomationRun.transcript":  "Transcript opens the run's Dev run; null when it started none.",
-			"PostResult.error":          "Error is the platform's reason it did not go; absent when it did.",
-			"PostResult.to":             "To is the account's platform: x, linkedin, facebook or instagram.",
-			"PostResult.url":            "URL opens the post; absent when it did not go.",
-			"automationRunPage.data":    "Data is the automation's runs, newest first.",
-			"automationRunsQuery.id":    "ID is the automation, from the path.",
-			"automationRunsQuery.limit": "Limit bounds the page (default 200, maximum 1000).",
-		},
-		Example: json.RawMessage(`{"id":"flow_1"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/events", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/events", zip.Doc{
 		Description: "Streams the caller's jobs and automations as they change. UNTYPED: the\nreply is a stream that outlives the handler (SendStreamWriter), and a typed op\nanswers one value.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/flows", zip.Doc{
 		Description: "Returns the caller org's automations, most-recently-updated first. The\noptional `limit` query bounds the page.",
 		Fields: map[string]string{
 			"Flow.displayName": "DisplayName is the flow's latest version display name when populated on list views.",
@@ -146,7 +42,7 @@ func init() {
 			"listQuery.limit":  "Limit bounds the page (default 200, maximum 1000).",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/flows/:id", zip.Doc{
 		Description: "Returns one automation and its latest version. That is the flow record\nplus the step tree the builder edits; a flow of another org answers not-found.",
 		Fields: map[string]string{
 			"FlowAction.type":                  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -164,7 +60,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id/compile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/flows/:id/compile", zip.Doc{
 		Description: "Compiles an existing flow into its canonical /v1/flows\n(hanzo.flow/v1) DAG graph and resolved provider step list.",
 		Fields: map[string]string{
 			"FlowAction.type":  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -173,7 +69,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/flows/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/flows/:id/versions", zip.Doc{
 		Description: "Returns one flow's versions, newest first. The optional `limit`\nquery bounds the page.",
 		Fields: map[string]string{
 			"FlowAction.type":    "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -184,7 +80,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/home", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/home", zip.Doc{
 		Description: "Returns the continuously synthesized Home Pulse summary: real\nNeeds You / Working / Completed counters, prioritized Inbox attention cards,\nand Activity / Briefing / Schedule summaries scoped to the authenticated\nprincipal's authorized organizations and workspace.",
 		Fields: map[string]string{
 			"ActivityItem.agent":                 "Agent names the agent or principal involved.",
@@ -276,7 +172,7 @@ func init() {
 			"ScheduleSummary.scheduledJobs":      "ScheduledJobs is the count of queued/scheduled background jobs.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/inbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/inbox", zip.Doc{
 		Description: "Lists prioritized Inbox attention cards (decision, todo, read)\nscoped to the authenticated principal's authorized organizations.",
 		Fields: map[string]string{
 			"EvidenceItem.command":               "Command is the exact command executed to produce this evidence (e.g. test command).",
@@ -341,7 +237,7 @@ func init() {
 			"InboxQuery.workspace":               "Workspace filters by workspace or project scope.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/inbox/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/inbox/:id", zip.Doc{
 		Description: "Reads one Inbox card by ID within the caller's acting organization.",
 		Fields: map[string]string{
 			"EvidenceItem.command":               "Command is the exact command executed to produce this evidence (e.g. test command).",
@@ -396,7 +292,7 @@ func init() {
 			"InboxCardRef.id":                    "ID is the card identifier from the URL path.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/inbox/tasks/:taskId", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/inbox/tasks/:taskId", zip.Doc{
 		Description: "Reads the durable pause/resume continuation state for a\ntask within the caller's acting organization.",
 		Fields: map[string]string{
 			"ContinuationPayload.action":         "Action is the exact scoped action to execute on resume (must equal the card's scope).",
@@ -445,7 +341,7 @@ func init() {
 			"TaskContinuationView.workspace":     "Workspace is the optional project/workspace scope.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/jobs", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/jobs", zip.Doc{
 		Description: "Lists everything of yours that runs without you watching, across\nevery product: each run of your automations and workflows, and every Studio\nrender, long video or other background run a product recorded for you. Each\nis in one of five states — scheduled, running, succeeded, failed, cancelled —\nwith what it made (Library item ids) and what it cost when that is known.\nAnother member's jobs are never listed.",
 		Fields: map[string]string{
 			"jobPage.data":     "Data are your jobs, the most recently changed first.",
@@ -455,14 +351,14 @@ func init() {
 		},
 		Example: json.RawMessage(`{"product":"studio","state":"running"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/jobs/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/jobs/:id", zip.Doc{
 		Description: "Reads one of your jobs. A job that is not yours answers 404, as one that\ndoes not exist.",
 		Fields: map[string]string{
 			"jobRef.id": "ID is the job, from the path: a run_ or a job_ id.",
 		},
 		Example: json.RawMessage(`{"id":"run_3f7a…"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/provider", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/provider", zip.Doc{
 		Description: "Returns the connector catalogue. Each entry is an external service a\nflow step can invoke, carrying its auth descriptor and the input properties of its\nactions and triggers. The catalogue is the same for every tenant, so the gate is a\nvalidated principal rather than a per-org view.",
 		Fields: map[string]string{
 			"Catalog.runnableCount":      "RunnableCount is how many of them this deployment can actually invoke. It is\nthe number that matters and it was absent: a caller read connectorCount and\nreasonably believed all of it worked.",
@@ -474,80 +370,102 @@ func init() {
 			"PropSpec.type":              "Type is the JSON type the value takes: string|number|boolean|object|array.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/rules", zip.Doc{
-		Description: "Returns the caller's IFTTT autopilot rules, newest first.",
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/routines", zip.Doc{
+		Description: "Returns your automations — another member's are never listed.\n`q` keeps those whose name or instructions contain it, ignoring case; `source`\nkeeps those made in one product; `sort` is `updated` (the default, newest\nfirst), `name`, or `next` (soonest first, unscheduled last).",
 		Fields: map[string]string{
-			"AutopilotAction.action":    "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
-			"AutopilotAction.input":     "Input is the action argument map, supporting {{trigger.*}} and {{step.*}} references.",
-			"AutopilotAction.name":      "Name is the step identifier (optional; defaults to step_1, step_2, ...).",
-			"AutopilotAction.provider":  "Provider is the target provider ID (e.g. \"slack\", \"google\", \"core\", or any provider in apps/provider).",
-			"AutopilotCondition.field":  "Field is the left-hand value or template reference (e.g. \"{{trigger.branch}}\").",
-			"AutopilotCondition.op":     "Op is the comparison operator: eq (default), neq, contains, gt, lt, exists.",
-			"AutopilotCondition.value":  "Value is the right-hand comparison value.",
-			"AutopilotTrigger.cron":     "Cron is an optional five-field cron expression when Schedule is omitted.",
-			"AutopilotTrigger.event":    "Event is the event name for an event trigger (e.g. \"push\", \"charge.succeeded\").",
-			"AutopilotTrigger.kind":     "Kind selects how the rule starts: \"event\" (or \"webhook\"), \"schedule\", or \"manual\".",
-			"AutopilotTrigger.provider": "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
-			"AutopilotTrigger.schedule": "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
-			"AutopilotTrigger.tz":       "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"Schedule.at":               "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":             "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":              "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":             "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":               "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-			"listQuery.limit":           "Limit bounds the page (default 200, maximum 1000).",
+			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
+			"Automation.dir":          "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
+			"Automation.draft":        "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
+			"Automation.enabled":      "Enabled is whether its schedule is armed.",
+			"Automation.event":        "Event runs the automation on a committed product outcome instead of a schedule.",
+			"Automation.id":           "ID is the automation's id, which is also its flow's.",
+			"Automation.instructions": "Instructions are what the agent is asked to do each run.",
+			"Automation.last":         "Last is its most recent run that was not skipped; null before the first.",
+			"Automation.model":        "Model is the model the agent thinks with; null for the default.",
+			"Automation.name":         "Name is what it is called.",
+			"Automation.next":         "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
+			"Automation.notify":       "Notify sends a one-line summary to the automation's person when a run ends.",
+			"Automation.permissions":  "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
+			"Automation.postTo":       "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
+			"Automation.project":      "Project is the Dev project the run works in, by its slug; null for none.",
+			"Automation.readOnly":     "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
+			"Automation.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
+			"Automation.schedule":     "Schedule is when it runs.",
+			"Automation.source":       "Source is the product it was made in: chat, dev, studio or workflow.",
+			"Automation.target":       "Target is an optional registered execution target, such as the person's local machine.",
+			"LastRun.mode":            "Mode is the execution mode the run used: plan or build.",
+			"LastRun.planOnly":        "PlanOnly is true when the run only proposed changes and executed none.",
+			"LastRun.status":          "Status is succeeded, failed, running or queued.",
+			"OutcomeTrigger.name":     "Name is the event, for example improvement.reviewed.",
+			"OutcomeTrigger.source":   "Source is the producing capability, for example research.",
+			"Schedule.at":             "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
+			"Schedule.cron":           "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
+			"Schedule.day":            "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
+			"Schedule.kind":           "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
+			"Schedule.tz":             "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"automationPage.data":     "Data is the org's automations.",
+			"automationQuery.q":       "Q keeps the automations whose name or instructions contain it, ignoring case.",
+			"automationQuery.sort":    "Sort is name, next or updated (the default, newest first).",
+			"automationQuery.source":  "Source keeps the automations made in one product: chat, dev, studio or workflow.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/rules/:id", zip.Doc{
-		Description: "Returns one IFTTT autopilot rule and its compiled /v1/flows graph.",
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/routines/:id", zip.Doc{
+		Description: "Returns one automation. A flow of the org that is not an\nautomation, and anything of another org, answers not-found.",
 		Fields: map[string]string{
-			"AutopilotAction.action":    "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
-			"AutopilotAction.input":     "Input is the action argument map, supporting {{trigger.*}} and {{step.*}} references.",
-			"AutopilotAction.name":      "Name is the step identifier (optional; defaults to step_1, step_2, ...).",
-			"AutopilotAction.provider":  "Provider is the target provider ID (e.g. \"slack\", \"google\", \"core\", or any provider in apps/provider).",
-			"AutopilotCondition.field":  "Field is the left-hand value or template reference (e.g. \"{{trigger.branch}}\").",
-			"AutopilotCondition.op":     "Op is the comparison operator: eq (default), neq, contains, gt, lt, exists.",
-			"AutopilotCondition.value":  "Value is the right-hand comparison value.",
-			"AutopilotRuleRef.id":       "ID is the rule (flow) ID from the path.",
-			"AutopilotTrigger.cron":     "Cron is an optional five-field cron expression when Schedule is omitted.",
-			"AutopilotTrigger.event":    "Event is the event name for an event trigger (e.g. \"push\", \"charge.succeeded\").",
-			"AutopilotTrigger.kind":     "Kind selects how the rule starts: \"event\" (or \"webhook\"), \"schedule\", or \"manual\".",
-			"AutopilotTrigger.provider": "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
-			"AutopilotTrigger.schedule": "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
-			"AutopilotTrigger.tz":       "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"Schedule.at":               "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":             "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":              "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":             "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":               "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"Automation.created":      "Created and Updated are RFC 3339 UTC.",
+			"Automation.dir":          "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
+			"Automation.draft":        "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
+			"Automation.enabled":      "Enabled is whether its schedule is armed.",
+			"Automation.event":        "Event runs the automation on a committed product outcome instead of a schedule.",
+			"Automation.id":           "ID is the automation's id, which is also its flow's.",
+			"Automation.instructions": "Instructions are what the agent is asked to do each run.",
+			"Automation.last":         "Last is its most recent run that was not skipped; null before the first.",
+			"Automation.model":        "Model is the model the agent thinks with; null for the default.",
+			"Automation.name":         "Name is what it is called.",
+			"Automation.next":         "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
+			"Automation.notify":       "Notify sends a one-line summary to the automation's person when a run ends.",
+			"Automation.permissions":  "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
+			"Automation.postTo":       "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
+			"Automation.project":      "Project is the Dev project the run works in, by its slug; null for none.",
+			"Automation.readOnly":     "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
+			"Automation.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
+			"Automation.schedule":     "Schedule is when it runs.",
+			"Automation.source":       "Source is the product it was made in: chat, dev, studio or workflow.",
+			"Automation.target":       "Target is an optional registered execution target, such as the person's local machine.",
+			"LastRun.mode":            "Mode is the execution mode the run used: plan or build.",
+			"LastRun.planOnly":        "PlanOnly is true when the run only proposed changes and executed none.",
+			"LastRun.status":          "Status is succeeded, failed, running or queued.",
+			"OutcomeTrigger.name":     "Name is the event, for example improvement.reviewed.",
+			"OutcomeTrigger.source":   "Source is the producing capability, for example research.",
+			"Schedule.at":             "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
+			"Schedule.cron":           "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
+			"Schedule.day":            "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
+			"Schedule.kind":           "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
+			"Schedule.tz":             "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"automationRef.id":        "ID is the automation, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/runs", zip.Doc{
-		Description: "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/routines/:id/runs", zip.Doc{
+		Description: "Returns one automation's runs, newest first, to the person\nit runs as. Each links the\nDev run it started as `transcript`. The optional `limit` bounds the page.",
 		Fields: map[string]string{
-			"runPage.data":    "Data is the page of runs, newest first.",
-			"runQuery.flowId": "FlowID narrows the history to one flow. Omit it for the whole org's runs.",
-			"runQuery.limit":  "Limit bounds the page (default 200, maximum 1000).",
+			"AutomationRun.at":          "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
+			"AutomationRun.draft":       "Draft is the post the agent wrote, for an automation that posts; empty\notherwise.",
+			"AutomationRun.mode":        "Mode is the execution mode the run used: plan or build.",
+			"AutomationRun.outputs":     "Outputs are the Library items the run made: its answer, kept as a\ndocument. Never null.",
+			"AutomationRun.planOnly":    "PlanOnly is true when the run only proposed changes and executed none.",
+			"AutomationRun.posts":       "Posts are where it went: one per account, its link or the platform's\nreason it did not go. Never null.",
+			"AutomationRun.status":      "Status is succeeded, failed, running, queued, review for a post waiting\nfor its person to post or discard it, skipped for a start that found the\nprevious run still going, or refused for a run whose person is no longer a\nmember of the org.",
+			"AutomationRun.summary":     "Summary is one line on how it went.",
+			"AutomationRun.transcript":  "Transcript opens the run's Dev run; null when it started none.",
+			"PostResult.error":          "Error is the platform's reason it did not go; absent when it did.",
+			"PostResult.to":             "To is the account's platform: x, linkedin, facebook or instagram.",
+			"PostResult.url":            "URL opens the post; absent when it did not go.",
+			"automationRunPage.data":    "Data is the automation's runs, newest first.",
+			"automationRunsQuery.id":    "ID is the automation, from the path.",
+			"automationRunsQuery.limit": "Limit bounds the page (default 200, maximum 1000).",
 		},
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/runs/:id", zip.Doc{
-		Description: "Returns one run. A run that has not reached a terminal status is refreshed\nfrom the durable engine first — scoped to the org's own namespace — so the caller\nsees live progress rather than the last status that happened to be persisted.",
-		Fields: map[string]string{
-			"runRef.id": "ID is the run to read, from the path.",
-		},
-		Example: json.RawMessage(`{"id":"run_1"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/auto/templates", zip.Doc{
-		Description: "Returns the starter automations: a name, what it does, the\ninstructions it runs and the schedule it suggests, in the caller's own zone.",
-		Fields: map[string]string{
-			"Schedule.at":      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":    "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":     "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":    "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":      "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-			"starterPage.data": "Data is the starters.",
-		},
+		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/rules", zip.Doc{
 		Description: "Returns the caller's IFTTT autopilot rules, newest first.",
@@ -598,6 +516,32 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/runs", zip.Doc{
+		Description: "Returns your run history, newest first: the runs of the flows you\nhold. The optional `flowId` query narrows it to one of them and `limit` bounds\nthe page.",
+		Fields: map[string]string{
+			"runPage.data":    "Data is the page of runs, newest first.",
+			"runQuery.flowId": "FlowID narrows the history to one flow. Omit it for the whole org's runs.",
+			"runQuery.limit":  "Limit bounds the page (default 200, maximum 1000).",
+		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/runs/:id", zip.Doc{
+		Description: "Returns one run. A run that has not reached a terminal status is refreshed\nfrom the durable engine first — scoped to the org's own namespace — so the caller\nsees live progress rather than the last status that happened to be persisted.",
+		Fields: map[string]string{
+			"runRef.id": "ID is the run to read, from the path.",
+		},
+		Example: json.RawMessage(`{"id":"run_1"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/autopilot/templates", zip.Doc{
+		Description: "Returns the starter automations: a name, what it does, the\ninstructions it runs and the schedule it suggests, in the caller's own zone.",
+		Fields: map[string]string{
+			"Schedule.at":      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
+			"Schedule.cron":    "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
+			"Schedule.day":     "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
+			"Schedule.kind":    "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
+			"Schedule.tz":      "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"starterPage.data": "Data is the starters.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/approvals", zip.Doc{
 		Description: "Lists org approval requests backed by automations_approvals.",
 	})
@@ -616,7 +560,20 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto GET /v1/inbox/overview", zip.Doc{
 		Description: "Returns a single-call Hanzo Inbox overview with counts, items, and approvals.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/automations/:id", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/autopilot/flows/:id", zip.Doc{
+		Description: "Updates one automation's metadata in place. Every field is optional; a\nfield the request omits is left alone. Publishing a version pins which one runs,\nand is refused unless that version belongs to this flow.",
+		Fields: map[string]string{
+			"Flow.displayName":               "DisplayName is the flow's latest version display name when populated on list views.",
+			"Flow.projectId":                 "projectId == org (server-derived)",
+			"patchFlowIn.externalId":         "ExternalID sets the caller's own id for this flow.",
+			"patchFlowIn.folderId":           "FolderID moves the flow in the builder's tree.",
+			"patchFlowIn.id":                 "ID is the flow to update, from the path.",
+			"patchFlowIn.metadata":           "Metadata replaces the caller's opaque JSON.",
+			"patchFlowIn.publishedVersionId": "PublishedVersionID pins the version runs execute. It must name a version OF\nTHIS FLOW; empty clears the pin, so runs take the latest version again.",
+		},
+		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
+	})
+	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/autopilot/routines/:id", zip.Doc{
 		Description: "Changes an automation, for the person it runs as: any field\nit was created with, and\n`enabled`, which arms or disarms its schedule. A field the request omits is\nleft alone; `project` or `model` sent as null (or \"\") clears it. Any change\nbut `enabled` makes the caller the person it runs as from then on. A draft is\nfinished by saving its `instructions`: it becomes an automation in place, on\nunless `enabled` says otherwise.",
 		Fields: map[string]string{
 			"Automation.created":       "Created and Updated are RFC 3339 UTC.",
@@ -658,52 +615,6 @@ func init() {
 			"automationPatch.target":   "Target replaces the registered execution target; null clears it.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1","schedule":{"kind":"weekly","day":"fri","at":"16:00","tz":"Europe/London"}}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/flows/:id", zip.Doc{
-		Description: "Updates one automation's metadata in place. Every field is optional; a\nfield the request omits is left alone. Publishing a version pins which one runs,\nand is refused unless that version belongs to this flow.",
-		Fields: map[string]string{
-			"Flow.displayName":               "DisplayName is the flow's latest version display name when populated on list views.",
-			"Flow.projectId":                 "projectId == org (server-derived)",
-			"patchFlowIn.externalId":         "ExternalID sets the caller's own id for this flow.",
-			"patchFlowIn.folderId":           "FolderID moves the flow in the builder's tree.",
-			"patchFlowIn.id":                 "ID is the flow to update, from the path.",
-			"patchFlowIn.metadata":           "Metadata replaces the caller's opaque JSON.",
-			"patchFlowIn.publishedVersionId": "PublishedVersionID pins the version runs execute. It must name a version OF\nTHIS FLOW; empty clears the pin, so runs take the latest version again.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1","folderId":"ops"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/auto/rules/:id", zip.Doc{
-		Description: "Updates mutable fields on an existing IFTTT autopilot rule,\ncompiles a new FlowVersion, and atomically re-arms or disarms its event\nsubscription or durable /v1/tasks schedule (zero polling loops).",
-		Fields: map[string]string{
-			"AutopilotAction.action":           "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
-			"AutopilotAction.input":            "Input is the action argument map, supporting {{trigger.*}} and {{step.*}} references.",
-			"AutopilotAction.name":             "Name is the step identifier (optional; defaults to step_1, step_2, ...).",
-			"AutopilotAction.provider":         "Provider is the target provider ID (e.g. \"slack\", \"google\", \"core\", or any provider in apps/provider).",
-			"AutopilotCondition.field":         "Field is the left-hand value or template reference (e.g. \"{{trigger.branch}}\").",
-			"AutopilotCondition.op":            "Op is the comparison operator: eq (default), neq, contains, gt, lt, exists.",
-			"AutopilotCondition.value":         "Value is the right-hand comparison value.",
-			"AutopilotRulePatchIn.clearFilter": "ClearFilter removes the existing filter when true.",
-			"AutopilotRulePatchIn.enabled":     "Enabled optionally arms or disarms the rule's event subscription or durable schedule.",
-			"AutopilotRulePatchIn.externalId":  "ExternalID optionally updates the caller's external rule identifier.",
-			"AutopilotRulePatchIn.filter":      "Filter optionally replaces the rule's pre-action filter.",
-			"AutopilotRulePatchIn.folderId":    "FolderID optionally updates the rule's folder grouping.",
-			"AutopilotRulePatchIn.id":          "ID is the rule (flow) ID from the path.",
-			"AutopilotRulePatchIn.if":          "If optionally replaces the rule's trigger definition.",
-			"AutopilotRulePatchIn.name":        "Name optionally replaces the rule's display name.",
-			"AutopilotRulePatchIn.then":        "Then optionally replaces the ordered list of provider actions.",
-			"AutopilotTrigger.cron":            "Cron is an optional five-field cron expression when Schedule is omitted.",
-			"AutopilotTrigger.event":           "Event is the event name for an event trigger (e.g. \"push\", \"charge.succeeded\").",
-			"AutopilotTrigger.kind":            "Kind selects how the rule starts: \"event\" (or \"webhook\"), \"schedule\", or \"manual\".",
-			"AutopilotTrigger.provider":        "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
-			"AutopilotTrigger.schedule":        "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
-			"AutopilotTrigger.tz":              "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"Schedule.at":                      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":                    "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":                     "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":                    "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":                      "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1","name":"Deploy Alert v2","enabled":false}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto PATCH /v1/autopilot/rules/:id", zip.Doc{
 		Description: "Updates mutable fields on an existing IFTTT autopilot rule,\ncompiles a new FlowVersion, and atomically re-arms or disarms its event\nsubscription or durable /v1/tasks schedule (zero polling loops).",
@@ -833,86 +744,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /inbox/items/emit", zip.Doc{
 		Description: "Handles internal peer calls to inbox_plane_emit_item\n(POST /inbox/items/emit), replacing INC apps/inbox's plane emitter.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations", zip.Doc{
-		Description: "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
-		Fields: map[string]string{
-			"Automation.created":        "Created and Updated are RFC 3339 UTC.",
-			"Automation.dir":            "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
-			"Automation.draft":          "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
-			"Automation.enabled":        "Enabled is whether its schedule is armed.",
-			"Automation.event":          "Event runs the automation on a committed product outcome instead of a schedule.",
-			"Automation.id":             "ID is the automation's id, which is also its flow's.",
-			"Automation.instructions":   "Instructions are what the agent is asked to do each run.",
-			"Automation.last":           "Last is its most recent run that was not skipped; null before the first.",
-			"Automation.model":          "Model is the model the agent thinks with; null for the default.",
-			"Automation.name":           "Name is what it is called.",
-			"Automation.next":           "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
-			"Automation.notify":         "Notify sends a one-line summary to the automation's person when a run ends.",
-			"Automation.permissions":    "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
-			"Automation.postTo":         "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
-			"Automation.project":        "Project is the Dev project the run works in, by its slug; null for none.",
-			"Automation.readOnly":       "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
-			"Automation.sandbox":        "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
-			"Automation.schedule":       "Schedule is when it runs.",
-			"Automation.source":         "Source is the product it was made in: chat, dev, studio or workflow.",
-			"Automation.target":         "Target is an optional registered execution target, such as the person's local machine.",
-			"LastRun.mode":              "Mode is the execution mode the run used: plan or build.",
-			"LastRun.planOnly":          "PlanOnly is true when the run only proposed changes and executed none.",
-			"LastRun.status":            "Status is succeeded, failed, running or queued.",
-			"OutcomeTrigger.name":       "Name is the event, for example improvement.reviewed.",
-			"OutcomeTrigger.source":     "Source is the producing capability, for example research.",
-			"Schedule.at":               "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":             "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":              "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":             "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":               "TZ is the IANA time zone every time here is read in. Empty is UTC.",
-			"automationIn.dir":          "Dir is the folder on that machine the run works in: an absolute path inside\none of the folders its owner granted. Absent lets the machine choose. It\nneeds Target; the coding run checks the grant again and refuses 403\n`folder_not_granted` for a folder outside every grant.",
-			"automationIn.enabled":      "Enabled arms its schedule. Absent is true.",
-			"automationIn.event":        "Event arms a product-outcome trigger; it is mutually exclusive with a timed schedule.",
-			"automationIn.instructions": "Instructions are what the agent is asked to do each run. Required.",
-			"automationIn.model":        "Model is the model id to think with. Optional; absent is the default.",
-			"automationIn.name":         "Name is what it is called. Required.",
-			"automationIn.notify":       "Notify sends a one-line summary when a run ends.",
-			"automationIn.permissions":  "Permissions is auto (works without stopping) or ask (proposes, changes\nnothing). Absent is ask.",
-			"automationIn.postTo":       "PostTo are the connected accounts each run's answer is posted to: x,\nlinkedin, facebook. Absent posts nothing.",
-			"automationIn.project":      "Project is a Dev project's slug to work in. Optional.",
-			"automationIn.readOnly":     "ReadOnly restricts the coding run to read-only operations on the workspace.",
-			"automationIn.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write or\ndanger-full-access.",
-			"automationIn.schedule":     "Schedule is when it runs. Absent runs it only on demand.",
-			"automationIn.source":       "Source is the product it is made in: chat, dev, studio or workflow. Absent\nis dev.",
-			"automationIn.target":       "Target selects a registered execution target for the coding run.",
-		},
-		Example: json.RawMessage(`{"name":"Daily briefing","instructions":"What needs my attention today across calendar, email and messages.","schedule":{"kind":"weekdays","at":"08:00","tz":"America/Los_Angeles"},"permissions":"ask","notify":true}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations/:id/run", zip.Doc{
-		Description: "Starts one run now, whether or not its schedule is armed. Only\nthe person it runs as may start one; who did is kept. An\nautomation runs one at a time: while a run is going, this records a skipped\nstart and answers it. Every run first asks IAM whether the person it runs as\nis still a member of the org; one who is not makes the run refused and turns\nthe automation off.",
-		Fields: map[string]string{
-			"automationRef.id": "ID is the automation, from the path.",
-			"runStarted.run":   "Run is the run this started, or the skipped start when one was going.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1"}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/automations/:id/runs/:run/review", zip.Doc{
-		Description: "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted.",
-		Fields: map[string]string{
-			"AutomationRun.at":         "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
-			"AutomationRun.draft":      "Draft is the post the agent wrote, for an automation that posts; empty\notherwise.",
-			"AutomationRun.mode":       "Mode is the execution mode the run used: plan or build.",
-			"AutomationRun.outputs":    "Outputs are the Library items the run made: its answer, kept as a\ndocument. Never null.",
-			"AutomationRun.planOnly":   "PlanOnly is true when the run only proposed changes and executed none.",
-			"AutomationRun.posts":      "Posts are where it went: one per account, its link or the platform's\nreason it did not go. Never null.",
-			"AutomationRun.status":     "Status is succeeded, failed, running, queued, review for a post waiting\nfor its person to post or discard it, skipped for a start that found the\nprevious run still going, or refused for a run whose person is no longer a\nmember of the org.",
-			"AutomationRun.summary":    "Summary is one line on how it went.",
-			"AutomationRun.transcript": "Transcript opens the run's Dev run; null when it started none.",
-			"PostResult.error":         "Error is the platform's reason it did not go; absent when it did.",
-			"PostResult.to":            "To is the account's platform: x, linkedin, facebook or instagram.",
-			"PostResult.url":           "URL opens the post; absent when it did not go.",
-			"reviewIn.id":              "ID is the automation, and Run its run in review, from the path.",
-			"reviewIn.post":            "Post posts it when true and discards it when false.",
-		},
-		Example: json.RawMessage(`{"id":"flow_1","run":"run_1","post":true}`),
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/compile", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/compile", zip.Doc{
 		Description: "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state.",
 		Fields: map[string]string{
 			"AutopilotAction.action":     "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
@@ -945,8 +777,8 @@ func init() {
 		},
 		Example: json.RawMessage(`{"name":"Deploy Alert","if":{"kind":"event","provider":"github","event":"push"},"then":[{"provider":"slack","action":"send_message","input":{"channel":"#ops","text":"Push to {{trigger.repo}}"}}]}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/cron", zip.Doc{
-		Description: "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\",\n\"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field\ncron expression — in your time zone, and answers the schedule an automation\ntakes, said back in plain words, with when it would first run. Nothing is\ncreated: send the schedule to POST /v1/auto/automations. A phrase that no rule\nreads is read by a model; a phrase that names no schedule answers 422.",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/cron", zip.Doc{
+		Description: "Reads a schedule said in words — \"every 5 minutes\", \"weekdays at 8:30\",\n\"every monday at 9am\", \"tomorrow at 7pm\", \"in 20 minutes\", or a five-field\ncron expression — in your time zone, and answers the schedule an automation\ntakes, said back in plain words, with when it would first run. Nothing is\ncreated: send the schedule to POST /v1/autopilot/routines. A phrase that no rule\nreads is read by a model; a phrase that names no schedule answers 422.",
 		Fields: map[string]string{
 			"Schedule.at":      "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
 			"Schedule.cron":    "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
@@ -961,8 +793,8 @@ func init() {
 		},
 		Example: json.RawMessage(`{"text":"every monday at 9am","tz":"America/Los_Angeles"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows", zip.Doc{
-		Description: "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/auto/flows/{id}/enable does that.",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows", zip.Doc{
+		Description: "Creates an automation and its initial DRAFT version in one call. The\nnew flow is DISABLED — creating it does not arm its trigger; POST\n/v1/autopilot/flows/{id}/enable does that.",
 		Fields: map[string]string{
 			"FlowAction.type":                  "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
 			"FlowTrigger.type":                 "PLUGIN_TRIGGER | EMPTY",
@@ -982,7 +814,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"displayName":"Nightly Sync","trigger":{"name":"trigger","type":"PLUGIN_TRIGGER","displayName":"Start","strategy":"MANUAL","settings":{"pluginName":"core","triggerName":"manual"}}}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/disable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows/:id/disable", zip.Doc{
 		Description: "Disarms a flow's trigger and marks it DISABLED. Its schedule and its\nevent subscriptions are dropped, so a disabled flow is never a live target; runs\nalready in flight are unaffected, and it can still be started on demand.",
 		Fields: map[string]string{
 			"Flow.displayName": "DisplayName is the flow's latest version display name when populated on list views.",
@@ -991,7 +823,7 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/enable", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows/:id/enable", zip.Doc{
 		Description: "Arms a flow's trigger and marks it ENABLED. A scheduled trigger gets\na durable cron schedule on /v1/tasks; a WEBHOOK trigger gets a subscription in the\nrouting index, so an inbound event starts it; a MANUAL trigger arms nothing and\nstill runs on demand.",
 		Fields: map[string]string{
 			"Flow.displayName": "DisplayName is the flow's latest version display name when populated on list views.",
@@ -1000,17 +832,17 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/operations", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows/:id/operations", zip.Doc{
 		Description: "Applies a FlowOperation. CHANGE_STATUS is flow-scoped (routes to\nenable/disable); every other op mutates the flow's latest version's step tree.\n\nUNTYPED, and the reason is the two returns below: CHANGE_STATUS answers with the\nFLOW and every other operation with the VERSION it edited — two response bodies on\none route. A typed op declares ONE Out, so typing this would have to change the\nbody one of the two branches sends, and the wire is not the migration's to move.\n\nIts In is not the problem — {id, type, request} is a closed shape — and neither is a\nUNION Out, which fails for a stated reason: Flow's externalId, folderId and\npublishedVersionId carry no omitempty and so are emitted unconditionally today, and\nthe omitempty a union needs to keep the version branch clean would delete them from\nthe flow branch. Nor is `Out any` a conversion. It would compile and preserve the\nbytes, and it publishes `{\"type\":\"object\"}` — an SDK method returning an untyped\nblob and an MCP tool whose result says nothing, which is what the untyped route\nalready offers. A typed op exists for the schema; declaring one with no schema\nspends the route's one chance to be described and buys nothing.\n\nIt converts when zip can declare a response per outcome (the multi-SHAPE sibling of\nthe multi-status gap the conditional-status class waits on); until then the builder's\nedit endpoint stays a route and nothing else — no MCP tool, no CLI command, no\nSDK method.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/run", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows/:id/run", zip.Doc{
 		Description: "Starts one durable run of a flow now. It runs the flow's published\nversion if one is pinned, else its latest, and answers the run record it created.\nThe run is bounded by the org's per-minute run-start budget and its in-flight\nconcurrency ceiling; over either, or with the engine not ready, no run is started\nand no run id is burned.",
 		Fields: map[string]string{
 			"flowRef.id": "ID is the flow to act on, from the path.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/flows/:id/versions", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/flows/:id/versions", zip.Doc{
 		Description: "Adds a new DRAFT version to a flow. The version is created invalid\nunless it carries a trigger, and it does not become the running version until it\nis published (PATCH the flow's publishedVersionId) or becomes the latest.",
 		Fields: map[string]string{
 			"FlowAction.type":             "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
@@ -1021,10 +853,10 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1","displayName":"v2"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/hooks/:source/:event", zip.Doc{
-		Description: "Is the authenticated inbound event sink:\nPOST /v1/auto/hooks/:source/:event. The org is the VALIDATED principal (never\nthe body); the path names the (source,event) trigger key; the JSON body is the event\npayload threaded to matching flows as {{trigger.*}}. An optional X-Idempotency-Key\nmakes a re-delivery a no-op. Returns how many flows the event matched+started.\n\nUNTYPED, and the DECISIVE reason is that the body is an OPEN-KEYED payload while the\naddress (source,event) is in the URL. An In can serve one of those, never both, and\neach choice breaks the wire differently:\n\n  - A STRUCT In binds :source and :event — zip matches a path param to the field\n    whose json tag, else field name, equals it — so it must own fields named source\n    and event. A producer may legitimately send an event key called \"source\" or\n    \"event\" holding any JSON type, and zip decodes the body into the In BEFORE the\n    handler runs, so {\"source\": 42} becomes `invalid body:` 400 where today it is\n    accepted and delivered. Worse is the case that does NOT error: a payload key the\n    struct has no field for is not a failure, it is DISCARDED. {\"msg\":\"hello\"} still\n    answers 200 with the same matched count, and the flow receives {{trigger.msg}}\n    EMPTY. Nothing 400s and nothing logs — every webhook keeps \"working\" while every\n    payload arrives blank.\n  - A NON-STRUCT In (map[string]any) takes the open body — and bindURL walks a struct\n    only, so :source and :event never arrive. The event matches no subscription and\n    answers matched:0.\n\nBoth retypes were run: each leaves the pre-existing suite green except for the\nassertions in untyped_wire_test.go written for exactly this, which is why that test\npins DELIVERY (the payload the flow receives, and the match count) and not just the\nstatus code.\n\nThe rest of the contract is raw-byte-shaped but NOT independently blocking, and the\ndistinction matters because the recoverable half is the tempting one: with no\nX-Idempotency-Key the dedupe key is a CONTENT HASH OF THE RAW RECEIVED BYTES (a\nre-encoded decoded value gives different bytes, so a hammer of identical POSTs would\nstop collapsing to one run), two request HEADERS carry the remainder\n(X-Idempotency-Key and X-Causation-Depth, which stops an in-platform trigger cycle\namplifying), and the size bound is measured on the raw bytes before any parse — yet\nall four ARE reachable from a typed op via cloud.Request(ctx), so none of them is\nthe reason. Same family as the raw-byte-signed provider webhooks in\napps/provider.\n\nThe struct-with-a-swallowing-UnmarshalJSON retype fails here for the same reason it\nfails at resumeRun above: it holds the REST wire and gives up the MCP tool and the\nZAP call, because those carry the arguments object as the WHOLE input and (source,\nevent) live only in the URL. See TestOpsAddressThroughArgumentsAlone.",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/hooks/:source/:event", zip.Doc{
+		Description: "Is the authenticated inbound event sink:\nPOST /v1/autopilot/hooks/:source/:event. The org is the VALIDATED principal (never\nthe body); the path names the (source,event) trigger key; the JSON body is the event\npayload threaded to matching flows as {{trigger.*}}. An optional X-Idempotency-Key\nmakes a re-delivery a no-op. Returns how many flows the event matched+started.\n\nUNTYPED, and the DECISIVE reason is that the body is an OPEN-KEYED payload while the\naddress (source,event) is in the URL. An In can serve one of those, never both, and\neach choice breaks the wire differently:\n\n  - A STRUCT In binds :source and :event — zip matches a path param to the field\n    whose json tag, else field name, equals it — so it must own fields named source\n    and event. A producer may legitimately send an event key called \"source\" or\n    \"event\" holding any JSON type, and zip decodes the body into the In BEFORE the\n    handler runs, so {\"source\": 42} becomes `invalid body:` 400 where today it is\n    accepted and delivered. Worse is the case that does NOT error: a payload key the\n    struct has no field for is not a failure, it is DISCARDED. {\"msg\":\"hello\"} still\n    answers 200 with the same matched count, and the flow receives {{trigger.msg}}\n    EMPTY. Nothing 400s and nothing logs — every webhook keeps \"working\" while every\n    payload arrives blank.\n  - A NON-STRUCT In (map[string]any) takes the open body — and bindURL walks a struct\n    only, so :source and :event never arrive. The event matches no subscription and\n    answers matched:0.\n\nBoth retypes were run: each leaves the pre-existing suite green except for the\nassertions in untyped_wire_test.go written for exactly this, which is why that test\npins DELIVERY (the payload the flow receives, and the match count) and not just the\nstatus code.\n\nThe rest of the contract is raw-byte-shaped but NOT independently blocking, and the\ndistinction matters because the recoverable half is the tempting one: with no\nX-Idempotency-Key the dedupe key is a CONTENT HASH OF THE RAW RECEIVED BYTES (a\nre-encoded decoded value gives different bytes, so a hammer of identical POSTs would\nstop collapsing to one run), two request HEADERS carry the remainder\n(X-Idempotency-Key and X-Causation-Depth, which stops an in-platform trigger cycle\namplifying), and the size bound is measured on the raw bytes before any parse — yet\nall four ARE reachable from a typed op via cloud.Request(ctx), so none of them is\nthe reason. Same family as the raw-byte-signed provider webhooks in\napps/provider.\n\nThe struct-with-a-swallowing-UnmarshalJSON retype fails here for the same reason it\nfails at resumeRun above: it holds the REST wire and gives up the MCP tool and the\nZAP call, because those carry the arguments object as the WHOLE input and (source,\nevent) live only in the URL. See TestOpsAddressThroughArgumentsAlone.",
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/inbox", zip.Doc{
 		Description: "Creates a decision, todo, or read card in Inbox. When type is\ndecision, it validates exact non-wildcard non-prod scope, writes an\nauthoritative approval record in automations_approvals, and durably pauses\nthe task with its continuation payload.",
 		Fields: map[string]string{
 			"ContinuationPayload.action":          "Action is the exact scoped action to execute on resume (must equal the card's scope).",
@@ -1108,7 +940,7 @@ func init() {
 			"InboxCard.workspace":                 "Workspace is the optional project or workspace scope inside Org.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/approve", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/inbox/:id/approve", zip.Doc{
 		Description: "Authorizes a decision card, atomically transitions the\nunderlying automations_approvals record, resumes the paused task exactly\nonce, dispatches one scoped sandbox Factory build, and posts a read card\ncarrying the Factory build receipt back into Inbox. Duplicate and concurrent\nApprove requests are idempotent and return the same resolution without\nre-triggering a second build.",
 		Fields: map[string]string{
 			"DecideInboxCardIn.id":               "ID is the decision card identifier from the URL path.",
@@ -1174,7 +1006,7 @@ func init() {
 			"InboxCard.workspace":                "Workspace is the optional project or workspace scope inside Org.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/consume", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/inbox/:id/consume", zip.Doc{
 		Description: "Atomically verifies and consumes an approved HIP-1452\napproval record in automations_approvals (approved -> consumed) for a single\ndownstream side-effect execution. It enforces acting-org ownership (403 on\ncross-org), exact action scope match (403), constant-time paramsDigest and\npolicyVersion binding (409), non-self-approval integrity (409), non-expiry\n(410 Gone), and single-use consumption (409 Conflict on replay or concurrent\nrace losers).",
 		Fields: map[string]string{
 			"ConsumeInboxApprovalIn.id":                    "ID is the decision card ID (card_...) or authoritative approval ID (appr_...) from the URL path.",
@@ -1198,7 +1030,7 @@ func init() {
 			"InboxApprovalConsumeReceipt.status":           "Status is always \"consumed\" on a successful single-use claim.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/deny", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/inbox/:id/deny", zip.Doc{
 		Description: "Denies a decision card, transitions the authoritative approval\nrecord to denied, and leaves the paused task held with zero Factory builds\ndispatched. Duplicate Deny requests are idempotent.",
 		Fields: map[string]string{
 			"DecideInboxCardIn.id":               "ID is the decision card identifier from the URL path.",
@@ -1264,7 +1096,7 @@ func init() {
 			"InboxCard.workspace":                "Workspace is the optional project or workspace scope inside Org.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/inbox/:id/read", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/inbox/:id/read", zip.Doc{
 		Description: "Marks a read card as read (distinct from approval) or completes\na todo card. Calling this on a decision card is refused with 409 Conflict.",
 		Fields: map[string]string{
 			"AckInboxCardIn.complete":            "Complete marks a todo card as answered/completed when true.",
@@ -1320,79 +1152,84 @@ func init() {
 			"InboxCard.workspace":                "Workspace is the optional project or workspace scope inside Org.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/rules", zip.Doc{
-		Description: "Compiles an IFTTT rule, persists it on the shared durable\nflows store, and optionally arms its event subscription or durable /v1/tasks\nschedule immediately (zero polling loops).",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/routines", zip.Doc{
+		Description: "Creates an automation and arms its schedule. It runs as the\ncaller: their Dev run, in this org, each time it fires. `name` and\n`instructions` are required; no `schedule` runs it only on demand, no\n`permissions` is ask: it proposes what it would do and changes nothing, and\n`enabled: false` creates it off, its schedule unarmed.",
 		Fields: map[string]string{
-			"AutopilotAction.action":     "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
-			"AutopilotAction.input":      "Input is the action argument map, supporting {{trigger.*}} and {{step.*}} references.",
-			"AutopilotAction.name":       "Name is the step identifier (optional; defaults to step_1, step_2, ...).",
-			"AutopilotAction.provider":   "Provider is the target provider ID (e.g. \"slack\", \"google\", \"core\", or any provider in apps/provider).",
-			"AutopilotCondition.field":   "Field is the left-hand value or template reference (e.g. \"{{trigger.branch}}\").",
-			"AutopilotCondition.op":      "Op is the comparison operator: eq (default), neq, contains, gt, lt, exists.",
-			"AutopilotCondition.value":   "Value is the right-hand comparison value.",
-			"AutopilotRuleIn.enabled":    "Enabled arms the rule's event subscription or durable /v1/tasks schedule immediately on create.",
-			"AutopilotRuleIn.externalId": "ExternalID optionally records the caller's own rule identifier.",
-			"AutopilotRuleIn.filter":     "Filter optionally gates execution; when false, the run finishes cleanly without running Then actions.",
-			"AutopilotRuleIn.folderId":   "FolderID optionally groups the rule.",
-			"AutopilotRuleIn.if":         "If defines when the rule fires (event/webhook, durable schedule, or manual).",
-			"AutopilotRuleIn.name":       "Name is the human display name of the rule.",
-			"AutopilotRuleIn.then":       "Then is the ordered list of provider actions to execute.",
-			"AutopilotTrigger.cron":      "Cron is an optional five-field cron expression when Schedule is omitted.",
-			"AutopilotTrigger.event":     "Event is the event name for an event trigger (e.g. \"push\", \"charge.succeeded\").",
-			"AutopilotTrigger.kind":      "Kind selects how the rule starts: \"event\" (or \"webhook\"), \"schedule\", or \"manual\".",
-			"AutopilotTrigger.provider":  "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
-			"AutopilotTrigger.schedule":  "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
-			"AutopilotTrigger.tz":        "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"Schedule.at":                "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":              "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":               "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":              "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":                "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"Automation.created":        "Created and Updated are RFC 3339 UTC.",
+			"Automation.dir":            "Dir is the folder on that machine the run works in, inside one its owner\ngranted. Null when the machine may choose its own folder.",
+			"Automation.draft":          "Draft is a flow with no step yet: it has no instructions, never runs, and\nbecomes an automation when its instructions are saved.",
+			"Automation.enabled":        "Enabled is whether its schedule is armed.",
+			"Automation.event":          "Event runs the automation on a committed product outcome instead of a schedule.",
+			"Automation.id":             "ID is the automation's id, which is also its flow's.",
+			"Automation.instructions":   "Instructions are what the agent is asked to do each run.",
+			"Automation.last":           "Last is its most recent run that was not skipped; null before the first.",
+			"Automation.model":          "Model is the model the agent thinks with; null for the default.",
+			"Automation.name":           "Name is what it is called.",
+			"Automation.next":           "Next is when it runs next, RFC 3339 UTC; null when manual or disabled.",
+			"Automation.notify":         "Notify sends a one-line summary to the automation's person when a run ends.",
+			"Automation.permissions":    "Permissions is auto (works and uses connectors without stopping) or ask\n(changes nothing and ends with the actions it proposes; agent.go agentTask).",
+			"Automation.postTo":         "PostTo are the connected accounts each run's answer is posted to — x,\nlinkedin, facebook — after review when Permissions is ask (post.go). Never null.",
+			"Automation.project":        "Project is the Dev project the run works in, by its slug; null for none.",
+			"Automation.readOnly":       "ReadOnly restricts a routed coding run to read-only operations on the\ngranted folder: no commit, push or pull request.",
+			"Automation.sandbox":        "Sandbox selects the execution sandbox policy: read-only, workspace-write\nor danger-full-access. Empty leaves the harness default.",
+			"Automation.schedule":       "Schedule is when it runs.",
+			"Automation.source":         "Source is the product it was made in: chat, dev, studio or workflow.",
+			"Automation.target":         "Target is an optional registered execution target, such as the person's local machine.",
+			"LastRun.mode":              "Mode is the execution mode the run used: plan or build.",
+			"LastRun.planOnly":          "PlanOnly is true when the run only proposed changes and executed none.",
+			"LastRun.status":            "Status is succeeded, failed, running or queued.",
+			"OutcomeTrigger.name":       "Name is the event, for example improvement.reviewed.",
+			"OutcomeTrigger.source":     "Source is the producing capability, for example research.",
+			"Schedule.at":               "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
+			"Schedule.cron":             "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
+			"Schedule.day":              "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
+			"Schedule.kind":             "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
+			"Schedule.tz":               "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"automationIn.dir":          "Dir is the folder on that machine the run works in: an absolute path inside\none of the folders its owner granted. Absent lets the machine choose. It\nneeds Target; the coding run checks the grant again and refuses 403\n`folder_not_granted` for a folder outside every grant.",
+			"automationIn.enabled":      "Enabled arms its schedule. Absent is true.",
+			"automationIn.event":        "Event arms a product-outcome trigger; it is mutually exclusive with a timed schedule.",
+			"automationIn.instructions": "Instructions are what the agent is asked to do each run. Required.",
+			"automationIn.model":        "Model is the model id to think with. Optional; absent is the default.",
+			"automationIn.name":         "Name is what it is called. Required.",
+			"automationIn.notify":       "Notify sends a one-line summary when a run ends.",
+			"automationIn.permissions":  "Permissions is auto (works without stopping) or ask (proposes, changes\nnothing). Absent is ask.",
+			"automationIn.postTo":       "PostTo are the connected accounts each run's answer is posted to: x,\nlinkedin, facebook. Absent posts nothing.",
+			"automationIn.project":      "Project is a Dev project's slug to work in. Optional.",
+			"automationIn.readOnly":     "ReadOnly restricts the coding run to read-only operations on the workspace.",
+			"automationIn.sandbox":      "Sandbox selects the execution sandbox policy: read-only, workspace-write or\ndanger-full-access.",
+			"automationIn.schedule":     "Schedule is when it runs. Absent runs it only on demand.",
+			"automationIn.source":       "Source is the product it is made in: chat, dev, studio or workflow. Absent\nis dev.",
+			"automationIn.target":       "Target selects a registered execution target for the coding run.",
 		},
-		Example: json.RawMessage(`{"name":"Deploy Alert","if":{"kind":"event","provider":"github","event":"push"},"then":[{"provider":"slack","action":"send_message","input":{"channel":"#ops","text":"Push to {{trigger.repo}}"}}],"enabled":true}`),
+		Example: json.RawMessage(`{"name":"Daily briefing","instructions":"What needs my attention today across calendar, email and messages.","schedule":{"kind":"weekdays","at":"08:00","tz":"America/Los_Angeles"},"permissions":"ask","notify":true}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/rules/:id/run", zip.Doc{
-		Description: "Starts one durable /v1/tasks execution of an IFTTT autopilot rule\nimmediately on demand and returns the created FlowRun.",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/routines/:id/run", zip.Doc{
+		Description: "Starts one run now, whether or not its schedule is armed. Only\nthe person it runs as may start one; who did is kept. An\nautomation runs one at a time: while a run is going, this records a skipped\nstart and answers it. Every run first asks IAM whether the person it runs as\nis still a member of the org; one who is not makes the run refused and turns\nthe automation off.",
 		Fields: map[string]string{
-			"AutopilotRuleRef.id": "ID is the rule (flow) ID from the path.",
+			"automationRef.id": "ID is the automation, from the path.",
+			"runStarted.run":   "Run is the run this started, or the skipped start when one was going.",
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/auto/runs/:id/resume", zip.Doc{
-		Description: "Is the decision on a run's approval step: it releases the run parked on\na `core.wait_for_approval` waitpoint, or denies it.\n\nWHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in\n(principal.Signed) — never an application, an id_token, a delegated run token, a\nsupport session, an API key or a SuperAdmin switched into the org — who is an admin of the\nrun's org (or the one person the step names), and never the requester: not the\nrun's person, not who pressed Run, not its flow's person. A caller who is none of\nthese gets 403 only when they are the requester (or an admin the step did not name);\nanyone else who may not see the run (an ordinary member, a key, an application, an\nid_token, a delegate, another org's caller) is told it does not exist, 404. A run an\napplication requested opens no approval at all (approval_flow.go): the run fails.\n\nWHAT IT DECIDES is the run's open approval record, presented as\n`?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With\nneither, an authorized approver is answered 428 with the record (operation, target,\nthe canonical parameters and their digest, expiry, policy version) and\nnothing is decided. The parameters are the run's own snapshot of what will run,\nrendered with its trigger payload and earlier outputs.\n`&decision=deny` refuses it. A digest that is not the record's is 409, a request past\nits expiry is 410, a request already decided or made under another policy version is\n409: the first decision wins and nothing later changes it.\n\nThe body, if any, is an ARBITRARY JSON value — an object, an array, a string, a\nnumber, null — and is the approver's note, kept with the decision and handed to the\nsteps after the approval as `payload` of the waitpoint's output\n(`{{approve.payload}}`) beside `approved`, `by` and `approval`. It decides nothing.\n\nUNTYPED, because the body and the address pull the In in opposite directions and it\ncan only answer to one of them.\n\nThe payload is an ARBITRARY JSON value. zip's invoke unmarshals into the In BEFORE\nthe handler runs, so a struct In turns every non-object payload into a 400. The\nobvious repair is a non-struct In (`any` accepts all six shapes), and it trades the\n400 for something quieter: bindURL walks a STRUCT only, so an `any` In never\nreceives :id, GetRun is asked for the empty id, and EVERY resume answers 404 — with\nno 400 anywhere to show for it. That is why TestResumeAcceptsAnyJSONValue pins the\naddressing (a seeded run and an unknown one must answer differently) and not only\nthe acceptance: acceptance alone is green through that retype, verified.\n\nThe size bound is measured on the RAW received bytes before any parse, which is the\nonly place it can be measured — a decoded value has no byte count of its own. That\none IS reachable from a typed op via the raw request, so it is not the blocker.\n\nOne retype looks like it beats both and does not: a STRUCT In holding an id field\nplus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL\nstill binds :id, so the REST wire is preserved exactly — measured. What it gives up\nis everything typing was for. A tools/call and a ZAP by-name call carry every\nargument in ONE JSON object and bind no path from it, so an In that discards its own\nkeys never receives the address: the tool answers \"run not found\" for a run that\nexists, while the published schema advertises a body of {\"id\": string} this route has\nnever accepted. TestOpsAddressThroughArgumentsAlone is the pin; the four REST pins\nstay green through it, which is why that fifth one exists.",
-	})
-	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/compile", zip.Doc{
-		Description: "Validates and compiles an IFTTT rule into a canonical\n/v1/flows (hanzo.flow/v1) DAG and durable /v1/tasks trigger tree without\nmutating state.",
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/routines/:id/runs/:run/review", zip.Doc{
+		Description: "Answers a run that holds a post for review, for the person the\nautomation runs as: `post` true posts it to the\nautomation's accounts and answers the run while it posts; false discards it.\nA run not in review answers 409; one held longer than a day is not posted.",
 		Fields: map[string]string{
-			"AutopilotAction.action":     "Action is the provider action name (e.g. \"send_message\", \"http_request\").",
-			"AutopilotAction.input":      "Input is the action argument map, supporting {{trigger.*}} and {{step.*}} references.",
-			"AutopilotAction.name":       "Name is the step identifier (optional; defaults to step_1, step_2, ...).",
-			"AutopilotAction.provider":   "Provider is the target provider ID (e.g. \"slack\", \"google\", \"core\", or any provider in apps/provider).",
-			"AutopilotCondition.field":   "Field is the left-hand value or template reference (e.g. \"{{trigger.branch}}\").",
-			"AutopilotCondition.op":      "Op is the comparison operator: eq (default), neq, contains, gt, lt, exists.",
-			"AutopilotCondition.value":   "Value is the right-hand comparison value.",
-			"AutopilotRuleIn.enabled":    "Enabled arms the rule's event subscription or durable /v1/tasks schedule immediately on create.",
-			"AutopilotRuleIn.externalId": "ExternalID optionally records the caller's own rule identifier.",
-			"AutopilotRuleIn.filter":     "Filter optionally gates execution; when false, the run finishes cleanly without running Then actions.",
-			"AutopilotRuleIn.folderId":   "FolderID optionally groups the rule.",
-			"AutopilotRuleIn.if":         "If defines when the rule fires (event/webhook, durable schedule, or manual).",
-			"AutopilotRuleIn.name":       "Name is the human display name of the rule.",
-			"AutopilotRuleIn.then":       "Then is the ordered list of provider actions to execute.",
-			"AutopilotTrigger.cron":      "Cron is an optional five-field cron expression when Schedule is omitted.",
-			"AutopilotTrigger.event":     "Event is the event name for an event trigger (e.g. \"push\", \"charge.succeeded\").",
-			"AutopilotTrigger.kind":      "Kind selects how the rule starts: \"event\" (or \"webhook\"), \"schedule\", or \"manual\".",
-			"AutopilotTrigger.provider":  "Provider is the external provider slug emitting an event trigger (e.g. \"github\", \"stripe\", \"slack\").",
-			"AutopilotTrigger.schedule":  "Schedule is a structured schedule compiled onto a durable /v1/tasks cron schedule.",
-			"AutopilotTrigger.tz":        "TZ is the IANA time zone for Cron (defaults to UTC).",
-			"FlowAction.type":            "PLUGIN | CODE | ROUTER | LOOP_ON_ITEMS",
-			"FlowTrigger.type":           "PLUGIN_TRIGGER | EMPTY",
-			"Schedule.at":                "At is the local time, HH:MM on a 24-hour clock, for daily, weekdays and\nweekly. Hourly takes its minute, and runs on the hour without one. Once\ntakes a local date and time, YYYY-MM-DDTHH:MM, and runs now without one.",
-			"Schedule.cron":              "Cron is a five-field cron expression (minute hour day-of-month month\nday-of-week), for kind cron only, read in TZ.",
-			"Schedule.day":               "Day is the weekday a weekly schedule runs on: mon, tue, wed, thu, fri, sat\nor sun.",
-			"Schedule.kind":              "Kind is manual, hourly, daily, weekdays, weekly, cron or once. Manual runs\nonly when asked; once runs one time and then switches itself off.",
-			"Schedule.tz":                "TZ is the IANA time zone every time here is read in. Empty is UTC.",
+			"AutomationRun.at":         "At is when it started and Finished when it ended (null while it runs), RFC\n3339 UTC.",
+			"AutomationRun.draft":      "Draft is the post the agent wrote, for an automation that posts; empty\notherwise.",
+			"AutomationRun.mode":       "Mode is the execution mode the run used: plan or build.",
+			"AutomationRun.outputs":    "Outputs are the Library items the run made: its answer, kept as a\ndocument. Never null.",
+			"AutomationRun.planOnly":   "PlanOnly is true when the run only proposed changes and executed none.",
+			"AutomationRun.posts":      "Posts are where it went: one per account, its link or the platform's\nreason it did not go. Never null.",
+			"AutomationRun.status":     "Status is succeeded, failed, running, queued, review for a post waiting\nfor its person to post or discard it, skipped for a start that found the\nprevious run still going, or refused for a run whose person is no longer a\nmember of the org.",
+			"AutomationRun.summary":    "Summary is one line on how it went.",
+			"AutomationRun.transcript": "Transcript opens the run's Dev run; null when it started none.",
+			"PostResult.error":         "Error is the platform's reason it did not go; absent when it did.",
+			"PostResult.to":            "To is the account's platform: x, linkedin, facebook or instagram.",
+			"PostResult.url":           "URL opens the post; absent when it did not go.",
+			"reviewIn.id":              "ID is the automation, and Run its run in review, from the path.",
+			"reviewIn.post":            "Post posts it when true and discards it when false.",
 		},
-		Example: json.RawMessage(`{"name":"Deploy Alert","if":{"kind":"event","provider":"github","event":"push"},"then":[{"provider":"slack","action":"send_message","input":{"channel":"#ops","text":"Push to {{trigger.repo}}"}}]}`),
+		Example: json.RawMessage(`{"id":"flow_1","run":"run_1","post":true}`),
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/rules", zip.Doc{
 		Description: "Compiles an IFTTT rule, persists it on the shared durable\nflows store, and optionally arms its event subscription or durable /v1/tasks\nschedule immediately (zero polling loops).",
@@ -1432,6 +1269,9 @@ func init() {
 		},
 		Example: json.RawMessage(`{"id":"flow_1"}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/autopilot/runs/:id/resume", zip.Doc{
+		Description: "Is the decision on a run's approval step: it releases the run parked on\na `core.wait_for_approval` waitpoint, or denies it.\n\nWHO MAY DECIDE is approverFor (approval.go): a person on their own sign-in\n(principal.Signed) — never an application, an id_token, a delegated run token, a\nsupport session, an API key or a SuperAdmin switched into the org — who is an admin of the\nrun's org (or the one person the step names), and never the requester: not the\nrun's person, not who pressed Run, not its flow's person. A caller who is none of\nthese gets 403 only when they are the requester (or an admin the step did not name);\nanyone else who may not see the run (an ordinary member, a key, an application, an\nid_token, a delegate, another org's caller) is told it does not exist, 404. A run an\napplication requested opens no approval at all (approval_flow.go): the run fails.\n\nWHAT IT DECIDES is the run's open approval record, presented as\n`?approval=<id>&digest=<sha256>`: the id and digest the approver was shown. With\nneither, an authorized approver is answered 428 with the record (operation, target,\nthe canonical parameters and their digest, expiry, policy version) and\nnothing is decided. The parameters are the run's own snapshot of what will run,\nrendered with its trigger payload and earlier outputs.\n`&decision=deny` refuses it. A digest that is not the record's is 409, a request past\nits expiry is 410, a request already decided or made under another policy version is\n409: the first decision wins and nothing later changes it.\n\nThe body, if any, is an ARBITRARY JSON value — an object, an array, a string, a\nnumber, null — and is the approver's note, kept with the decision and handed to the\nsteps after the approval as `payload` of the waitpoint's output\n(`{{approve.payload}}`) beside `approved`, `by` and `approval`. It decides nothing.\n\nUNTYPED, because the body and the address pull the In in opposite directions and it\ncan only answer to one of them.\n\nThe payload is an ARBITRARY JSON value. zip's invoke unmarshals into the In BEFORE\nthe handler runs, so a struct In turns every non-object payload into a 400. The\nobvious repair is a non-struct In (`any` accepts all six shapes), and it trades the\n400 for something quieter: bindURL walks a STRUCT only, so an `any` In never\nreceives :id, GetRun is asked for the empty id, and EVERY resume answers 404 — with\nno 400 anywhere to show for it. That is why TestResumeAcceptsAnyJSONValue pins the\naddressing (a seeded run and an unknown one must answer differently) and not only\nthe acceptance: acceptance alone is green through that retype, verified.\n\nThe size bound is measured on the RAW received bytes before any parse, which is the\nonly place it can be measured — a decoded value has no byte count of its own. That\none IS reachable from a typed op via the raw request, so it is not the blocker.\n\nOne retype looks like it beats both and does not: a STRUCT In holding an id field\nplus an UnmarshalJSON that swallows the whole body. Nothing can fail it, and bindURL\nstill binds :id, so the REST wire is preserved exactly — measured. What it gives up\nis everything typing was for. A tools/call and a ZAP by-name call carry every\nargument in ONE JSON object and bind no path from it, so an In that discards its own\nkeys never receives the address: the tool answers \"run not found\" for a run that\nexists, while the published schema advertises a body of {\"id\": string} this route has\nnever accepted. TestOpsAddressThroughArgumentsAlone is the pin; the four REST pins\nstay green through it, which is why that fifth one exists.",
+	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals", zip.Doc{
 		Description: "Creates a pending HIP-1452 approval and projects it into Unified Inbox.",
 	})
@@ -1439,7 +1279,7 @@ func init() {
 		Description: "Cancels a pending approval request (requester or signed org admin).",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/consume", zip.Doc{
-		Description: "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/auto/inbox/:id/consume share one\natomic single-use approved -> consumed transaction in automations_approvals.",
+		Description: "Delegates directly to consumeInboxApproval so both\n/v1/inbox/approvals/:id/consume and /v1/autopilot/inbox/:id/consume share one\natomic single-use approved -> consumed transaction in automations_approvals.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/auto POST /v1/inbox/approvals/:id/decide", zip.Doc{
 		Description: "Atomically approves or rejects a pending approval via\napps/auto's existing approveInboxCard / denyInboxCard state machine.",

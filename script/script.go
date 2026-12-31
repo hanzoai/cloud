@@ -36,21 +36,21 @@ func Missing(id string) error {
 // Mount wires the native single-provider execution surface onto the cloud
 // binary, per HIP-0126 / HIP-0106:
 //
-//	✓ POST /v1/auto/provider/:id/run   run one provider action in-process
+//	✓ POST /v1/autopilot/provider/:id/run   run one provider action in-process
 //
 // This is the native replacement for the standalone ActivePieces Node engine's
-// /v1/auto/providers/{provider}/run — same {action,auth,props} -> {ok,output,error}
+// /v1/autopilot/providers/{provider}/run — same {action,auth,props} -> {ok,output,error}
 // contract, executed in goja in-process (no `auto` pod). It is org-gated: only
 // a validated principal may run a provider, and the caller's resolved
 // credential travels in the request `auth`. The route is DISTINCT from
-// automations' GET /v1/auto/provider (the catalogue), so the two
+// automations' GET /v1/autopilot/provider (the catalogue), so the two
 // subsystems compose without collision. It is a TYPED op — one registry entry
 // from which the REST route, the OpenAPI operation, the MCP tool, the CLI
 // command and every generated SDK method follow.
 func Use(app cloud.Router, deps cloud.Deps, isKnown func(id string) bool) error {
 	known.Store(&isKnown)
 	log := luxlog.Default()
-	g := app.Group("/v1/auto/provider")
+	g := app.Group("/v1/autopilot/provider")
 	// cloud.Bridge is not installed here. Whoever composes the program installs it
 	// once at the root — after the identity check that mints the validated org and
 	// before any subsystem registers a route (serve.go) — because that order is a

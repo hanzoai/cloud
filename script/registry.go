@@ -23,7 +23,7 @@ type source struct {
 }
 
 // NativeRunner executes a Go-native connector action (such as an api_key
-// provider backed by keySpec) through the same /v1/auto/provider/:id/run
+// provider backed by keySpec) through the same /v1/autopilot/provider/:id/run
 // surface as vendored JavaScript piece programs.
 type NativeRunner func(ctx context.Context, org, action string, auth any, props map[string]any) (any, error)
 
@@ -59,7 +59,7 @@ func Install(src func(id string) ([]byte, bool), ids []string) {
 // RegisterNative registers a Go-native action runner for a provider id. A
 // vendored JS program takes precedence when both exist; native runners make
 // Go-backed connectors (e.g. api_key providers like shopify) runnable through
-// POST /v1/auto/provider/:id/run and the plane provider-run call.
+// POST /v1/autopilot/provider/:id/run and the plane provider-run call.
 func RegisterNative(id string, fn NativeRunner) {
 	if id == "" || fn == nil {
 		return

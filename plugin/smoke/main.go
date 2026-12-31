@@ -103,7 +103,7 @@ var probes = []probe{
 	{"analytics", http.MethodGet, "/v1/analytics/overview", classAuthed},
 	{"analytics-health", http.MethodGet, "/v1/analytics/health", classAuthed},
 	{"knowledge", http.MethodGet, "/v1/knowledge/connectors/catalog", classAuthed},
-	{"automations", http.MethodGet, "/v1/auto/automations", classAuthed},
+	{"automations", http.MethodGet, "/v1/autopilot/routines", classAuthed},
 
 	// ── tolerant (preview / SuperAdmin / cross-org / staged-optional) ──
 	{"router-stats-platform", http.MethodGet, "/v1/ai/router/stats?scope=platform", classTolerant},

@@ -2,7 +2,7 @@ package provider
 
 // key_actions.go turns every declarative keySpec api_key connector into a real,
 // runnable connector (in both provider.WithActions() and script.Run /
-// POST /v1/auto/provider/:id/run). Every request is anchored to the provider's
+// POST /v1/autopilot/provider/:id/run). Every request is anchored to the provider's
 // own keySpec.origin and authenticated with applyAuth, keeping credentials
 // token-free in all errors and never permitting caller-supplied host overrides.
 

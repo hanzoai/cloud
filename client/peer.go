@@ -1171,7 +1171,7 @@ const (
 
 	// AutoProviderRun runs one connector action in auto's in-process runtime with
 	// a credential the caller resolved itself, for the caller's org. It is the
-	// in-process form of POST /v1/auto/provider/{id}/run.
+	// in-process form of POST /v1/autopilot/provider/{id}/run.
 	AutoProviderRun = "auto_provider_run"
 
 	// AutoToolRun runs one native connector action (shopify_find_order, …) as
