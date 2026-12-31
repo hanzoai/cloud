@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"crypto/mldsa"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -88,8 +89,11 @@ func TestReceiptEnvelopeV1AllServiceKindsAndMLDSA65Verify(t *testing.T) {
 		if err := env.VerifyMLDSA65(sk.PublicKey()); err != nil {
 			t.Fatalf("%s: VerifyMLDSA65 failed: %v", kind, err)
 		}
-		if err := env.VerifyMLDSA65(nil); err != nil {
-			t.Fatalf("%s: VerifyMLDSA65(embedded pub) failed: %v", kind, err)
+		if err := env.VerifyMLDSA65(nil); !errors.Is(err, ErrReceiptSignatureInvalid) {
+			t.Fatalf("%s: VerifyMLDSA65(nil) err = %v, want ErrReceiptSignatureInvalid", kind, err)
+		}
+		if err := env.VerifySelfSignedForTest(); err != nil {
+			t.Fatalf("%s: VerifySelfSignedForTest failed: %v", kind, err)
 		}
 		if err := env.VerifyMLDSA65(otherSK.PublicKey()); !errors.Is(err, ErrReceiptSignatureInvalid) {
 			t.Fatalf("%s: wrong public key err = %v, want ErrReceiptSignatureInvalid", kind, err)
@@ -304,16 +308,17 @@ func TestReplayReceiptsDeterministicBillingAndPlacementState(t *testing.T) {
 // duplicate submission charges strictly once on the real finance ledger, stale
 // fencing tokens return 409, and tampered signatures return 400.
 func TestRecordUsageSignedReceiptEnvelopeHTTP(t *testing.T) {
+	sk, err := GenerateReceiptSignerKey()
+	if err != nil {
+		t.Fatalf("GenerateReceiptSignerKey: %v", err)
+	}
+	t.Setenv("HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY", hex.EncodeToString(sk.PublicKey().Bytes()))
+
 	fin := books(t)
 	fund(t, fin, "acme", 1000) // $10.00
 	is := newIssuer(t)
 	app := recordApp(t, is)
 	tok := is.application("compute-meter", "acme")
-
-	sk, err := GenerateReceiptSignerKey()
-	if err != nil {
-		t.Fatalf("GenerateReceiptSignerKey: %v", err)
-	}
 
 	env := makeSignedReceipt(t, sk, ServiceCompute, "http-job-1", "1.50", 5, nil)
 	payloadBytes, err := json.Marshal(map[string]any{

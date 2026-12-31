@@ -29,6 +29,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -153,6 +154,9 @@ var (
 	// ErrStaleReceiptFence indicates a receipt presented a fencing token older than
 	// the highest committed fencing token observed for its lease key.
 	ErrStaleReceiptFence = errors.New("billing: stale receipt fencing token")
+	// ErrReceiptOrgMismatch indicates a receipt's org_id does not match the
+	// authenticated/expected tenant organization (cross-tenant injection blocked).
+	ErrReceiptOrgMismatch = errors.New("billing: receipt org_id does not match expected org")
 )
 
 // ReceiptConsumption captures measured resource consumption for an execution.
@@ -260,8 +264,9 @@ func isHexSHA3(s string) bool {
 }
 
 // canonicalUnsignedReceipt captures every field covered by the deterministic
-// ReceiptID and ML-DSA-65 signature (excluding ReceiptID, Signature, SettlementRef,
-// and Finality which are assigned during signing/settlement).
+// ReceiptID and ML-DSA-65 signature (excluding ReceiptID, Signature, and
+// SettlementRef which are assigned during signing/settlement). Wire-identical to
+// apps/compute.canonicalUnsignedComputeReceipt (hanzo.receipt/v1).
 type canonicalUnsignedReceipt struct {
 	ProtocolVersion    string              `json:"protocol_version"`
 	ServiceKind        ReceiptServiceKind  `json:"service_kind"`
@@ -285,6 +290,7 @@ type canonicalUnsignedReceipt struct {
 	SignerKeyID        string              `json:"signer_key_id,omitempty"`
 	SignerPublicKey    []byte              `json:"signer_public_key,omitempty"`
 	SignatureAlg       string              `json:"signature_alg,omitempty"`
+	Finality           ReceiptFinality     `json:"finality,omitempty"`
 	IssuedAt           string              `json:"issued_at"`
 }
 
@@ -320,6 +326,7 @@ func (r ReceiptEnvelopeV1) canonicalBodyBytes() ([]byte, error) {
 		SignerKeyID:        strings.TrimSpace(r.SignerKeyID),
 		SignerPublicKey:    r.SignerPublicKey,
 		SignatureAlg:       strings.TrimSpace(r.SignatureAlg),
+		Finality:           r.Finality,
 		IssuedAt:           issued,
 	}
 	return json.Marshal(u)
@@ -383,11 +390,19 @@ func (r ReceiptEnvelopeV1) Validate() error {
 			return fmt.Errorf("%w: pricing.amount_decimal must be non-negative", ErrInvalidReceipt)
 		}
 	}
+	switch r.Finality {
+	case "", FinalityPending, FinalityRecorded, FinalityVerified, FinalitySettled, FinalityDisputed, FinalityReverted:
+	default:
+		return fmt.Errorf("%w: unsupported finality %q", ErrInvalidReceipt, r.Finality)
+	}
 	expectedID, err := r.ComputeReceiptID()
 	if err != nil {
 		return fmt.Errorf("%w: compute receipt id: %v", ErrInvalidReceipt, err)
 	}
-	if r.ReceiptID != "" && r.ReceiptID != expectedID {
+	if strings.TrimSpace(r.ReceiptID) == "" {
+		return fmt.Errorf("%w: receipt_id is required", ErrInvalidReceipt)
+	}
+	if r.ReceiptID != expectedID {
 		return fmt.Errorf("%w: receipt_id %q does not match canonical digest %q", ErrInvalidReceipt, r.ReceiptID, expectedID)
 	}
 	return nil
@@ -397,6 +412,42 @@ func (r ReceiptEnvelopeV1) Validate() error {
 // signing ReceiptEnvelopeV1 envelopes.
 func GenerateReceiptSignerKey() (*mldsa.PrivateKey, error) {
 	return mldsa.GenerateKey(mldsa.MLDSA65())
+}
+
+// LoadTrustedReceiptPublicKeyFromEnv loads the trusted FIPS 204 ML-DSA-65 public
+// key used to verify signed execution receipts during billing settlement.
+//
+// Resolution order:
+//  1. HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY: hex-encoded raw ML-DSA-65 public key;
+//  2. HANZO_COMPUTE_RECEIPT_KEY_SEED: 64-hex (32-byte) ML-DSA-65 seed (matching
+//     apps/compute receipt signer derivation).
+//
+// Returns (nil, nil) when neither env var is configured (callers fail closed when
+// verifying signed receipts). Returns an error if an env var is set but malformed.
+func LoadTrustedReceiptPublicKeyFromEnv() (*mldsa.PublicKey, error) {
+	if rawHex := strings.TrimSpace(os.Getenv("HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY")); rawHex != "" {
+		pubBytes, err := hex.DecodeString(strings.TrimPrefix(rawHex, "0x"))
+		if err != nil {
+			return nil, fmt.Errorf("billing: HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY invalid hex: %w", err)
+		}
+		pub, err := mldsa.NewPublicKey(mldsa.MLDSA65(), pubBytes)
+		if err != nil {
+			return nil, fmt.Errorf("billing: HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY invalid ML-DSA-65 key: %w", err)
+		}
+		return pub, nil
+	}
+	if seedHex := strings.TrimSpace(os.Getenv("HANZO_COMPUTE_RECEIPT_KEY_SEED")); seedHex != "" {
+		seed, err := hex.DecodeString(strings.TrimPrefix(seedHex, "0x"))
+		if err != nil || len(seed) != 32 {
+			return nil, errors.New("billing: HANZO_COMPUTE_RECEIPT_KEY_SEED must be 64 hex chars (32 bytes)")
+		}
+		sk, err := mldsa.NewPrivateKey(mldsa.MLDSA65(), seed)
+		if err != nil {
+			return nil, fmt.Errorf("billing: derive ML-DSA-65 receipt key: %w", err)
+		}
+		return sk.PublicKey(), nil
+	}
+	return nil, nil
 }
 
 // SignMLDSA65 normalizes protocol metadata, binds the signer's ML-DSA-65 public
@@ -443,9 +494,8 @@ func (r *ReceiptEnvelopeV1) SignMLDSA65(sk *mldsa.PrivateKey, keyID string) erro
 }
 
 // VerifyMLDSA65 validates the receipt envelope and cryptographically verifies its
-// FIPS 204 ML-DSA-65 signature. If expectedPub is non-nil, the signature MUST verify
-// under expectedPub (and match SignerPublicKey if present); otherwise it verifies
-// under the embedded SignerPublicKey.
+// FIPS 204 ML-DSA-65 signature completely offline against an explicitly trusted
+// expectedPub key. Passing nil fails closed.
 func (r ReceiptEnvelopeV1) VerifyMLDSA65(expectedPub *mldsa.PublicKey) error {
 	if err := r.Validate(); err != nil {
 		return err
@@ -456,34 +506,38 @@ func (r ReceiptEnvelopeV1) VerifyMLDSA65(expectedPub *mldsa.PublicKey) error {
 	if len(r.Signature) != mldsa.MLDSA65SignatureSize {
 		return fmt.Errorf("%w: invalid ML-DSA-65 signature length %d (want %d)", ErrReceiptSignatureInvalid, len(r.Signature), mldsa.MLDSA65SignatureSize)
 	}
-
-	pk := expectedPub
-	if pk == nil {
-		if len(r.SignerPublicKey) == 0 {
-			return fmt.Errorf("%w: missing signer_public_key", ErrReceiptSignatureInvalid)
-		}
-		var err error
-		pk, err = mldsa.NewPublicKey(mldsa.MLDSA65(), r.SignerPublicKey)
-		if err != nil {
-			return fmt.Errorf("%w: invalid signer_public_key: %v", ErrReceiptSignatureInvalid, err)
-		}
-	} else {
-		if pk.Parameters() != mldsa.MLDSA65() {
-			return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrReceiptSignatureInvalid)
-		}
-		if len(r.SignerPublicKey) > 0 && !bytes.Equal(r.SignerPublicKey, pk.Bytes()) {
-			return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrReceiptSignatureInvalid)
-		}
+	if expectedPub == nil {
+		return fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrReceiptSignatureInvalid)
+	}
+	if expectedPub.Parameters() != mldsa.MLDSA65() {
+		return fmt.Errorf("%w: expected public key must be ML-DSA-65", ErrReceiptSignatureInvalid)
+	}
+	if len(r.SignerPublicKey) == 0 || !bytes.Equal(r.SignerPublicKey, expectedPub.Bytes()) {
+		return fmt.Errorf("%w: signer_public_key does not match trusted key", ErrReceiptSignatureInvalid)
 	}
 
 	msg, err := r.CanonicalSignBytes()
 	if err != nil {
 		return err
 	}
-	if err := mldsa.Verify(pk, msg, r.Signature, nil); err != nil {
+	if err := mldsa.Verify(expectedPub, msg, r.Signature, nil); err != nil {
 		return fmt.Errorf("%w: %v", ErrReceiptSignatureInvalid, err)
 	}
 	return nil
+}
+
+// VerifySelfSignedForTest verifies a receipt against its own embedded
+// SignerPublicKey. For unit tests ONLY — production settlement MUST call
+// VerifyMLDSA65 with an externally anchored trusted public key.
+func (r ReceiptEnvelopeV1) VerifySelfSignedForTest() error {
+	if len(r.SignerPublicKey) == 0 {
+		return fmt.Errorf("%w: missing signer_public_key", ErrReceiptSignatureInvalid)
+	}
+	pk, err := mldsa.NewPublicKey(mldsa.MLDSA65(), r.SignerPublicKey)
+	if err != nil {
+		return fmt.Errorf("%w: invalid signer_public_key: %v", ErrReceiptSignatureInvalid, err)
+	}
+	return r.VerifyMLDSA65(pk)
 }
 
 // ReceiptLedgerWriter executes the single authoritative economic ledger entry
@@ -499,11 +553,15 @@ func (f ReceiptLedgerWriterFunc) ApplyReceipt(ctx context.Context, env ReceiptEn
 	return f(ctx, env)
 }
 
-// ReceiptIngestOptions controls signature and fencing checks during receipt ingestion.
+// ReceiptIngestOptions controls signature, tenant org, and fencing checks during
+// receipt ingestion.
 type ReceiptIngestOptions struct {
 	RequireSignature bool
 	TrustedPublicKey *mldsa.PublicKey
 	EnforceFencing   bool
+	// ExpectedOrg, when non-empty, requires env.OrgID to match ExpectedOrg exactly
+	// (fail-closed with ErrReceiptOrgMismatch to prevent cross-tenant injection).
+	ExpectedOrg string
 }
 
 // ReceiptIngestResult reports the outcome of idempotent receipt ingestion.
@@ -516,8 +574,9 @@ type ReceiptIngestResult struct {
 }
 
 type storedReceipt struct {
-	bodyDigest string
-	env        ReceiptEnvelopeV1
+	bodyDigest         string
+	settlementFinality ReceiptFinality
+	env                ReceiptEnvelopeV1
 }
 
 // ReceiptLog is a concurrency-safe, idempotent authoritative receipt log.
@@ -548,22 +607,45 @@ func (l *ReceiptLog) Ingest(ctx context.Context, env ReceiptEnvelopeV1, opts Rec
 	return l.IngestWithWriter(ctx, env, opts, l.writer)
 }
 
+// SettleVerifiedReceipt enforces fail-closed ML-DSA-65 verification against
+// expectedPub, non-empty canonical ReceiptID, strict tenant org isolation
+// (expectedOrg), monotonic fencing (when LeaseKey is present), and exact-once
+// atomic ReceiptID deduplication.
+func (l *ReceiptLog) SettleVerifiedReceipt(
+	ctx context.Context,
+	expectedOrg string,
+	env ReceiptEnvelopeV1,
+	expectedPub *mldsa.PublicKey,
+	writer ReceiptLedgerWriter,
+) (ReceiptIngestResult, error) {
+	if strings.TrimSpace(expectedOrg) == "" {
+		return ReceiptIngestResult{}, fmt.Errorf("%w: expected org is required", ErrReceiptOrgMismatch)
+	}
+	if writer == nil {
+		writer = l.writer
+	}
+	return l.IngestWithWriter(ctx, env, ReceiptIngestOptions{
+		RequireSignature: true,
+		TrustedPublicKey: expectedPub,
+		EnforceFencing:   strings.TrimSpace(env.LeaseKey) != "",
+		ExpectedOrg:      expectedOrg,
+	}, writer)
+}
+
 // IngestWithWriter behaves like Ingest but uses an explicit per-call writer
 // (for example, binding the authenticated request's payer wallet on POST /v1/billing/usage).
 func (l *ReceiptLog) IngestWithWriter(ctx context.Context, env ReceiptEnvelopeV1, opts ReceiptIngestOptions, writer ReceiptLedgerWriter) (ReceiptIngestResult, error) {
-	if env.ProtocolVersion == "" {
-		env.ProtocolVersion = ReceiptProtocolVersionV1
+	if strings.TrimSpace(env.ReceiptID) == "" {
+		return ReceiptIngestResult{}, fmt.Errorf("%w: receipt_id is required", ErrInvalidReceipt)
+	}
+	if wantOrg := strings.TrimSpace(opts.ExpectedOrg); wantOrg != "" {
+		gotOrg := strings.TrimSpace(env.OrgID)
+		if gotOrg == "" || gotOrg != wantOrg {
+			return ReceiptIngestResult{}, fmt.Errorf("%w: receipt org %q != expected org %q", ErrReceiptOrgMismatch, gotOrg, wantOrg)
+		}
 	}
 	if !env.IssuedAt.IsZero() {
 		env.IssuedAt = env.IssuedAt.UTC()
-	}
-
-	computedID, err := env.ComputeReceiptID()
-	if err != nil {
-		return ReceiptIngestResult{}, fmt.Errorf("%w: %v", ErrInvalidReceipt, err)
-	}
-	if env.ReceiptID == "" {
-		env.ReceiptID = computedID
 	}
 
 	if opts.RequireSignature || len(env.Signature) > 0 {
@@ -579,11 +661,15 @@ func (l *ReceiptLog) IngestWithWriter(ctx context.Context, env ReceiptEnvelopeV1
 		return ReceiptIngestResult{}, err
 	}
 	bodyDigest := SHA3Commitment(body)
+	normOrg := strings.TrimSpace(env.OrgID)
 
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
 	if prev, exists := l.byID[env.ReceiptID]; exists {
+		if strings.TrimSpace(prev.env.OrgID) != normOrg {
+			return ReceiptIngestResult{}, fmt.Errorf("%w: receipt %s belongs to org %q, not %q", ErrReceiptOrgMismatch, env.ReceiptID, prev.env.OrgID, normOrg)
+		}
 		if prev.bodyDigest != bodyDigest {
 			return ReceiptIngestResult{}, fmt.Errorf("%w: receipt %s", ErrReceiptConflict, env.ReceiptID)
 		}
@@ -591,16 +677,20 @@ func (l *ReceiptLog) IngestWithWriter(ctx context.Context, env ReceiptEnvelopeV1
 			ReceiptID:     prev.env.ReceiptID,
 			Duplicate:     true,
 			SettlementRef: prev.env.SettlementRef,
-			Finality:      prev.env.Finality,
+			Finality:      prev.settlementFinality,
 			Envelope:      cloneReceipt(prev.env),
 		}, nil
 	}
 
-	if opts.EnforceFencing && strings.TrimSpace(env.LeaseKey) != "" {
+	fenceKey := ""
+	if lk := strings.TrimSpace(env.LeaseKey); lk != "" {
+		fenceKey = normOrg + "\x00" + lk
+	}
+	if opts.EnforceFencing && fenceKey != "" {
 		if env.FencingToken == 0 {
 			return ReceiptIngestResult{}, fmt.Errorf("%w: zero fencing token for %s", ErrStaleReceiptFence, env.LeaseKey)
 		}
-		if hi := l.maxFence[env.LeaseKey]; env.FencingToken < hi {
+		if hi := l.maxFence[fenceKey]; env.FencingToken < hi {
 			return ReceiptIngestResult{}, fmt.Errorf("%w: lease %s presented=%d < high_water=%d", ErrStaleReceiptFence, env.LeaseKey, env.FencingToken, hi)
 		}
 	}
@@ -616,27 +706,34 @@ func (l *ReceiptLog) IngestWithWriter(ctx context.Context, env ReceiptEnvelopeV1
 		}
 	}
 	env.SettlementRef = settlementRef
-	if env.Finality == "" || env.Finality == FinalityPending {
+	settlementFinality := env.Finality
+	if settlementFinality == "" || settlementFinality == FinalityPending {
 		if settlementRef != "" {
-			env.Finality = FinalitySettled
+			settlementFinality = FinalitySettled
 		} else {
-			env.Finality = FinalityRecorded
+			settlementFinality = FinalityRecorded
 		}
 	}
 
-	if strings.TrimSpace(env.LeaseKey) != "" && env.FencingToken > l.maxFence[env.LeaseKey] {
-		l.maxFence[env.LeaseKey] = env.FencingToken
+	if fenceKey != "" && env.FencingToken > l.maxFence[fenceKey] {
+		l.maxFence[fenceKey] = env.FencingToken
 	}
 
+	// Preserve signed env.Finality verbatim so stored receipts remain
+	// cryptographically verifiable offline and deterministically replayable.
 	stored := cloneReceipt(env)
-	l.byID[env.ReceiptID] = storedReceipt{bodyDigest: bodyDigest, env: stored}
+	l.byID[env.ReceiptID] = storedReceipt{
+		bodyDigest:         bodyDigest,
+		settlementFinality: settlementFinality,
+		env:                stored,
+	}
 	l.ordered = append(l.ordered, stored)
 
 	return ReceiptIngestResult{
 		ReceiptID:     stored.ReceiptID,
 		Duplicate:     false,
 		SettlementRef: stored.SettlementRef,
-		Finality:      stored.Finality,
+		Finality:      settlementFinality,
 		Envelope:      cloneReceipt(stored),
 	}, nil
 }
@@ -703,6 +800,21 @@ type ReplayState struct {
 	Placements        map[string]*ReplayedPlacement   `json:"placements"`
 	HighWaterFence    map[string]uint64               `json:"high_water_fence"`
 	StateHash         string                          `json:"state_hash"`
+}
+
+// ReplayVerifiedReceipts verifies every receipt's FIPS 204 ML-DSA-65 signature
+// against expectedPub (failing closed if expectedPub == nil) before replaying
+// the exact deterministic billing and placement state.
+func ReplayVerifiedReceipts(receipts []ReceiptEnvelopeV1, expectedPub *mldsa.PublicKey) (*ReplayState, error) {
+	if expectedPub == nil {
+		return nil, fmt.Errorf("%w: trusted expected public key is required (fail-closed)", ErrReceiptSignatureInvalid)
+	}
+	for i, r := range receipts {
+		if err := r.VerifyMLDSA65(expectedPub); err != nil {
+			return nil, fmt.Errorf("replay[%d] %s: %w", i, r.ReceiptID, err)
+		}
+	}
+	return ReplayReceipts(receipts)
 }
 
 // ReplayReceipts deterministically rebuilds query, billing, and placement state

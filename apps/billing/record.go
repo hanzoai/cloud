@@ -143,9 +143,12 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 		return nil, zip.ErrForbidden("this token acts for " + org + ", not " + in.Org +
 			": an organization is billed only by an application it granted membership, selected with X-Org-Id")
 	}
-	if in.Receipt != nil && in.ID == "" {
-		if rid, err := in.Receipt.ComputeReceiptID(); err == nil {
-			in.ID = rid
+	if in.Receipt != nil {
+		if strings.TrimSpace(in.Receipt.ReceiptID) == "" {
+			return nil, zip.ErrBadRequest("receipt receipt_id is required")
+		}
+		if in.ID == "" {
+			in.ID = strings.TrimSpace(in.Receipt.ReceiptID)
 		}
 	}
 	amount, err := in.valid()
@@ -161,14 +164,15 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 	var env ReceiptEnvelopeV1
 	if in.Receipt != nil {
 		env = *in.Receipt
-		if env.ProtocolVersion == "" {
-			env.ProtocolVersion = ReceiptProtocolVersionV1
+		gotOrg := strings.TrimSpace(env.OrgID)
+		if gotOrg == "" {
+			return nil, zip.ErrForbidden("receipt org_id is required")
 		}
-		if env.OrgID != "" && env.OrgID != org {
-			return nil, zip.ErrForbidden("receipt org_id " + env.OrgID + " does not match acting org " + org)
+		if gotOrg != org {
+			return nil, zip.ErrForbidden("receipt org_id " + gotOrg + " does not match acting org " + org)
 		}
-		if env.OrgID == "" {
-			env.OrgID = org
+		if env.Pricing.Currency != "" && !strings.EqualFold(env.Pricing.Currency, usdCode) {
+			return nil, zip.ErrBadRequest("receipt pricing.currency must be usd")
 		}
 		if env.Pricing.AmountDecimal != "" {
 			rcptAmt, perr := credit.ParseUSD(env.Pricing.AmountDecimal)
@@ -179,6 +183,9 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 				return nil, zip.ErrBadRequest("receipt pricing.amount_decimal does not match reported amount")
 			}
 		}
+		// Anchor persistent ledger deduplication to the canonical ReceiptID so
+		// retries across restarts or multiple reporting apps settle strictly once.
+		ref = "receipt:" + strings.TrimSpace(env.ReceiptID)
 	} else {
 		env = buildUsageReceiptEnvelope(org, app, c.User(), payer.Subject(), serviceSlug, in, amount)
 	}
@@ -192,8 +199,9 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 			Model:    in.Model,
 			Project:  in.Project,
 			Actor:    c.User(),
-			// The act's name, scoped to the application that named it, so two
-			// applications reporting into one wallet cannot spend each other's names.
+			// For unsigned legacy reports, the act's name is scoped to the reporting
+			// application; for signed ReceiptEnvelopeV1 settlements, ref is anchored
+			// to the canonical ReceiptID ("receipt:<ReceiptID>").
 			Ref:       ref,
 			RequestID: c.Header("X-Request-Id"),
 		}); derr != nil {
@@ -204,18 +212,28 @@ func (o ops) recordUsage(ctx context.Context, in *usageReport) (*usageReceipt, e
 
 	receipts := o.s.State.receipts
 	if receipts == nil {
+		if in.Receipt != nil {
+			return nil, zip.Errorf(http.StatusServiceUnavailable, "receipt settlement log unavailable")
+		}
 		if _, err := debitFn(ctx, env); err != nil {
 			return nil, err
 		}
 		return &usageReceipt{ID: in.ID, Org: org, Account: payer.Subject(), Amount: client.Amount(amount.Unwrap())}, nil
 	}
 
-	res, err := receipts.IngestWithWriter(ctx, env, ReceiptIngestOptions{
-		RequireSignature: in.Receipt != nil && len(in.Receipt.Signature) > 0,
-		EnforceFencing:   in.Receipt != nil && strings.TrimSpace(in.Receipt.LeaseKey) != "",
-	}, ReceiptLedgerWriterFunc(debitFn))
+	ingestOpts := ReceiptIngestOptions{
+		ExpectedOrg: org,
+	}
+	if in.Receipt != nil {
+		ingestOpts.RequireSignature = true
+		ingestOpts.TrustedPublicKey = o.s.State.trustedReceiptPub
+		ingestOpts.EnforceFencing = strings.TrimSpace(in.Receipt.LeaseKey) != ""
+	}
+	res, err := receipts.IngestWithWriter(ctx, env, ingestOpts, ReceiptLedgerWriterFunc(debitFn))
 	if err != nil {
 		switch {
+		case errors.Is(err, ErrReceiptOrgMismatch):
+			return nil, zip.ErrForbidden(err.Error())
 		case errors.Is(err, ErrReceiptSignatureInvalid), errors.Is(err, ErrInvalidReceipt):
 			return nil, zip.ErrBadRequest(err.Error())
 		case errors.Is(err, ErrStaleReceiptFence), errors.Is(err, ErrReceiptConflict):
