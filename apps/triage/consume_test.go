@@ -43,7 +43,7 @@ func TestTheErrorStreamFilesAnIssue(t *testing.T) {
 		}
 		fact := func(signal string) map[string]any {
 			return map[string]any{"signal": signal, "org": "hanzo", "id": "f", "time": time.Now().UTC(), "issue": "abcdefabcdefabcd",
-				"product": "cloud", "service": "agents", "path": "/v1/agent/sessions", "message": "row 41 is gone",
+				"accountable": true, "product": "cloud", "service": "agents", "path": "/v1/agent/sessions", "message": "row 41 is gone",
 				"attributes": map[string]string{"fault.class": "server", "fault.code": "internal", "fault.op": "GET /v1/agent/sessions"}}
 		}
 		publish(fact("act"))

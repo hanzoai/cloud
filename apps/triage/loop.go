@@ -29,6 +29,10 @@ func (s *state) observe(ctx context.Context, f event.Fault) error {
 	if err != nil {
 		return err
 	}
+	public := !f.Accountable
+	if public {
+		f = unverified(f)
+	}
 	if f.Attributes["fault.class"] == "run" {
 		if err := s.ended(ctx, cfg, f); err != nil {
 			return err
@@ -40,6 +44,12 @@ func (s *state) observe(ctx context.Context, f event.Fault) error {
 	}
 	class := cmp.Or(f.Attributes["fault.class"], "client")
 	lim := cfg.Threshold[class]
+	// An unaccountable report waits for a person, whatever the repository is set
+	// to. unverified gave it its class; it files at the threshold of a client fault.
+	if public {
+		repo.Auto, repo.Merge = false, false
+		class, lim = publicClass, cfg.Threshold["client"]
+	}
 	row, err := s.store.Count(ctx, Hit{
 		Org: f.Org, FP: f.Issue, Repo: repo.Repo, Class: class,
 		Code: cmp.Or(f.Attributes["fault.code"], f.Class), Op: cmp.Or(f.Attributes["fault.op"], f.Path),
@@ -53,6 +63,9 @@ func (s *state) observe(ctx context.Context, f event.Fault) error {
 		return nil
 	}
 	switch {
+	// An issue about a public report is written once: a later report neither
+	// reopens it nor changes the text a person may since have approved.
+	case public && row.State != seen:
 	case row.State == fixed:
 		return s.regressed(ctx, cfg, repo, row, f)
 	case row.State == seen && lim.Count > 0 && row.Hits >= int64(lim.Count):
@@ -61,6 +74,26 @@ func (s *state) observe(ctx context.Context, f event.Fault) error {
 		return s.restate(ctx, cfg, repo, row)
 	}
 	return nil
+}
+
+// publicClass is the class of a report nobody accountable stated. No sender can
+// choose another, and no accountable fault shares it, so the two never fold into
+// one issue.
+const publicClass = "public"
+
+// unverified is a public report as triage reads it: under a fingerprint of its
+// own, so it adds nothing to an accountable fault's count or sample, and without
+// the fault.* facts, which pick a class, route it and end runs.
+func unverified(f event.Fault) event.Fault {
+	f.Issue = publicClass + "-" + f.Issue
+	attrs := make(map[string]string, len(f.Attributes))
+	for k, v := range f.Attributes {
+		if !strings.HasPrefix(k, "fault.") {
+			attrs[k] = v
+		}
+	}
+	f.Attributes = attrs
+	return f
 }
 
 // isSynthetic reports whether a fault was tagged as a synthetic verification probe
@@ -182,6 +215,9 @@ func (s *state) fold(ctx context.Context, cfg Config, repo Repo, f, host Fault) 
 	}
 	note := fmt.Sprintf("Another fault at `%s` (%s): `%s`, fingerprint `%s`, %d occurrences so far; the last: %s",
 		clip(f.Op, 160), f.Class, clip(f.Code, 80), f.FP, f.Total, clip(f.Sample.Reason, maxReason))
+	if f.Class == publicClass {
+		note = fmt.Sprintf("Another unverified public report, fingerprint `%s`, %d occurrences so far. Its text is not quoted here.", f.FP, f.Total)
+	}
 	is, err := s.write(ctx, cfg, repo, client.GitHubIssueIn{Number: host.Issue, Comment: note})
 	if err != nil {
 		return false, err

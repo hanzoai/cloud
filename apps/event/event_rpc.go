@@ -142,6 +142,8 @@ func captureFault(ctx context.Context, org, name string, in *planeops.EventIn, a
 		Properties: attrs,
 		signer:     signerOf(cloud.Who(ctx)),
 		stated:     statedFingerprint(in.Error.Fingerprint),
+		// A peer app states its own failure.
+		accountable: true,
 		Error: &Exception{
 			Type:    strings.TrimSpace(in.Error.Type),
 			Message: in.Error.Message,

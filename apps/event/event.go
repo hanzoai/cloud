@@ -73,6 +73,7 @@ import (
 	"go.opentelemetry.io/otel"
 	"hanzo.ai/cloud/internal/host"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"zap-proto.io/zip"
 
@@ -116,6 +117,9 @@ type admission struct {
 	// vouched is true when the credential is the org's own secret key, the one
 	// credential no browser carries. See CaptureEvent.vouched.
 	vouched bool
+	// accountable is true for the secret key and for a signed-in owner or admin.
+	// See CaptureEvent.accountable.
+	accountable bool
 	// keepLocal is the project's choice to keep events from localhost.
 	keepLocal bool
 	// networks are the project's internal networks (Audience).
@@ -143,7 +147,8 @@ type admission struct {
 // key, or a signed team claim — never the request Host.
 func eventTenant(c *zip.Ctx) (admission, bool) {
 	if org, ok := tenant(c); ok {
-		a := admission{org: org, full: true, vouched: secretKey(c)}
+		a := admission{org: org, full: true, vouched: secretKey(c),
+			accountable: secretKey(c) || principal.IsOrgAdmin(c) || principal.Super(c)}
 		// A signed-in page sends the project key beside the person's bearer: the bearer
 		// says who, the key says which project. The key counts only when it belongs to
 		// the bearer's own org, so no key can file a person's events under another's.
@@ -217,7 +222,7 @@ func keyAdmission(c *zip.Ctx, key string) (admission, bool) {
 	if !ok {
 		return admission{}, false
 	}
-	a := admission{org: at.Org, project: at.Project, full: true, vouched: !cloud.IsPublishableKey(key), keepLocal: at.KeepLocal, networks: at.InternalNetworks}
+	a := admission{org: at.Org, project: at.Project, full: true, vouched: !cloud.IsPublishableKey(key), accountable: !cloud.IsPublishableKey(key), keepLocal: at.KeepLocal, networks: at.InternalNetworks}
 	if at.Project != "" {
 		a.key = key
 	}
@@ -653,6 +658,7 @@ func handle(c *zip.Ctx, dec decode, source string) error {
 		by := signerOf(zip.CallerOf(c.Forward()))
 		for i := range evs {
 			evs[i].vouched = a.vouched
+			evs[i].accountable = a.accountable
 			evs[i].keepLocal = a.keepLocal
 			evs[i].networks = a.networks
 			evs[i].signer = by

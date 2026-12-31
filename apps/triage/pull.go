@@ -170,7 +170,15 @@ func (s *state) gate(ctx context.Context, cfg Config, repo Repo, w Work) error {
 	if pr.State != "open" || pr.Draft || pr.Head != w.Head {
 		return nil
 	}
-	if why, human := judge(repo, pr); why != "" {
+	why, human := judge(repo, pr)
+	public, err := s.store.Public(ctx, w.Org, w.Repo, w.Issue)
+	if err != nil {
+		return err
+	}
+	if public {
+		why, human = "it answers an unverified public report", true
+	}
+	if why != "" {
 		if human && w.Note != why {
 			if _, err := s.write(ctx, cfg, repo, client.GitHubIssueIn{Number: w.Issue, Comment: fmt.Sprintf("A person merges #%d: %s.", w.PR, why)}); err != nil {
 				return err

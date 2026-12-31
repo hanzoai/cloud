@@ -192,6 +192,11 @@ type CaptureEvent struct {
 	// key, not a person's session, not a team token — so an event any of those
 	// admitted is its sender's word. Unexported, so never read from the wire.
 	vouched bool
+	// accountable marks an event someone answerable stated: the org's secret key,
+	// an owner or admin signed in, or a peer app on the plane. A public key, an
+	// anonymous caller and any other session are not. Unexported, so never read
+	// from the wire. Triage starts a run only for these.
+	accountable bool
 	// ip is the visitor's address, stamped at ingest from the request. Unexported so no body
 	// sets it; it rides the bus message beside key and is never an attribute or a column.
 	ip string

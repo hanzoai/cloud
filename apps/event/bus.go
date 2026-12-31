@@ -676,6 +676,10 @@ type message struct {
 	// under it (bridge.go).
 	Key string `json:"key,omitempty"`
 
+	// Accountable says someone answerable stated the fact. Not a column; a
+	// message without it is read as not.
+	Accountable bool `json:"accountable,omitempty"`
+
 	// IP is the visitor's address, top level and never in Attributes, so it never reaches
 	// event.fact. A consumer uses it only to place the visit.
 	IP string `json:"ip,omitempty"`
@@ -777,6 +781,8 @@ func wire(f fact) message {
 
 		Key: f.key,
 		IP:  f.ip,
+
+		Accountable: f.accountable,
 	}
 	if !f.el.empty() {
 		m.El = &messageEl{

@@ -33,6 +33,10 @@ type Fault struct {
 
 	// Issue is the grouping key the ingest computed; Class the exception type,
 	// Message its scrubbed text and Origin the place of the fault.
+	// Accountable is true when the org's secret key, a signed-in owner or admin,
+	// or a peer app stated the fault. Otherwise every word of it is a stranger's.
+	Accountable bool
+
 	Issue   string
 	Class   string
 	Message string
@@ -73,8 +77,10 @@ func DecodeFault(data []byte) (Fault, bool) {
 		URL: m.URL, Path: m.Path, Person: m.Person, Session: m.Session,
 		Trace: m.Trace, Span: m.Span,
 		Issue: m.Issue, Class: m.Class, Message: m.Message, Origin: m.Origin, Handled: m.Handled,
-		Level:      severityText(m.Severity),
-		Frames:     frames,
-		Attributes: m.Attributes,
+		Level: severityText(m.Severity),
+
+		Accountable: m.Accountable,
+		Frames:      frames,
+		Attributes:  m.Attributes,
 	}, true
 }

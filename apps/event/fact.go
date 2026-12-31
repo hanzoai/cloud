@@ -291,6 +291,9 @@ type fact struct {
 	// the bus to the insights bridge (bridge.go) and never lands in a row.
 	key string
 
+	// accountable is who stated it (CaptureEvent.accountable). Not a column.
+	accountable bool
+
 	// ip is the visitor's address. Like key it is not a column: it rides the bus for
 	// consumers that place the visit (region, city) and never lands in a row.
 	ip string
@@ -344,6 +347,8 @@ func normalize(org string, now time.Time, e CaptureEvent) (fact, bool) {
 		groups:  groupsOf(e),
 		key:     e.key,
 		ip:      e.ip,
+
+		accountable: e.accountable,
 	}
 	// Everything that is not a column and not the annotation travels in attributes.
 	// The old wide table gave utm_*, referrer, revenue, channel and the rest their own

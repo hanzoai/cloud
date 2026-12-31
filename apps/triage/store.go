@@ -239,6 +239,14 @@ func (s *Store) Reported(ctx context.Context, org, fp string, total int64) error
 	return err
 }
 
+// Public says whether the issue stands for a public report.
+func (s *Store) Public(ctx context.Context, org, repo string, issue int) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM triage_faults WHERE org = $1 AND repo = $2 AND issue = $3 AND class = $4`,
+		org, repo, issue, publicClass).Scan(&n)
+	return n > 0, err
+}
+
 // Fix records the merge that fixed a fault, or clears it when the fault came back.
 func (s *Store) Fix(ctx context.Context, org, fp, sha string, at int64) error {
 	state := fixed

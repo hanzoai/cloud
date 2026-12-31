@@ -171,7 +171,7 @@ func each(t *testing.T, body func(t *testing.T)) {
 // cloudFault is a fault the platform stated about itself, as the plane hands it over.
 func cloudFault(fp, route string, at time.Time) event.Fault {
 	return event.Fault{
-		Org: "hanzo", Issue: fp, Product: "cloud", Service: "agents", Path: route, Time: at, Message: "row 41 is gone",
+		Org: "hanzo", Issue: fp, Accountable: true, Product: "cloud", Service: "agents", Path: route, Time: at, Message: "row 41 is gone",
 		Attributes: map[string]string{"fault.class": "server", "fault.code": "internal", "fault.op": "GET " + route, "release": "r1", "fault.request": "req-" + fp},
 	}
 }
