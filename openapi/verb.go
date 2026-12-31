@@ -44,26 +44,11 @@ func row(svc, method, path string, op *spec.Operation) Op {
 	}
 }
 
-// details keys every listed operation by its index address and verb, and
-// returns the component schemas they reference. Both are kept compact and joined
-// per request, so no schema is held twice.
+// details keys every listed operation by its capability's address and verb,
+// whether or not the index owns that address, and returns the component schemas
+// they reference. Both are kept compact and joined per request, so no schema is
+// held twice.
 func details(d *spec.Document, per map[string]*Index) (map[string]map[string]Detail, map[string]json.RawMessage, error) {
-	out := make(map[string]map[string]Detail, len(per))
-	for name, ix := range per {
-		verbs := make(map[string]Detail, len(ix.Operations))
-		for _, o := range ix.Operations {
-			op := d.Paths[o.Href][strings.ToLower(o.Method)]
-			in, err := input(op)
-			if err != nil {
-				return nil, nil, err
-			}
-			verbs[o.Verb] = Detail{
-				Verb: o.Verb, Kind: o.Kind, Does: o.Does, Method: o.Method, Href: o.Href,
-				In: in, Out: output(op),
-			}
-		}
-		out[spec.RootPath+"/"+name] = verbs
-	}
 	defs := map[string]json.RawMessage{}
 	if d.Components != nil {
 		for name, s := range d.Components.Schemas {
@@ -74,12 +59,34 @@ func details(d *spec.Document, per map[string]*Index) (map[string]map[string]Det
 			defs[name] = raw
 		}
 	}
+	lists := published(d)
+	for name, ix := range per {
+		if lists[name] == nil {
+			lists[name] = ix.Operations // an address subtree, not a capability
+		}
+	}
+	out := make(map[string]map[string]Detail, len(lists))
+	for name, list := range lists {
+		verbs := make(map[string]Detail, len(list))
+		for _, o := range list {
+			op := d.Paths[o.Href][strings.ToLower(o.Method)]
+			in, err := input(op, defs)
+			if err != nil {
+				return nil, nil, err
+			}
+			verbs[o.Verb] = Detail{
+				Verb: o.Verb, Kind: o.Kind, Does: o.Does, Method: o.Method, Href: o.Href,
+				In: in, Out: output(op),
+			}
+		}
+		out[spec.RootPath+"/"+name] = verbs
+	}
 	return out, defs, nil
 }
 
 // input is the operation's parameters as one object, joined with its request
-// body where it has both.
-func input(op *spec.Operation) (json.RawMessage, error) {
+// body where it has both. A body that is not an object is the `body` property.
+func input(op *spec.Operation, defs map[string]json.RawMessage) (json.RawMessage, error) {
 	props := map[string]any{}
 	required := []string{}
 	for _, p := range op.Parameters {
@@ -105,21 +112,32 @@ func input(op *spec.Operation) (json.RawMessage, error) {
 		return json.Marshal(params)
 	case len(props) == 0:
 		return schema, nil
+	case !object(schema, defs):
+		props["body"] = schema
+		params["required"] = append(required, "body")
+		return json.Marshal(params)
 	}
 	return json.Marshal(map[string]any{"allOf": []any{params, schema}})
 }
 
-// output is the schema of the lowest success status that states one.
+// object reports whether schema, or the component it names, is a JSON object.
+func object(schema json.RawMessage, defs map[string]json.RawMessage) bool {
+	var ref struct {
+		Ref string `json:"$ref"`
+	}
+	if json.Unmarshal(schema, &ref) == nil && ref.Ref != "" {
+		schema = defs[strings.TrimPrefix(ref.Ref, "#/components/schemas/")]
+	}
+	var s struct {
+		Type any `json:"type"`
+	}
+	return json.Unmarshal(schema, &s) == nil && s.Type == "object"
+}
+
+// output is the schema of the [spec.Success] answer, nil when it states none.
 func output(op *spec.Operation) json.RawMessage {
 	replies := spec.Replies(op)
-	for _, code := range slices.Sorted(maps.Keys(replies)) {
-		if strings.HasPrefix(code, "2") {
-			if s := media(replies[code], "application/json"); s != nil {
-				return s
-			}
-		}
-	}
-	return nil
+	return media(replies[spec.Success(replies)], "application/json")
 }
 
 // media is the schema under the preferred media type, else under the first.
@@ -167,8 +185,8 @@ func closed(schema json.RawMessage, defs map[string]json.RawMessage) (json.RawMe
 	return json.Marshal(top)
 }
 
-// detail is the body of GET <href>?verb=<verb>, or false when the index at href
-// lists no such verb.
+// detail is the body of GET <href>?verb=<verb>, or false when href has no such
+// verb.
 func (r *rendered) detail(href, verb string) ([]byte, bool) {
 	d, ok := r.verbs[href][verb]
 	if !ok {

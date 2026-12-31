@@ -115,6 +115,24 @@ type Index struct {
 	Links       map[string]Link `json:"_links"`
 }
 
+// published is each capability's public operations, by path then method.
+func published(d *spec.Document) map[string][]Op {
+	ops := map[string][]Op{}
+	for _, path := range slices.Sorted(maps.Keys(d.Paths)) {
+		item := d.Paths[path]
+		for _, method := range slices.Sorted(maps.Keys(item)) {
+			op := item[method]
+			if !op.Public {
+				continue
+			}
+			for _, name := range spec.Products(op.Tags) {
+				ops[name] = append(ops[name], row(name, method, path, op))
+			}
+		}
+	}
+	return ops
+}
+
 // Discover projects a composed document into the hypermedia index: the root, and
 // one index per capability keyed by its name.
 //
@@ -150,20 +168,10 @@ func Discover(d *spec.Document) (*Root, map[string]*Index) {
 		said[t.Name] = t.Description
 	}
 
-	ops := map[string][]Op{}
+	ops := published(d)
 	stages := map[string]string{} // capability -> the stage its operations carry
-	for _, path := range slices.Sorted(maps.Keys(d.Paths)) {
-		item := d.Paths[path]
-		for _, method := range slices.Sorted(maps.Keys(item)) {
-			op := item[method]
-			if !op.Public {
-				continue
-			}
-			for _, name := range spec.Products(op.Tags) {
-				ops[name] = append(ops[name], row(name, method, path, op))
-				stages[name] = op.Stage
-			}
-		}
+	for name, list := range ops {
+		stages[name] = d.Paths[list[0].Href][strings.ToLower(list[0].Method)].Stage
 	}
 
 	root := &Root{
@@ -332,12 +340,12 @@ func Read(subsets func() ([]Part, error)) *Reading {
 				return nil, err
 			}
 		}
-		// The root without its auth link, for a host this deployment does not
-		// answer as a resource, where the metadata it names is not served.
 		verbs, defs, err := details(d, per)
 		if err != nil {
 			return nil, err
 		}
+		// The root without its auth link, for a host this deployment does not
+		// answer as a resource, where the metadata it names is not served.
 		delete(root.Links, "auth")
 		bare, err := json.Marshal(root)
 		if err != nil {
@@ -679,14 +687,15 @@ func init() {
 		"What the capability named in the path answers: every published operation, its "+
 			"verb, kind (unary, stream or job), operationId, method and address, and the sentence "+
 			"lifted from the handler that serves it — plus the way back to "+spec.RootPath+". "+
-			"With ?verb= it answers that one verb and its in and out JSON Schema.\n\n"+
-			"It answers where the capability serves nothing at its own root. Where it does, that "+
+			"With ?verb= it answers that one verb and its in and out JSON Schema, for every "+
+			"capability.\n\n"+
+			"Without ?verb= it answers where the capability serves nothing at its own root. Where it does, that "+
 			"operation is the answer and is described at its own address; a client following the "+
 			"root index reaches the capability either way.\n\n"+
 			"Unauthenticated, and scoped to the same customer surface the root is. A name that is "+
 			"not a published capability is answered exactly as any other unrouted address, so this "+
 			"cannot be asked whether something exists that it would not have listed.")
-	spec.Register(indexRoute, http.MethodGet, nil, Index{})
+	spec.Register(indexRoute, http.MethodGet, nil, spec.OneOf{Index{}, Detail{}})
 	spec.Params(indexRoute, http.MethodGet, []spec.Parameter{{
 		Name: "verb", In: "query", Schema: map[string]any{"type": "string"},
 	}})

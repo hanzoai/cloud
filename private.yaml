@@ -1015,6 +1015,21 @@ components:
             type: string
           type: array
       type: object
+    Detail:
+      properties:
+        does:
+          type: string
+        href:
+          type: string
+        in: {}
+        kind:
+          type: string
+        method:
+          type: string
+        out: {}
+        verb:
+          type: string
+      type: object
     DocSearchResult:
       properties:
         breadcrumbs:
@@ -106363,9 +106378,9 @@ paths:
   /v1/{name}:
     get:
       description: |-
-        What the capability named in the path answers: every published operation, its verb, kind (unary, stream or job), operationId, method and address, and the sentence lifted from the handler that serves it — plus the way back to /v1. With ?verb= it answers that one verb and its in and out JSON Schema.
+        What the capability named in the path answers: every published operation, its verb, kind (unary, stream or job), operationId, method and address, and the sentence lifted from the handler that serves it — plus the way back to /v1. With ?verb= it answers that one verb and its in and out JSON Schema, for every capability.
 
-        It answers where the capability serves nothing at its own root. Where it does, that operation is the answer and is described at its own address; a client following the root index reaches the capability either way.
+        Without ?verb= it answers where the capability serves nothing at its own root. Where it does, that operation is the answer and is described at its own address; a client following the root index reaches the capability either way.
 
         Unauthenticated, and scoped to the same customer surface the root is. A name that is not a published capability is answered exactly as any other unrouted address, so this cannot be asked whether something exists that it would not have listed.
       operationId: get_capability
@@ -106385,7 +106400,9 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Index'
+                oneOf:
+                - $ref: '#/components/schemas/Index'
+                - $ref: '#/components/schemas/Detail'
           description: Success
       security: []
       summary: One capability's verbs, or one verb's input and output

@@ -62,3 +62,47 @@ func TestKindIsReadOffTheDeclaration(t *testing.T) {
 		}
 	}
 }
+
+func TestAHoldIsNotTheAnswer(t *testing.T) {
+	body := map[string]any{"content": map[string]any{"application/json": map[string]any{"schema": map[string]any{"type": "object"}}}}
+	for _, ok := range []string{"200", "204"} {
+		op := &spec.Operation{Tool: true, Responses: map[string]any{ok: map[string]any{}, "202": body}}
+		if got := spec.Kind(op); got != spec.Unary {
+			t.Errorf("%s+202: Kind = %q, want %q", ok, got, spec.Unary)
+		}
+		if got := output(op); got != nil {
+			t.Errorf("%s+202: out = %s, want none", ok, got)
+		}
+	}
+}
+
+func TestAnArrayBodyIsAProperty(t *testing.T) {
+	op := &spec.Operation{
+		Parameters: []spec.Parameter{{Name: "uid", In: "path", Required: true}},
+		RequestBody: map[string]any{"content": map[string]any{"application/json": map[string]any{
+			"schema": map[string]any{"type": "array"},
+		}}},
+	}
+	got, err := input(op, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"properties":{"body":{"type":"array"},"uid":{}},"required":["uid","body"],"type":"object"}`
+	if string(got) != want {
+		t.Errorf("in = %s", got)
+	}
+}
+
+func TestAVerbAnswersWhereTheCapabilityReadsItsRoot(t *testing.T) {
+	d := &spec.Document{Paths: map[string]spec.PathItem{"/v1/agent": {"get": &spec.Operation{
+		App: "agent", Tags: []string{"agent"}, OperationID: "agent.list", Public: true, Tool: true,
+	}}}}
+	_, per := Discover(d)
+	verbs, defs, err := details(d, per)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := (&rendered{verbs: verbs, defs: defs}).detail("/v1/agent", "list"); !ok {
+		t.Error("agent's list was not answered")
+	}
+}

@@ -14,8 +14,7 @@ import (
 const (
 	gatePath   = "gate.txt"
 	gateHeader = "# Operations that break the naming gate (openapi/gate.go). Lines only leave.\n"
-	// gateCeiling is the line count of gate.txt. Lower it as lines leave; a line
-	// added by hand exceeds it.
+	// gateCeiling is the line count of gate.txt. Lower it as lines leave.
 	gateCeiling = 4896
 )
 
@@ -71,8 +70,9 @@ func TestGate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(was) > gateCeiling {
-		t.Fatalf("%s has %d lines, ceiling %d", gatePath, len(was), gateCeiling)
+	// -compose drops lines, so it may run below the ceiling; a check may not.
+	if len(was) > gateCeiling || *composeOut == "" && len(was) != gateCeiling {
+		t.Fatalf("%s has %d lines, gateCeiling is %d", gatePath, len(was), gateCeiling)
 	}
 	now := openapi.Gate(composed)
 	listed := map[string]bool{}
@@ -95,7 +95,7 @@ func TestGate(t *testing.T) {
 		return
 	}
 	if *composeOut == "" {
-		t.Fatalf("%s lists %d lines that no longer apply; run `make describe` and lower gateCeiling",
+		t.Fatalf("%s lists %d lines that no longer apply; run `make openapi` and lower gateCeiling",
 			gatePath, len(was)-len(kept))
 	}
 	if err := os.WriteFile(gatePath, []byte(gateHeader+strings.Join(kept, "\n")+"\n"), 0o644); err != nil {

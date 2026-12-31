@@ -43,8 +43,8 @@ type Response struct {
 }
 
 // registration is one operation's declared halves. The BODY half (Register):
-// req/resp types, nil meaning "not declared", never "empty"; alts is set only
-// when req is [OneOf] — the alternative shapes in declared order, kept as types
+// req/resp types, nil meaning "not declared", never "empty"; alts and respAlts
+// are set only for a [OneOf] side — the shapes in declared order, kept as types
 // because reflect.TypeOf on the OneOf slice itself knows only that it is a
 // slice of any. The PROSE half (Describe): summary/description for an operation
 // whose handler cannot be a typed op. Each half carries its own presence flag
@@ -55,6 +55,7 @@ type registration struct {
 	req       reflect.Type
 	alts      []reflect.Type
 	resp      reflect.Type
+	respAlts  []reflect.Type
 	respBytes string // non-JSON response media type ([Bytes]); empty ⇒ resp is JSON
 	declared  bool   // the body half is present (Register ran)
 
@@ -130,8 +131,8 @@ var binaryReq = reflect.TypeFor[Binary]()
 // names no component: an asset has no fields.
 type Bytes struct{ Type string }
 
-// OneOf is the request declaration for a body whose wire is POLYMORPHIC: one path
-// that accepts several unrelated JSON shapes, all decoded by the same handler.
+// OneOf declares a body whose wire is POLYMORPHIC: one path that accepts, or
+// answers, several unrelated JSON shapes.
 // Pass the zero value of each shape, in the order a reader should meet them:
 //
 //	openapi.Register("/v1/event", "POST",
@@ -144,13 +145,9 @@ type Bytes struct{ Type string }
 // spelling for "several shapes, caller picks" is `oneOf`, which is what this
 // renders; each alternative is derived by reflection exactly as a lone req is, so a
 // named struct among them still becomes one shared component.
-//
-// REQUEST-only, like Binary: a response that varies by shape is a fact no route
-// here needs stated yet, and inventing the second half before one asks is how one
-// client becomes two.
 type OneOf []any
 
-var oneOfReq = reflect.TypeFor[OneOf]()
+var oneOfType = reflect.TypeFor[OneOf]()
 
 // Register declares the request and response body types for one route, keyed by
 // the fiber pattern exactly as the route is registered. Pass the zero value of
@@ -173,22 +170,29 @@ func Register(path, method string, req, resp any) {
 			half.respBytes = "application/octet-stream"
 		}
 	}
-	if alts, poly := req.(OneOf); poly {
+	types := func(body any) []reflect.Type {
+		alts, poly := body.(OneOf)
+		if !poly {
+			return nil
+		}
 		if len(alts) == 0 {
 			panic(fmt.Sprintf("openapi: empty OneOf for %s %s — a polymorphic body has alternatives", key.method, path))
 		}
-		half.alts = make([]reflect.Type, len(alts))
+		out := make([]reflect.Type, len(alts))
 		for i, a := range alts {
-			half.alts[i] = reflect.TypeOf(a)
+			out[i] = reflect.TypeOf(a)
 		}
+		return out
 	}
+	half.alts, half.respAlts = types(req), types(resp)
 	regMu.Lock()
 	defer regMu.Unlock()
 	reg := registry[key]
 	if reg.declared {
 		panic(fmt.Sprintf("openapi: duplicate Register for %s %s", key.method, key.path))
 	}
-	reg.req, reg.alts, reg.resp, reg.respBytes, reg.declared = half.req, half.alts, half.resp, half.respBytes, true
+	reg.req, reg.alts, reg.resp, reg.respAlts = half.req, half.alts, half.resp, half.respAlts
+	reg.respBytes, reg.declared = half.respBytes, true
 	registry[key] = reg
 }
 
@@ -439,21 +443,12 @@ func (r *registration) apply(op *Operation, c *components) error {
 		op.RequestBody = &RequestBody{Content: map[string]Media{
 			"application/octet-stream": {Schema: &Schema{Type: "string", Format: "binary"}},
 		}}
-	case r.req == oneOfReq:
-		// One path, several accepted shapes. The alternatives are derived exactly
-		// as a lone request type is, so a named struct among them lands in
-		// components once and is $ref'd from here.
-		alts := make([]*Schema, len(r.alts))
-		for i, t := range r.alts {
-			s, err := schemaOf(t, c)
-			if err != nil {
-				return fmt.Errorf("%s request alternative %d: %w", op.OperationID, i, err)
-			}
-			alts[i] = s
+	case r.req == oneOfType:
+		s, err := oneOf(r.alts, c)
+		if err != nil {
+			return fmt.Errorf("%s request: %w", op.OperationID, err)
 		}
-		op.RequestBody = &RequestBody{Content: map[string]Media{
-			"application/json": {Schema: &Schema{OneOf: alts}},
-		}}
+		op.RequestBody = &RequestBody{Content: map[string]Media{"application/json": {Schema: s}}}
 	case r.req != nil:
 		s, err := schemaOf(r.req, c)
 		if err != nil {
@@ -474,7 +469,13 @@ func (r *registration) apply(op *Operation, c *components) error {
 		return nil
 	}
 	if r.resp != nil {
-		s, err := schemaOf(r.resp, c)
+		var s *Schema
+		var err error
+		if r.resp == oneOfType {
+			s, err = oneOf(r.respAlts, c)
+		} else {
+			s, err = schemaOf(r.resp, c)
+		}
 		if err != nil {
 			return fmt.Errorf("%s response: %w", op.OperationID, err)
 		}
@@ -490,6 +491,20 @@ func (r *registration) apply(op *Operation, c *components) error {
 		op.Responses = r.answers
 	}
 	return nil
+}
+
+// oneOf is the schema of several shapes, each derived as a lone type is, so a
+// named struct among them is one shared component.
+func oneOf(types []reflect.Type, c *components) (*Schema, error) {
+	alts := make([]*Schema, len(types))
+	for i, t := range types {
+		s, err := schemaOf(t, c)
+		if err != nil {
+			return nil, fmt.Errorf("alternative %d: %w", i, err)
+		}
+		alts[i] = s
+	}
+	return &Schema{OneOf: alts}, nil
 }
 
 var jsonMarshaler = reflect.TypeFor[json.Marshaler]()
