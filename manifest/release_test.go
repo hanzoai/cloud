@@ -129,3 +129,27 @@ func TestPinned_CreatesMissingPluginCacheDir(t *testing.T) {
 		t.Fatalf("%q is not a directory", want)
 	}
 }
+
+func TestInProcess_PinnedReleaseSwitchesOffInProcess(t *testing.T) {
+	t.Setenv("CLOUD_SKILLS_ADDR", "")
+	t.Setenv("CLOUD_SKILLS_BIN", "")
+	t.Cleanup(func() {
+		_ = pin.SetCurrent("")
+	})
+
+	if err := pin.SetCurrent(""); err != nil {
+		t.Fatalf("reset lock: %v", err)
+	}
+	app := App{Name: "skills", Embedded: true}
+	if !app.InProcess() {
+		t.Fatal("expected unlocked embedded skills app to run InProcess")
+	}
+
+	raw := "skills hanzoai/skills v1.2.3\n  " + here() + " https://s3.hanzo.ai/p/skills " + digest + "\n"
+	if err := pin.SetCurrent(raw); err != nil {
+		t.Fatalf("SetCurrent: %v", err)
+	}
+	if app.InProcess() {
+		t.Fatal("expected pinned skills app to switch off InProcess")
+	}
+}

@@ -27,6 +27,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"hanzo.ai/cloud/sdk/pin"
 )
 
 // defaultCoreApps are the non-eager subsystems included alongside every
@@ -98,11 +100,31 @@ func parseManifest(path string) ([]manifestRow, error) {
 	return rows, nil
 }
 
-func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, error) {
-	// buildable includes all non-coresident rows (including Embedded apps if an
-	// operator explicitly requests `-apps commerce` for a distributed remote node).
-	// all/core/ext only include spawned child processes, excluding Embedded apps
-	// that compile natively into /cloud.
+func readLockedApps(lockPath string) (map[string]bool, error) {
+	f, err := os.Open(lockPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	parsed, err := pin.Parse(f)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(parsed.Entries))
+	for _, e := range parsed.Entries {
+		out[e.Name] = true
+	}
+	return out, nil
+}
+
+func selectApps(rows []manifestRow, group, explicit, exclude string, locked map[string]bool) ([]string, error) {
+	// buildable includes all non-coresident rows (including Embedded and locked
+	// apps if an operator explicitly requests `-apps <name>`).
+	// all/core/ext only include in-tree spawned child processes, excluding Embedded
+	// apps (compiled into /cloud) and locked apps (built in their own service repos).
 	buildable := map[string]manifestRow{}
 	spawned := map[string]manifestRow{}
 	var all []string
@@ -111,7 +133,7 @@ func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, 
 			continue
 		}
 		buildable[r.name] = r
-		if r.embedded {
+		if r.embedded || locked[r.name] {
 			continue
 		}
 		spawned[r.name] = r
@@ -121,7 +143,7 @@ func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, 
 
 	coreSet := map[string]bool{}
 	for _, r := range rows {
-		if !r.coresident && !r.embedded && r.eager {
+		if !r.coresident && !r.embedded && !locked[r.name] && r.eager {
 			coreSet[r.name] = true
 		}
 	}
@@ -176,6 +198,22 @@ func selectApps(rows []manifestRow, group, explicit, exclude string) ([]string, 
 	sort.Strings(picked)
 	picked = slices.Compact(picked)
 	return picked, nil
+}
+
+// filterLocalApps drops any locked app whose plugin/<name> directory is absent
+// on disk because it is externalized to its own service repo. Non-locked apps
+// missing plugin/<name> are kept so generate fails with an explicit error.
+func filterLocalApps(root string, apps []string, locked map[string]bool) []string {
+	out := make([]string, 0, len(apps))
+	for _, app := range apps {
+		if locked[app] {
+			if _, err := os.Stat(filepath.Join(root, "plugin", app)); os.IsNotExist(err) {
+				continue
+			}
+		}
+		out = append(out, app)
+	}
+	return out
 }
 
 func readModulePath(goModPath string) (string, error) {
@@ -327,11 +365,17 @@ func main() {
 		fmt.Fprintf(os.Stderr, "fleet: %v\n", err)
 		os.Exit(1)
 	}
-	apps, err := selectApps(rows, *group, *appsFlag, *exclude)
+	locked, err := readLockedApps(filepath.Join(root, "sdk", "pin", "plugins.lock"))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "fleet: plugins.lock: %v\n", err)
+		os.Exit(1)
+	}
+	apps, err := selectApps(rows, *group, *appsFlag, *exclude, locked)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "fleet: %v\n", err)
 		os.Exit(1)
 	}
+	apps = filterLocalApps(root, apps, locked)
 	if *listOnly {
 		for _, a := range apps {
 			fmt.Println(a)

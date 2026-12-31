@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/format"
 	"go/parser"
@@ -15,6 +16,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/manifest"
+	"hanzo.ai/cloud/sdk/pin"
 )
 
 const modPath = "hanzo.ai/cloud"
@@ -53,8 +55,42 @@ func main() {
 	if err != nil {
 		die(err)
 	}
+	if err := sync(root, manifest.Apps); err != nil {
+		die(err)
+	}
+}
+
+// lockedApps returns the set of plugin names pinned in lockPath (sdk/pin/plugins.lock).
+// A missing lock file is treated as empty so bootstrapping without one still works.
+func lockedApps(lockPath string) (map[string]bool, error) {
+	f, err := os.Open(lockPath)
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	parsed, err := pin.Parse(f)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(parsed.Entries))
+	for _, e := range parsed.Entries {
+		out[e.Name] = true
+	}
+	return out, nil
+}
+
+func sync(root string, apps []manifest.App) error {
+	locked, err := lockedApps(filepath.Join(root, "sdk", "pin", "plugins.lock"))
+	if err != nil {
+		return fmt.Errorf("plugins.lock: %w", err)
+	}
 
 	// Forward: every manifest app has a command; scaffold the ones that do not.
+	// Apps pinned in sdk/pin/plugins.lock are built in their own service repo,
+	// not in-tree, so they are skipped and must not keep a duplicate plugin/<name>.
 	// backs collects, per package directory, the app names that package serves —
 	// plural because one package can back several apps (account serves two), and
 	// because the Makefile's APPS variable has always been a list even while every
@@ -64,21 +100,27 @@ func main() {
 	// consulted only when scaffolding a main that does not exist yet, so it is
 	// silent about every app already committed. The main states which package it
 	// mounts, for scaffolded and hand-written alike, so that is what is read.
-	want := make(map[string]bool, len(manifest.Apps))
-	backs := make(map[string][]string, len(manifest.Apps))
-	for _, a := range manifest.Apps {
+	want := make(map[string]bool, len(apps))
+	backs := make(map[string][]string, len(apps))
+	for _, a := range apps {
 		want[a.Name] = true
 		mainGo := filepath.Join(root, "plugin", a.Name, "main.go")
+		if locked[a.Name] {
+			if _, err := os.Stat(mainGo); err == nil {
+				return fmt.Errorf("%s is pinned in sdk/pin/plugins.lock (built in its own repo) — delete duplicated in-tree plugin/%s", a.Name, a.Name)
+			}
+			continue
+		}
 		if _, err := os.Stat(mainGo); err != nil {
 			src, err := scaffold(a.Name)
 			if err != nil {
-				die(fmt.Errorf("%s: %w", a.Name, err))
+				return fmt.Errorf("%s: %w", a.Name, err)
 			}
 			if err := os.MkdirAll(filepath.Dir(mainGo), 0o755); err != nil {
-				die(err)
+				return err
 			}
 			if err := writeIfChanged(mainGo, src); err != nil {
-				die(err)
+				return err
 			}
 		}
 		// Every plugin package carries a doc.go saying what the binary is. Like
@@ -86,14 +128,14 @@ func main() {
 		docGo := filepath.Join(root, "plugin", a.Name, "doc.go")
 		if _, err := os.Stat(docGo); err != nil {
 			if err := writeIfChanged(docGo, []byte(fmt.Sprintf(docStub, a.Name, a.Name))); err != nil {
-				die(err)
+				return err
 			}
 		}
 		// An existing main is SOURCE and is left alone — but it is still read,
 		// because it is the thing that says which package this app mounts.
 		pkg, err := pkgFromMain(root, a.Name, mainGo)
 		if err != nil {
-			die(fmt.Errorf("%s: %w", a.Name, err))
+			return fmt.Errorf("%s: %w", a.Name, err)
 		}
 		if pkg != "" {
 			backs[pkg] = append(backs[pkg], a.Name)
@@ -104,11 +146,11 @@ func main() {
 	// including the one build contract. Without it `make describe` has no rule to
 	// run for that app, so it publishes no OpenAPI subset, so the fleet compose
 	// fails on an app that is otherwise complete.
-	for pkg, apps := range backs {
-		sort.Strings(apps)
+	for pkg, backed := range backs {
+		sort.Strings(backed)
 		mk := filepath.Join(root, "apps", pkg, "Makefile")
-		if err := writeIfChanged(mk, []byte(fmt.Sprintf(makefile, strings.Join(apps, " ")))); err != nil {
-			die(err)
+		if err := writeIfChanged(mk, []byte(fmt.Sprintf(makefile, strings.Join(backed, " ")))); err != nil {
+			return err
 		}
 	}
 
@@ -117,7 +159,7 @@ func main() {
 	// then answers) — the exact drift the bijection exists to refuse.
 	ents, err := os.ReadDir(filepath.Join(root, "plugin"))
 	if err != nil {
-		die(err)
+		return err
 	}
 	var orphans []string
 	for _, e := range ents {
@@ -130,9 +172,10 @@ func main() {
 	}
 	if len(orphans) > 0 {
 		sort.Strings(orphans)
-		die(fmt.Errorf("plugin/{%s} exist but are not in manifest.Apps — add the row (the host routes only to manifest apps), delete the command, or name it in notApps if it is a tool",
-			strings.Join(orphans, ",")))
+		return fmt.Errorf("plugin/{%s} exist but are not in manifest.Apps — add the row (the host routes only to manifest apps), delete the command, or name it in notApps if it is a tool",
+			strings.Join(orphans, ","))
 	}
+	return nil
 }
 
 // pkgFromMain reads which apps/<pkg> directory a plugin main's app lives in.

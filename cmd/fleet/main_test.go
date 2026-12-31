@@ -13,15 +13,15 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 	if err != nil {
 		t.Fatalf("parseManifest: %v", err)
 	}
-	core, err := selectApps(rows, "core", "", "")
+	core, err := selectApps(rows, "core", "", "", nil)
 	if err != nil {
 		t.Fatalf("selectApps core: %v", err)
 	}
-	ext, err := selectApps(rows, "ext", "", "")
+	ext, err := selectApps(rows, "ext", "", "", nil)
 	if err != nil {
 		t.Fatalf("selectApps ext: %v", err)
 	}
-	all, err := selectApps(rows, "all", "", "")
+	all, err := selectApps(rows, "all", "", "", nil)
 	if err != nil {
 		t.Fatalf("selectApps all: %v", err)
 	}
@@ -44,7 +44,7 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 			t.Errorf("embedded %s must not be in default spawned core/ext/all packs", embedded)
 		}
 	}
-	explicitEmbedded, err := selectApps(rows, "core", "commerce,dns,skills", "")
+	explicitEmbedded, err := selectApps(rows, "core", "commerce,dns,skills", "", nil)
 	if err != nil || !slices.Equal(explicitEmbedded, []string{"commerce", "dns", "skills"}) {
 		t.Errorf("explicit -apps commerce,dns,skills should remain buildable for distributed nodes, got %v err=%v", explicitEmbedded, err)
 	}
@@ -62,6 +62,59 @@ func TestSelectAppsCoreAndExtPartitionAllSpawned(t *testing.T) {
 		if !slices.Contains(core, required) {
 			t.Errorf("isolated core boundary app %q must be in core group", required)
 		}
+	}
+}
+
+func TestSelectAppsExcludesLockedPluginsFromGroups(t *testing.T) {
+	rows, err := parseManifest(filepath.Join("..", "..", "manifest", "apps.go"))
+	if err != nil {
+		t.Fatalf("parseManifest: %v", err)
+	}
+	extBefore, err := selectApps(rows, "ext", "", "", nil)
+	if err != nil || len(extBefore) == 0 {
+		t.Fatalf("selectApps ext before lock: %v err=%v", extBefore, err)
+	}
+	target := extBefore[0]
+
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "plugins.lock")
+	lockBody := target + " hanzoai/" + target + " v1.0.0\n  linux/amd64 https://s3.hanzo.ai/p/" + target + " sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\n"
+	if err := os.WriteFile(lockPath, []byte(lockBody), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	locked, err := readLockedApps(lockPath)
+	if err != nil {
+		t.Fatalf("readLockedApps: %v", err)
+	}
+	if !locked[target] {
+		t.Fatalf("expected %q to be locked, got %v", target, locked)
+	}
+
+	ext, err := selectApps(rows, "ext", "", "", locked)
+	if err != nil {
+		t.Fatalf("selectApps ext: %v", err)
+	}
+	all, err := selectApps(rows, "all", "", "", locked)
+	if err != nil {
+		t.Fatalf("selectApps all: %v", err)
+	}
+	if slices.Contains(ext, target) {
+		t.Errorf("locked app %q must be excluded from -group ext", target)
+	}
+	if slices.Contains(all, target) {
+		t.Errorf("locked app %q must be excluded from -group all", target)
+	}
+
+	explicit, err := selectApps(rows, "ext", target, "", locked)
+	if err != nil || !slices.Equal(explicit, []string{target}) {
+		t.Errorf("explicit -apps %s should still select it, got %v err=%v", target, explicit, err)
+	}
+
+	// Externalized locked app with no plugin/<name> on disk is skipped cleanly;
+	// unlocked missing app is retained so generate reports an explicit error.
+	filtered := filterLocalApps(dir, []string{target, "missing-unlocked"}, locked)
+	if !slices.Equal(filtered, []string{"missing-unlocked"}) {
+		t.Errorf("filterLocalApps = %v, want [missing-unlocked]", filtered)
 	}
 }
 

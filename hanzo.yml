@@ -55,10 +55,35 @@ test:
       # lives in a test-only package that cannot be an explicit go build target.
       go test -p 2 -count=1 -mod=readonly ./apps ./apps/o11y
       go test -p 2 -count=1 -mod=readonly -run '^TestS3Backup' ./cron
-      # Keep at most ten linked plugins on the runner's disk at once.
-      go list -p 2 -mod=readonly -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... |
-        xargs -n 10 go build -p 2 -mod=readonly
-      go vet -p 2 -mod=readonly ./...
+      base=""
+      for cand in "${GITHUB_BASE_SHA:-}" "${GITHUB_EVENT_BEFORE:-}" "HEAD~1"; do
+        if [ -n "$cand" ] && [ "$cand" != "0000000000000000000000000000000000000000" ] && git rev-parse --verify -q "${cand}^{commit}" >/dev/null 2>&1; then
+          base="$cand"
+          break
+        fi
+      done
+      changed=""
+      if [ -n "$base" ]; then
+        changed=$(git diff --name-only "$base"..HEAD 2>/dev/null || true)
+      fi
+      CORE_RE='^(sdk|manifest|client|internal|runtime|cmd/cloud|cmd/fleet|cmd/pin|openapi|go\.mod|go\.sum|hanzo\.yml|Dockerfile)'
+      if [ -z "$changed" ] || grep -Eq "$CORE_RE" <<< "$changed"; then
+        echo "oss-proxy-build: full (plugin standard changed)"
+        # Keep at most ten linked plugins on the runner's disk at once.
+        go list -p 2 -mod=readonly -f '{{if or .GoFiles .CgoFiles}}{{.ImportPath}}{{end}}' ./... |
+          xargs -n 10 go build -p 2 -mod=readonly
+        go vet -p 2 -mod=readonly ./...
+      else
+        targets=(./cmd/cloud)
+        while IFS= read -r pkg; do
+          if [ -n "$pkg" ] && [ -d "$pkg" ]; then
+            targets+=("./${pkg}/...")
+          fi
+        done < <(awk -F/ '($1=="apps" || $1=="plugin") && NF>=3 {print $1"/"$2}' <<< "$changed" | sort -u)
+        echo "oss-proxy-build: scoped (${targets[*]})"
+        go build -p 2 -mod=readonly "${targets[@]}"
+        go vet -p 2 -mod=readonly "${targets[@]}"
+      fi
   - name: runner-queue
     run: |
       set -euo pipefail

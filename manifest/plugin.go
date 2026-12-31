@@ -444,9 +444,14 @@ func (a App) ExternalOverride() bool {
 }
 
 // InProcess reports whether this app should mount natively in-process inside
-// the single Cloud binary (Embedded && no explicit external override).
+// the single Cloud binary (Embedded && no explicit external override && not
+// pinned to a standalone release in plugins.lock).
 func (a App) InProcess() bool {
-	return a.Embedded && !a.ExternalOverride()
+	if !a.Embedded || a.ExternalOverride() {
+		return false
+	}
+	_, locked := a.remote()
+	return !locked
 }
 
 // LazyEmbedded reports whether this app should mount behind an in-process
