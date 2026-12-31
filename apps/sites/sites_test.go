@@ -233,7 +233,7 @@ func TestSiteSlugBrandApex(t *testing.T) {
 	for _, h := range []string{
 		"api.hanzo.ai", "console.hanzo.ai", "iam.hanzo.ai", "kms.hanzo.ai",
 		"oci.hanzo.ai", "pkg.hanzo.ai", "ci.hanzo.ai", "cd.hanzo.ai",
-		"s3.hanzo.ai", "git.hanzo.ai", "chat.hanzo.ai", "models.hanzo.ai",
+		"s3.hanzo.ai", "git.hanzo.ai", "factory.hanzo.ai", "chat.hanzo.ai", "models.hanzo.ai",
 	} {
 		notSite(h)
 	}
@@ -650,7 +650,7 @@ func TestBrandApexRefusesReserved(t *testing.T) {
 		}
 	}
 	for _, l := range []string{"api", "login", "wallet", "console", "iam", "kms",
-		"oci", "pkg", "ci", "cd", "s3", "git"} {
+		"oci", "pkg", "ci", "cd", "s3", "git", "factory"} {
 		if _, _, ok := s.siteSlug(l + ".hanzo.ai"); ok {
 			t.Errorf("%s.hanzo.ai is RESERVED and must never resolve as a site", l)
 		}
