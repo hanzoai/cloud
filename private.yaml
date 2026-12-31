@@ -126090,8 +126090,7 @@ paths:
   /v1/base/link/{org}/{grant}:
     get:
       description: Answers the fields the link names, of the one record it names,
-        to whoever sends its token in X-Link-Token. An unknown, revoked or expired
-        link and a wrong token all answer the same 404.
+        to whoever sends its token in X-Link-Token. Every refusal is the same 404.
       operationId: get_base_link_by_org_by_grant
       parameters:
       - in: path
