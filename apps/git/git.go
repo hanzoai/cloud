@@ -357,6 +357,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Post("/repos", o.createRepo, zip.WithStatus(http.StatusCreated))
 	g.Get("/repos", o.listRepos)
 	g.Get("/usage", o.usage)
+	g.Get("/version", o.version)
 	// The estate's year of work across every org Hanzo Factory mirrors (activity.go).
 	// Public: it reads a document the index wrote and names no private repository.
 	g.Get("/activity", o.activity)
@@ -509,6 +510,13 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// composes "" to "/v1/git/", a different route. Hanzo Factory's web UI is the
 	// browser of what it holds, so this app renders no pages.
 	app.Get("/v1/git", o.listHome)
+	app.Raw(http.MethodGet, "/v1/version", func(c *zip.Ctx) error {
+		v, err := o.version(c.Context(), nil)
+		if err != nil {
+			return err
+		}
+		return c.JSON(http.StatusOK, v)
+	})
 
 	// Ephemeral ssh-worker authorization over Pure-PQ ZAP (:9653 -> POST /v1/ssh/authorize).
 	// Mounted on the flat /v1/ssh root (zero /v1/git/ssh shim).

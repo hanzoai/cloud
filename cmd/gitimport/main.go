@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/cloud/apps/git"
 	"hanzo.ai/cloud/apps/git/factoryimport"
 	"hanzo.ai/cloud/apps/git/objects"
 	"hanzo.ai/cloud/factory"
@@ -78,10 +79,32 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 	blobs := objects.Bucket(object.Default(), bucket)
 	var mu sync.Mutex
 	stores := map[string]*objects.Store{}
+	metaStores := map[string]*git.Store{}
 	token := strings.TrimSpace(os.Getenv("HANZO_TOKEN"))
 	base := strings.TrimSuffix(host, "/")
 	if !strings.Contains(base, "://") {
 		base = "https://" + base
+	}
+	openMeta := func(org string) (*git.Store, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if s, ok := metaStores[org]; ok {
+			return s, nil
+		}
+		ns, err := principal.OrgNamespace(org, "")
+		if err != nil {
+			return nil, err
+		}
+		db, err := locus.Open(ns, "git", dir)
+		if err != nil {
+			return nil, err
+		}
+		s, err := git.OpenStore(db)
+		if err != nil {
+			return nil, err
+		}
+		metaStores[org] = s
+		return s, nil
 	}
 	im, err := factoryimport.New(factoryimport.Config{
 		Registry: reg,
@@ -106,14 +129,33 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 			stores[org] = s
 			return s, nil
 		},
-		// The org whose store holds a namespace is the closed table's (hanzoai is
-		// hanzo's); a namespace it does not name is its own org, which asserts nothing
-		// about tenancy: this only copies.
+		// The org whose store holds a namespace is the closed estate table's (hanzoai,
+		// hanzo-inc, zenlm, luxfi, ...); a namespace it does not name is its own org.
 		Org: func(owner string) string {
-			if o, err := factory.Org(owner); err == nil {
+			if o, err := factory.AccountOrg(owner); err == nil {
 				return o
 			}
 			return factoryimport.DefaultOrg(owner)
+		},
+		OnSync: func(ctx context.Context, sr factoryimport.SyncedRepo) error {
+			st, err := openMeta(sr.Org)
+			if err != nil {
+				return err
+			}
+			now := time.Now().Unix()
+			return st.UpsertFactoryRepo(ctx, git.Repo{
+				ID:            sr.StoreID,
+				Org:           sr.Org,
+				Project:       strings.ToLower(strings.TrimSpace(sr.Owner)),
+				Name:          strings.ToLower(strings.TrimSpace(sr.Repo)),
+				Description:   sr.Description,
+				DefaultBranch: sr.DefaultBranch,
+				Public:        sr.Public,
+				SizeBytes:     sr.SizeBytes,
+				Origin:        "",
+				CreatedAt:     now,
+				UpdatedAt:     now,
+			})
 		},
 		Remote: func(owner, repo string) *factoryimport.Remote {
 			r := &factoryimport.Remote{URL: base + "/" + owner + "/" + repo + ".git", Throttle: throttle}

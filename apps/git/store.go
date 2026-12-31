@@ -62,6 +62,9 @@ type Store struct {
 	db *sql.DB
 }
 
+// OpenStore wraps an org database into a migrated repo-metadata Store.
+func OpenStore(db *sql.DB) (*Store, error) { return openStore(db) }
+
 // openStore wraps an org DB — already opened + pragma'd by cloud.OrgDB —
 // into the repo-metadata store, running its migration. It is the open func the
 // shared cloud.OrgStore cache calls once per org file.
@@ -310,6 +313,31 @@ func (s *Store) Create(ctx context.Context, r Repo) error {
 			return errConflict
 		}
 		return fmt.Errorf("insert repo: %w", err)
+	}
+	return nil
+}
+
+// UpsertFactoryRepo inserts or updates a Factory-imported repository record keyed
+// by (org, project, name) so Smart-HTTP and SSH resolution share canonical
+// visibility, default branch, size, and local store ID.
+func (s *Store) UpsertFactoryRepo(ctx context.Context, r Repo) error {
+	if err := dialect.Text(r.ID, r.Org, r.Project, r.Name, r.Description, r.DefaultBranch, r.Origin); err != nil {
+		return fmt.Errorf("upsert repo: %w", err)
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO repos (`+repoCols+`) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		 ON CONFLICT (org, project, name) DO UPDATE SET
+		   id = excluded.id,
+		   default_branch = CASE WHEN excluded.default_branch <> '' THEN excluded.default_branch ELSE repos.default_branch END,
+		   public = excluded.public,
+		   size_bytes = excluded.size_bytes,
+		   description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE repos.description END,
+		   origin = excluded.origin,
+		   updated_at = excluded.updated_at`,
+		r.ID, r.Org, r.Project, r.Name, r.Description, r.DefaultBranch,
+		bit(r.Public), r.SizeBytes, r.Origin, r.CreatedAt, r.UpdatedAt)
+	if err != nil {
+		return fmt.Errorf("upsert repo: %w", err)
 	}
 	return nil
 }

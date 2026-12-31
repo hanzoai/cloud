@@ -726,6 +726,12 @@ func init() {
 		Example:  json.RawMessage(`{}`),
 		Response: json.RawMessage(`{"org":"acme","totalBytes":12288,"repos":[{"name":"widgets","sizeBytes":4096},{"name":"site","project":"web","sizeBytes":8192}]}`),
 	})
+	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/version", zip.Doc{
+		Description: "Reports the active git service release tag for rollout and backup probes.",
+		Fields: map[string]string{
+			"versionView.version": "Version is the release tag or build label served at GET /v1/version.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/git GET /v1/git/workflows", zip.Doc{
 		Description: "Reports the workflows a repository declares at a ref and which\ndeclared pool would execute each job — the answer to \"would a push here run,\nand where\".\n\nA repository named owner/name is read from Hanzo Factory, at the commit the ref\nresolves to, in the same two directories Hanzo Factory reads (.hanzo/workflows,\nthen .github/workflows).",
 		Fields: map[string]string{

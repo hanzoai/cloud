@@ -43,7 +43,7 @@ import (
 // 66 with the full /v1/git control plane: PR update/close/reopen/diff/comments/
 // reviews (10), ref delete (1), and issues + issue comments (9) minus overlap = +19.
 // 63 after removing the retired 410 Gone /v1/git/keys* tombstones (-3).
-const typedOpCount = 63
+const typedOpCount = 64
 
 // TestTypedOpsProject pins the payoff of registering ops instead of handlers:
 // zip's registry — the single value REST, OpenAPI, MCP and the CLI are each
@@ -66,7 +66,7 @@ func TestTypedOpsProject(t *testing.T) {
 		verbs := map[string]bool{"get": true, "post": true, "put": true, "patch": true, "delete": true}
 		got := 0
 		for p, item := range doc.Paths {
-			if p != "/v1/git" && !strings.HasPrefix(p, "/v1/git/") && !strings.HasPrefix(p, RunnerRoute+"/") && !strings.HasPrefix(p, "/v1/admin/git/") {
+			if p != "/v1/git" && p != "/v1/version" && !strings.HasPrefix(p, "/v1/git/") && !strings.HasPrefix(p, RunnerRoute+"/") && !strings.HasPrefix(p, "/v1/admin/git/") {
 				t.Errorf("non-git operation in the document: %s", p)
 			}
 			for m := range item {

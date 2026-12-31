@@ -250,8 +250,7 @@ func sshAuthorize(s *cloud.Service[state], c *zip.Ctx) error {
 			Reason:  "missing verified actor or certificate key_id",
 		})
 	}
-	repoKey, err := vmRepoKey(req.Org, req.Project, req.Repo)
-	if err != nil {
+	if _, err := vmRepoKey(req.Org, req.Project, req.Repo); err != nil {
 		return writeSSHAuthorizeBinary(c, http.StatusBadRequest, SSHAuthorizeResponse{
 			Allowed: false,
 			Reason:  err.Error(),
@@ -261,35 +260,51 @@ func sshAuthorize(s *cloud.Service[state], c *zip.Ctx) error {
 	// Enforce tenant org & actor boundary fail-closed against the request principal.
 	callerOrg, ok := org(c)
 	callerUser := strings.TrimSpace(c.User())
-	if !ok || callerOrg != req.Org || callerUser == "" || callerUser != req.Actor {
+	if !ok || callerUser == "" || callerUser != req.Actor {
 		return writeSSHAuthorizeBinary(c, http.StatusForbidden, SSHAuthorizeResponse{
 			Allowed: false,
 			Reason:  "caller principal does not match authorized tenant org",
 		})
 	}
-	if certOrgs := strings.TrimSpace(c.Header("X-Git-Orgs")); certOrgs != "" && !csvContainsOrg(certOrgs, req.Org) {
+	if certOrgs := strings.TrimSpace(c.Header("X-Git-Orgs")); certOrgs != "" && !csvContainsOrg(certOrgs, callerOrg) {
 		return writeSSHAuthorizeBinary(c, http.StatusForbidden, SSHAuthorizeResponse{
 			Allowed: false,
 			Reason:  "tenant org not listed in IAM SSH certificate claims",
 		})
 	}
 
-	store, err := storeFor(s, req.Org)
+	target, err := resolveRepoTarget(s, c.Context(), true, callerOrg, req.Org, req.Project, req.Repo)
 	if err != nil {
-		return writeSSHAuthorizeBinary(c, http.StatusForbidden, SSHAuthorizeResponse{
+		status := http.StatusForbidden
+		reason := "caller principal does not match authorized tenant org"
+		if he, ok := errors.AsType[*zip.HTTPError](err); ok {
+			status = he.Status
+			switch he.Status {
+			case http.StatusNotFound:
+				reason = "repository not found"
+			case http.StatusInternalServerError:
+				status = http.StatusForbidden
+				reason = "org store unavailable"
+			default:
+				if strings.TrimSpace(he.Error()) != "" {
+					reason = he.Error()
+				}
+			}
+		}
+		return writeSSHAuthorizeBinary(c, status, SSHAuthorizeResponse{
 			Allowed: false,
-			Reason:  "org store unavailable",
+			Reason:  reason,
 		})
 	}
-	row, err := store.Get(c.Context(), req.Org, req.Project, req.Repo)
+	repoKey, err := vmRepoKey(target.org, target.project, target.repo)
 	if err != nil {
-		return writeSSHAuthorizeBinary(c, http.StatusNotFound, SSHAuthorizeResponse{
+		return writeSSHAuthorizeBinary(c, http.StatusBadRequest, SSHAuthorizeResponse{
 			Allowed: false,
-			Reason:  "repository not found",
+			Reason:  err.Error(),
 		})
 	}
 
-	defBranch := row.DefaultBranch
+	defBranch := target.row.DefaultBranch
 	if defBranch == "" {
 		defBranch = defaultBranchName
 	}

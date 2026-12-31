@@ -17,6 +17,17 @@ import (
 	"hanzo.ai/cloud/apps/git/objects"
 )
 
+// SyncedRepo describes a repository whose pack/refs exist in the org's objects store
+// so callers can keep git metadata (visibility, default branch, size) synchronized.
+type SyncedRepo struct {
+	Owner, Repo   string
+	Org, StoreID  string
+	Description   string
+	DefaultBranch string
+	Public        bool
+	SizeBytes     int64
+}
+
 // Config is an importer's wiring. Everything it reaches is a value handed in, so a run
 // from a pod, a workstation or a test is the same code.
 type Config struct {
@@ -28,6 +39,9 @@ type Config struct {
 	Org func(owner string) string
 	// Remote builds the connection to one Factory repository.
 	Remote func(owner, repo string) *Remote
+	// OnSync runs whenever a repository is imported or verified unchanged so callers
+	// can upsert git metadata rows in the org store.
+	OnSync func(ctx context.Context, repo SyncedRepo) error
 	// Workers is how many repositories are copied at once (default 4). Memory is
 	// Workers x MaxPack, a pack being held whole.
 	Workers int
@@ -232,6 +246,14 @@ func (im *Importer) copy(ctx context.Context, x Row) (outcome, error) {
 		return out, err
 	}
 	sha := digest(adv)
+	head := strings.TrimPrefix(adv.Head, "refs/heads/")
+	if head == "" || head == adv.Head {
+		if x.DefaultBranch != "" {
+			head = x.DefaultBranch
+		} else {
+			head = "main"
+		}
+	}
 	store, err := im.c.Stores(org)
 	if err != nil {
 		return out, err
@@ -242,6 +264,13 @@ func (im *Importer) copy(ctx context.Context, x Row) (outcome, error) {
 	}
 	if has && x.State == Done && x.LastSHA == sha {
 		out.unchanged, out.LastSHA = true, sha
+		size, serr := store.Size(ctx, x.StoreID)
+		if serr == nil {
+			out.Bytes = size
+		}
+		if err := im.notifySync(ctx, x, org, head, out.Bytes); err != nil {
+			return out, err
+		}
 		return out, nil
 	}
 
@@ -270,7 +299,7 @@ func (im *Importer) copy(ctx context.Context, x Row) (outcome, error) {
 		}
 	}
 
-	head := strings.TrimPrefix(adv.Head, "refs/heads/")
+	head = strings.TrimPrefix(adv.Head, "refs/heads/")
 	if head == "" || head == adv.Head {
 		head = "main"
 	}
@@ -319,7 +348,26 @@ func (im *Importer) copy(ctx context.Context, x Row) (outcome, error) {
 		return out, fmt.Errorf("verify: %w", err)
 	}
 	out.Verified, out.VerifyHow = time.Now().Unix(), how
+	if err := im.notifySync(ctx, x, org, head, size); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+func (im *Importer) notifySync(ctx context.Context, x Row, org, head string, size int64) error {
+	if im.c.OnSync == nil {
+		return nil
+	}
+	return im.c.OnSync(ctx, SyncedRepo{
+		Owner:         x.Owner,
+		Repo:          x.Repo,
+		Org:           org,
+		StoreID:       x.StoreID,
+		Description:   x.Description,
+		DefaultBranch: head,
+		Public:        x.Public,
+		SizeBytes:     size,
+	})
 }
 
 // setRefs makes the repository's refs the advertised ones: moved or new ones are set,

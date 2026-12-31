@@ -80,6 +80,13 @@ var untypedByDesign = map[string]string{
 	// byte-for-byte with hanzoai/vm crates/ssh-worker over Pure-PQ ZAP (:9653).
 	"POST /v1/ssh/authorize": "binary Pure-PQ ZAP authorize RPC for on-demand hanzo-vm ssh-worker " +
 		"microVMs; both request and response are application/octet-stream binary payloads, not JSON.",
+
+	// 4. Flat apex version probe (git.go / versionView), matching cmd/cloud /v1/health.
+	// Typed GET /v1/git/version registers the schema and CLI `version` command;
+	// leaving flat GET /v1/version raw avoids colliding with GET /v1/git on CLI
+	// command name `list` while serving rollout and backup health checks directly.
+	"GET /v1/version": "flat apex release-tag probe alongside typed GET /v1/git/version " +
+		"(matches /v1/health); avoids colliding with GET /v1/git on the CLI `list` command.",
 }
 
 // gitOps reads BOTH projections of the live router at their one shared address

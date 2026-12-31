@@ -31,9 +31,12 @@ type Row struct {
 	Objects   int64
 	Bytes     int64 // as stored
 	SizeKB    int64 // Hanzo Factory's own figure, to order the work
-	Updated   int64
-	Verified  int64  // unix time of the last verification, 0 never
-	VerifyHow string // refs | refs+count | fsck | fsck-connectivity
+	Updated       int64
+	Verified      int64  // unix time of the last verification, 0 never
+	VerifyHow     string // refs | refs+count | fsck | fsck-connectivity
+	Public        bool
+	DefaultBranch string
+	Description   string
 }
 
 // Registry is the importer's record, a table of the database it is given (hanzo-sql in
@@ -62,9 +65,12 @@ CREATE TABLE IF NOT EXISTS forge_import (
   objects    BIGINT NOT NULL DEFAULT 0,
   bytes      BIGINT NOT NULL DEFAULT 0,
   size_kb    BIGINT NOT NULL DEFAULT 0,
-  updated    BIGINT NOT NULL DEFAULT 0,
-  verified   BIGINT NOT NULL DEFAULT 0,
-  verify_how TEXT NOT NULL DEFAULT '',
+  updated        BIGINT NOT NULL DEFAULT 0,
+  verified       BIGINT NOT NULL DEFAULT 0,
+  verify_how     TEXT NOT NULL DEFAULT '',
+  public         BIGINT NOT NULL DEFAULT 0,
+  default_branch TEXT NOT NULL DEFAULT '',
+  description    TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (owner, repo)
 );
 CREATE TABLE IF NOT EXISTS forge_import_lease (
@@ -72,7 +78,25 @@ CREATE TABLE IF NOT EXISTS forge_import_lease (
   holder TEXT NOT NULL,
   until  BIGINT NOT NULL
 );`)
-		return err
+		if err != nil {
+			return err
+		}
+		for _, col := range []struct{ name, decl string }{
+			{"public", "BIGINT NOT NULL DEFAULT 0"},
+			{"default_branch", "TEXT NOT NULL DEFAULT ''"},
+			{"description", "TEXT NOT NULL DEFAULT ''"},
+		} {
+			has, herr := r.d.HasColumn(ctx, tx, "forge_import", col.name)
+			if herr != nil {
+				return herr
+			}
+			if !has {
+				if _, aerr := tx.ExecContext(ctx, `ALTER TABLE forge_import ADD COLUMN `+col.name+` `+col.decl); aerr != nil {
+					return aerr
+				}
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, fmt.Errorf("factoryimport: migrate: %w", err)
@@ -83,20 +107,33 @@ CREATE TABLE IF NOT EXISTS forge_import_lease (
 // Discover records a repository as pending, or refreshes its size and mapping, keeping
 // whatever state it has.
 func (r *Registry) Discover(ctx context.Context, row Row) error {
+	var pub int64
+	if row.Public {
+		pub = 1
+	}
 	_, err := r.db.ExecContext(ctx, `
-INSERT INTO forge_import (owner, repo, org, store_id, state, size_kb, updated)
-VALUES ($1, $2, $3, $4, 'pending', $5, $6)
-ON CONFLICT (owner, repo) DO UPDATE SET org = excluded.org, store_id = excluded.store_id, size_kb = excluded.size_kb`,
-		row.Owner, row.Repo, row.Org, row.StoreID, row.SizeKB, time.Now().Unix())
+INSERT INTO forge_import (owner, repo, org, store_id, state, size_kb, updated, public, default_branch, description)
+VALUES ($1, $2, $3, $4, 'pending', $5, $6, $7, $8, $9)
+ON CONFLICT (owner, repo) DO UPDATE SET
+  org = excluded.org,
+  store_id = excluded.store_id,
+  size_kb = excluded.size_kb,
+  public = excluded.public,
+  default_branch = CASE WHEN excluded.default_branch <> '' THEN excluded.default_branch ELSE forge_import.default_branch END,
+  description = CASE WHEN excluded.description <> '' THEN excluded.description ELSE forge_import.description END`,
+		row.Owner, row.Repo, row.Org, row.StoreID, row.SizeKB, time.Now().Unix(), pub, row.DefaultBranch, row.Description)
 	return err
 }
 
-const cols = `owner, repo, org, store_id, state, attempts, error, last_sha, refs, objects, bytes, size_kb, updated, verified, verify_how`
+const cols = `owner, repo, org, store_id, state, attempts, error, last_sha, refs, objects, bytes, size_kb, updated, verified, verify_how, public, default_branch, description`
 
 func scan(sc interface{ Scan(...any) error }) (Row, error) {
 	var x Row
+	var pub int64
 	err := sc.Scan(&x.Owner, &x.Repo, &x.Org, &x.StoreID, &x.State, &x.Attempts, &x.Error, &x.LastSHA,
-		&x.Refs, &x.Objects, &x.Bytes, &x.SizeKB, &x.Updated, &x.Verified, &x.VerifyHow)
+		&x.Refs, &x.Objects, &x.Bytes, &x.SizeKB, &x.Updated, &x.Verified, &x.VerifyHow,
+		&pub, &x.DefaultBranch, &x.Description)
+	x.Public = pub != 0
 	return x, err
 }
 

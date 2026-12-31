@@ -128,7 +128,11 @@ func TestImportCopiesVerifiesAndResyncs(t *testing.T) {
 		source(t, root, "hanzo-inc", "alpha") // same name, other namespace, same org
 		srv := forge(t, root)
 		im, _, stores := harness(t, open, srv, 2)
-		if err := im.Register(ctx, []Item{{"hanzoai", "alpha", 10}, {"hanzo-inc", "alpha", 20}, {"hanzoai", "gone", 30}}); err != nil {
+		if err := im.Register(ctx, []Item{
+			{Owner: "hanzoai", Repo: "alpha", SizeKB: 10, Public: true, DefaultBranch: "main", Description: "alpha repo"},
+			{Owner: "hanzo-inc", Repo: "alpha", SizeKB: 20},
+			{Owner: "hanzoai", Repo: "gone", SizeKB: 30},
+		}); err != nil {
 			t.Fatal(err)
 		}
 		sum, err := im.Run(ctx)
@@ -219,13 +223,46 @@ func TestAnEmptyRepositoryAndABrokenOneAreRecorded(t *testing.T) {
 		git(t, bare, "init", "--bare", "-b", "main", ".")
 		srv := forge(t, root)
 		im, _, stores := harness(t, open, srv, 1)
-		_ = im.Register(ctx, []Item{{"hanzoai", "empty", 1}})
+		_ = im.Register(ctx, []Item{{Owner: "hanzoai", Repo: "empty", SizeKB: 1}})
 		sum, err := im.Run(ctx)
 		if err != nil || sum.Done != 1 {
 			t.Fatalf("run = %+v, %v", sum, err)
 		}
 		if ok, _ := stores("hanzo").Has(ctx, "hanzoai/empty"); !ok {
 			t.Fatal("the empty repository is not in the store")
+		}
+	})
+}
+
+func TestOnSyncReceivesMetadataOnImportAndUnchanged(t *testing.T) {
+	sqltest.Engines(t, func(t *testing.T, open sqltest.Open) {
+		ctx := context.Background()
+		root := t.TempDir()
+		source(t, root, "hanzoai", "publicrepo")
+		srv := forge(t, root)
+		im, _, _ := harness(t, open, srv, 1)
+		var synced []SyncedRepo
+		im.c.OnSync = func(_ context.Context, r SyncedRepo) error {
+			synced = append(synced, r)
+			return nil
+		}
+		if err := im.Register(ctx, []Item{{
+			Owner: "hanzoai", Repo: "publicrepo", SizeKB: 5, Public: true, DefaultBranch: "main", Description: "public test",
+		}}); err != nil {
+			t.Fatal(err)
+		}
+		if sum, err := im.Run(ctx); err != nil || sum.Done != 1 {
+			t.Fatalf("initial run = %+v, %v", sum, err)
+		}
+		if len(synced) != 1 || !synced[0].Public || synced[0].Description != "public test" || synced[0].SizeBytes <= 0 {
+			t.Fatalf("initial synced = %+v", synced)
+		}
+		im.c.Resync = true
+		if sum, err := im.Run(ctx); err != nil || sum.Unchanged != 1 {
+			t.Fatalf("unchanged resync = %+v, %v", sum, err)
+		}
+		if len(synced) != 2 || synced[1].SizeBytes <= 0 {
+			t.Fatalf("resync did not invoke OnSync with size: %+v", synced)
 		}
 	})
 }

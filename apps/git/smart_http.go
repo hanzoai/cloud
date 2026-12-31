@@ -541,17 +541,14 @@ type packCaller struct {
 
 // resolvePackRepo is the shared front-half of every smart-HTTP pack handler.
 func resolvePackRepo(s *cloud.Service[state], c *zip.Ctx, allowPublic bool) (packCaller, error) {
-	orgID, authed := org(c)
+	callerOrg, authed := org(c)
+	pathOrg := c.Param("org")
 	if !authed {
 		if !allowPublic {
 			return packCaller{}, principal.Refused(c)
 		}
-		orgID = c.Param("org")
-		if orgID == "" || !orgRE.MatchString(orgID) {
+		if pathOrg == "" || !orgRE.MatchString(pathOrg) {
 			return packCaller{}, principal.Refused(c)
-		}
-		if !stored(s, orgID) {
-			return packCaller{}, zip.ErrNotFound("repo not found")
 		}
 	}
 	name, err := repoNameParam(c)
@@ -562,18 +559,11 @@ func resolvePackRepo(s *cloud.Service[state], c *zip.Ctx, allowPublic bool) (pac
 	if err != nil {
 		return packCaller{}, err
 	}
-	if p := c.Param("org"); p != "" && p != orgID {
-		return packCaller{}, zip.ErrForbidden("org path does not match authenticated org")
+	target, err := resolveRepoTarget(s, c.Context(), authed, callerOrg, pathOrg, project, name)
+	if err != nil {
+		return packCaller{}, err
 	}
-	store, serr := storeFor(s, orgID)
-	if serr != nil {
-		return packCaller{}, zip.Errorf(http.StatusInternalServerError, "open store: %v", serr)
-	}
-	r, gerr := store.Get(c.Context(), orgID, project, name)
-	if gerr != nil || (!authed && !r.Public) {
-		return packCaller{}, zip.ErrNotFound("repo not found")
-	}
-	return packCaller{org: orgID, project: project, repo: name, row: r, ctx: caller(c)}, nil
+	return packCaller{org: target.org, project: target.project, repo: target.repo, row: target.row, ctx: caller(c)}, nil
 }
 
 // fireBranchBuilds fires a push-to-deploy build for every branch whose tip

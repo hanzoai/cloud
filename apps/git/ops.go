@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
 
 	"hanzo.ai/cloud/sdk"
@@ -129,6 +130,17 @@ type repoRef struct {
 	// Name is the repo's org-unique handle, from the :name path segment. A
 	// trailing ".git" is stripped.
 	Name string `json:"name"`
+}
+
+// versionView reports the served git service release string.
+type versionView struct {
+	// Version is the release tag or build label served at GET /v1/version.
+	Version string `json:"version"`
+}
+
+// version reports the active git service release tag for rollout and backup probes.
+func (o ops) version(context.Context, *cloud.Unit) (*versionView, error) {
+	return &versionView{Version: env.Version()}, nil
 }
 
 // internalErr maps a core failure onto the 500 the raw handlers return, so the
