@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -46,8 +46,8 @@ const (
 
 var (
 	// gateForge is Hanzo Factory as the deployment, which no person stands behind.
-	gateForge = func(ctx context.Context, s *cloud.Service[state]) (*forge.Client, error) {
-		fc, err := forge.Dial(ctx, s.State.kms)
+	gateForge = func(ctx context.Context, s *cloud.Service[state]) (*factory.Client, error) {
+		fc, err := factory.Dial(ctx, s.State.kms)
 		if err != nil {
 			return nil, err
 		}
@@ -89,7 +89,7 @@ var gateWG sync.WaitGroup
 // gateRun runs f off the delivery that caused it, for an owner Hanzo Factory maps to
 // an org. A forge or GitHub that does not answer costs one status and a log line.
 func gateRun(s *cloud.Service[state], owner, what string, f func(context.Context) error) {
-	org, err := forge.Org(owner)
+	org, err := factory.Org(owner)
 	if err != nil {
 		return
 	}
@@ -127,7 +127,7 @@ func gateOpen(ctx context.Context, s *cloud.Service[state], owner, repo string, 
 		return gateWrite(ctx, tok, owner, repo, p.Head.SHA, gateError, "a fork's pull request is not run on Hanzo Factory", "")
 	}
 	at, err := fc.Resolve(ctx, owner, repo, head)
-	if errors.Is(err, forge.ErrNotFound) || err == nil && !strings.EqualFold(at, p.Head.SHA) {
+	if errors.Is(err, factory.ErrNotFound) || err == nil && !strings.EqualFold(at, p.Head.SHA) {
 		return nil // not here yet; Hanzo Factory says so when it lands
 	}
 	if err != nil {
@@ -214,13 +214,13 @@ func gateJob(ctx context.Context, s *cloud.Service[state], owner, repo string, i
 		return err
 	}
 	defer s.State.flight.lock("gate\x00" + owner + "/" + repo + "@" + run.SHA)()
-	all, err := fc.Runs(ctx, owner, repo, forge.RunQuery{SHA: run.SHA})
+	all, err := fc.Runs(ctx, owner, repo, factory.RunQuery{SHA: run.SHA})
 	if err != nil {
 		return err
 	}
-	runs := slices.DeleteFunc(all, func(r forge.Run) bool { return r.Event != "pull_request" })
-	jobs := make([][]forge.Job, len(runs))
-	for _, i := range forge.Counted(runs) {
+	runs := slices.DeleteFunc(all, func(r factory.Run) bool { return r.Event != "pull_request" })
+	jobs := make([][]factory.Job, len(runs))
+	for _, i := range factory.Counted(runs) {
 		if jobs[i], err = fc.Jobs(ctx, owner, repo, runs[i].ID); err != nil {
 			return err
 		}
@@ -239,14 +239,14 @@ func gateJob(ctx context.Context, s *cloud.Service[state], owner, repo string, i
 // judge is the status the runs on one commit add up to, and the run it speaks
 // for. jobs[i] are runs[i]'s, and only the counted runs' are read. No run is
 // pending; success is every run not superseded completed as success with a job
-// that ran. A superseded run (forge.Counted, forge.Speaks) counts only for a job
+// that ran. A superseded run (factory.Counted, factory.Speaks) counts only for a job
 // of it that ran and did not pass: it fails the commit or holds it running, and
-// its cancel is never an error. A commit forge.Verdict leaves unproven, its runs
+// its cancel is never an error. A commit factory.Verdict leaves unproven, its runs
 // passed beside a superseded run it did not read, is pending. When every counted
 // run was superseded and none of their jobs speaks, there is no state, and no
 // status is written, as Hanzo Factory posts none for a superseded job.
-func judge(runs []forge.Run, jobs [][]forge.Job) (state, text, target string) {
-	counted := forge.Counted(runs)
+func judge(runs []factory.Run, jobs [][]factory.Job) (state, text, target string) {
+	counted := factory.Counted(runs)
 	if len(counted) == 0 {
 		return gatePending, "waiting for Hanzo Factory to run this commit", ""
 	}
@@ -266,15 +266,15 @@ func judge(runs []forge.Run, jobs [][]forge.Job) (state, text, target string) {
 	if runs[speaks].Attempt > 1 {
 		attempt = " (attempt " + strconv.Itoa(runs[speaks].Attempt) + ")"
 	}
-	switch forge.Verdict(runs, jobs) {
-	case forge.Queued:
+	switch factory.Verdict(runs, jobs) {
+	case factory.Queued:
 		return gatePending, "queued on Hanzo Factory" + attempt, target
-	case forge.Running:
+	case factory.Running:
 		return gatePending, "running on Hanzo Factory" + attempt, target
-	case forge.Failed:
+	case factory.Failed:
 		for _, i := range counted {
 			for _, j := range jobs[i] {
-				if forge.Speaks(runs[i], j) && j.Conclusion != "" && j.Conclusion != "success" && j.Conclusion != "skipped" {
+				if factory.Speaks(runs[i], j) && j.Conclusion != "" && j.Conclusion != "success" && j.Conclusion != "skipped" {
 					state = gateFailure
 					if j.Conclusion == "cancelled" {
 						state = gateError
@@ -284,12 +284,12 @@ func judge(runs []forge.Run, jobs [][]forge.Job) (state, text, target string) {
 			}
 		}
 		return gateFailure, runs[speaks].Workflow + " " + runs[speaks].Conclusion + attempt, target
-	case forge.Passed:
+	case factory.Passed:
 		for _, i := range counted {
 			if live(i) == 0 {
 				continue
 			}
-			if runs[i].Conclusion != "success" || !slices.ContainsFunc(jobs[i], func(j forge.Job) bool { return j.Conclusion == "success" }) {
+			if runs[i].Conclusion != "success" || !slices.ContainsFunc(jobs[i], func(j factory.Job) bool { return j.Conclusion == "success" }) {
 				return gateError, "Hanzo Factory ran none of this change's jobs" + attempt, target
 			}
 		}

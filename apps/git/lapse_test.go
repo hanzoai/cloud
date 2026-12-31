@@ -16,7 +16,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 // lapseForge is a Factory of accounts, each with a login_name and a sign-in bar,
@@ -32,7 +32,7 @@ type lapseForge struct {
 func (f *lapseForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	path := strings.TrimPrefix(r.URL.Path, forge.API)
+	path := strings.TrimPrefix(r.URL.Path, factory.API)
 	n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	pg, _ := strconv.Atoi(r.URL.Query().Get("page"))
 	paged := func(total int) (int, int) {
@@ -138,7 +138,7 @@ func lapseWith(t *testing.T, n int, dir *client.Directory, err error, at *iamAt)
 	t.Cleanup(srv.Close)
 	wasSrc, wasDir, wasSub, wasPage := madeSource, directoryFn, subjectFn, pageFn
 	t.Cleanup(func() { madeSource, directoryFn, subjectFn, pageFn = wasSrc, wasDir, wasSub, wasPage })
-	madeSource = func(context.Context) (*forge.Client, error) { return forge.New(srv.URL, "machine") }
+	madeSource = func(context.Context) (*factory.Client, error) { return factory.New(srv.URL, "machine") }
 	directoryFn = func(context.Context) (*client.Directory, error) { return dir, err }
 	subjectFn = at.subject
 	pageFn = func(context.Context, *client.Page) (*client.Paged, error) {
@@ -157,7 +157,7 @@ func holding(from, to int, forbidden ...int) *client.Directory {
 	return d
 }
 
-func logins(ss []forge.Signer) []string {
+func logins(ss []factory.Signer) []string {
 	var out []string
 	for _, s := range ss {
 		out = append(out, s.Login)

@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 func TestCIRunnerPlaneClassificationAndFailClosedRouting(t *testing.T) {
@@ -92,7 +92,7 @@ func TestCIRunnerPlaneClassificationAndFailClosedRouting(t *testing.T) {
 }
 
 func TestCIRunnersEndpointSurfacesAndFiltersTrustPlane(t *testing.T) {
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"total_count": 2,
@@ -110,8 +110,8 @@ func TestCIRunnersEndpointSurfacesAndFiltersTrustPlane(t *testing.T) {
 	})
 
 	app := testCIApp(t, state{
-		now:       time.Now,
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		now:         time.Now,
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 	})
 
 	req := httptest.NewRequest(http.MethodGet, "/v1/ci/runners?plane=community-oss", nil)

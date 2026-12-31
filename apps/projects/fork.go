@@ -8,7 +8,7 @@ import (
 
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/apps/template"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -94,7 +94,7 @@ func (o ops) fork(ctx context.Context, in *projectsFork) (*projectsProject, erro
 	// The estate's orgs keep linking the template's own repository, as they
 	// always have; every other org works on a copy of its own (workspace.go).
 	if gallery {
-		if _, err := forge.Owner(org); err != nil {
+		if _, err := factory.Owner(org); err != nil {
 			return copied(o.s, c, org, req, req.Repo.URL, target != "")
 		}
 	}

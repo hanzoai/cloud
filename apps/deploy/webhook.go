@@ -25,7 +25,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -145,7 +145,7 @@ func readCDWebhookSecret(ctx context.Context, s *cloud.Service[state]) (string, 
 	if envSec := strings.TrimSpace(os.Getenv("CI_WEBHOOK_SECRET")); envSec != "" {
 		return envSec, nil
 	}
-	var kms forge.Secrets
+	var kms factory.Secrets
 	if s != nil {
 		kms = s.State.kms
 	}
@@ -154,13 +154,13 @@ func readCDWebhookSecret(ctx context.Context, s *cloud.Service[state]) (string, 
 	}
 	rctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	b, err := kms.GetSecret(rctx, forge.WebhookRef)
+	b, err := kms.GetSecret(rctx, factory.WebhookRef)
 	if err != nil {
-		return "", fmt.Errorf("read %s: %w", forge.WebhookRef, err)
+		return "", fmt.Errorf("read %s: %w", factory.WebhookRef, err)
 	}
 	sec := strings.TrimSpace(string(b))
 	if sec == "" {
-		return "", fmt.Errorf("%s is empty", forge.WebhookRef)
+		return "", fmt.Errorf("%s is empty", factory.WebhookRef)
 	}
 	return sec, nil
 }

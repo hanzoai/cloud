@@ -13,19 +13,19 @@ import (
 
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
-func newMockForgeAPI(t *testing.T, handler http.HandlerFunc) *forge.Client {
+func newMockFactoryAPI(t *testing.T, handler http.HandlerFunc) *factory.Client {
 	t.Helper()
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
-	fc, err := forge.New(srv.URL, "test-machine-token")
+	fc, err := factory.New(srv.URL, "test-machine-token")
 	if err != nil {
-		t.Fatalf("forge.New: %v", err)
+		t.Fatalf("factory.New: %v", err)
 	}
 	return fc
 }
@@ -64,13 +64,13 @@ func TestRunsPropagatesUpstreamForgeErrorNeverReturnsFalseEmpty(t *testing.T) {
 	}
 
 	// Direct repo query when Forge returns 403 must also propagate 502, never [].
-	fc403 := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc403 := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"message":"forbidden"}`, http.StatusForbidden)
 	})
 	app2 := testCIApp(t, state{
-		h:         failingUpstream,
-		now:       time.Now,
-		dialForge: func(context.Context) (*forge.Client, error) { return fc403, nil },
+		h:           failingUpstream,
+		now:         time.Now,
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc403, nil },
 	})
 	code, body = get(t, app2, "/v1/ci/runs?org=hanzoai&repo=cloud", map[string]string{
 		"X-User-Id": "u-1",
@@ -86,7 +86,7 @@ func TestRunsFiltersAndDetailJobsLogsArtifacts(t *testing.T) {
 	ended := "2026-12-12T06:02:30Z"
 	sha := "abcdef0123456789abcdef0123456789abcdef01"
 
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/v1/repos/hanzoai/cloud/actions/runs":
@@ -191,8 +191,8 @@ func TestRunsFiltersAndDetailJobsLogsArtifacts(t *testing.T) {
 
 	headers := map[string]string{"X-User-Id": "u-alice", "X-Org-Id": "hanzo"}
 	app := testCIApp(t, state{
-		now:       time.Now,
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		now:         time.Now,
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 	})
 
 	// 1. GET /v1/ci/runs with filters
@@ -223,7 +223,7 @@ func TestRunsFiltersAndDetailJobsLogsArtifacts(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &detail); err != nil {
 		t.Fatalf("decode RunDetail: %v", err)
 	}
-	if detail.ID != 9001 || detail.Attempt != 2 || detail.Verdict != forge.Failed || detail.DurationMs != 150000 || detail.JobsCount != 2 {
+	if detail.ID != 9001 || detail.Attempt != 2 || detail.Verdict != factory.Failed || detail.DurationMs != 150000 || detail.JobsCount != 2 {
 		t.Fatalf("unexpected RunDetail: %+v", detail)
 	}
 

@@ -26,7 +26,7 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -37,7 +37,7 @@ import (
 func wedgedForge(t *testing.T) *httptest.Server {
 	t.Helper()
 	done := make(chan struct{})
-	s := forgetest.Serve(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	s := factorytest.Serve(t, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 		case <-done:

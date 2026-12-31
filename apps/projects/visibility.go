@@ -12,7 +12,7 @@ import (
 	"hanzo.ai/backoff"
 	"hanzo.ai/cloud/client"
 	gitpeer "hanzo.ai/cloud/client/git"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/runs"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/meter"
@@ -56,7 +56,7 @@ import (
 //
 // The delete is part of the derivation and not an afterthought. A repository
 // left behind by a deleted project is readable with no row left to say it must
-// not be, and the next tenant of that slug INHERITS it: forge.Ensure is
+// not be, and the next tenant of that slug INHERITS it: factory.Ensure is
 // idempotent by name, so a create finds the old repository, adopts its commits
 // and publishes them. Hence [forget] — and hence [born], which empties the name
 // before it fills it, so an inheritance cannot survive even a retirement that
@@ -133,7 +133,7 @@ func (p Project) listed() bool {
 // community is Hanzo Factory namespace a published project's source lives in.
 //
 // It is NOT the estate's own namespace, and that is the whole tenancy argument.
-// forge.Owner maps this deployment's tenant to `hanzoai`, which holds the
+// factory.Owner maps this deployment's tenant to `hanzoai`, which holds the
 // estate's 250 real repositories — cloud, iam, kms — and the one thing this client
 // does is set a repository's visibility from a tenant-chosen slug. Published
 // there, a project named `cloud` would address `hanzoai/cloud`, and naming your
@@ -253,12 +253,12 @@ func wanted(s *cloud.Service[state], ctx context.Context, org, slug string) (wan
 // land whether or not the publisher can still write anything on Hanzo Factory.
 // Sudoing as whoever happened to make the write would make an un-share fail for
 // exactly the people whose access has been taken away.
-func apply(ctx context.Context, m *forge.Client, name string, w want, p Project) error {
+func apply(ctx context.Context, m *factory.Client, name string, w want, p Project) error {
 	var err error
 	switch w {
 	case gone:
 		// A project's source does not outlive the project, and DELETING it rather
-		// than closing it is what makes a reclaimed slug safe: forge.Ensure is
+		// than closing it is what makes a reclaimed slug safe: factory.Ensure is
 		// idempotent BY NAME, so a repository left behind is one the next project of
 		// that name adopts — commits and all — and then publishes.
 		//
@@ -271,11 +271,11 @@ func apply(ctx context.Context, m *forge.Client, name string, w want, p Project)
 
 	case open:
 		// The repository is ENSURED, not created on a first event we would have to
-		// recognise. It is born private and protected (forge.Ensure), so a project
+		// recognise. It is born private and protected (factory.Ensure), so a project
 		// that is created private is never briefly public, and a project that goes
 		// public later is a flag flip rather than a migration.
 		//
-		// Name and description seed it at creation only — forge.Ensure sends them on
+		// Name and description seed it at creation only — factory.Ensure sends them on
 		// the create and never on the read — so an author who edits their
 		// repository's description keeps their edit. Visibility is ours; their prose
 		// is not.
@@ -352,29 +352,29 @@ func tell(ctx context.Context, org, slug string, w want, p Project) error {
 //
 // It is gated on NOTHING. Closing needs neither the repository to exist (one
 // that is not there is already closed) nor this machine to be able to write its
-// contents, so it does not go through forge.Ensure — which refuses an ARCHIVED
+// contents, so it does not go through factory.Ensure — which refuses an ARCHIVED
 // repository, and would therefore make an archived repository the one kind this
 // client could never close.
-func retract(ctx context.Context, m *forge.Client, name string) (bool, error) {
+func retract(ctx context.Context, m *factory.Client, name string) (bool, error) {
 	err := m.SetPublic(ctx, community, name, false)
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, forge.ErrNotFound):
+	case errors.Is(err, factory.ErrNotFound):
 		return false, nil
 	}
 	return false, err
 }
 
 // machine is Hanzo Factory, as the DEPLOYMENT itself. Resolved per attempt rather
-// than held, because the credential rotates (forge.Source) and a reconcile that
+// than held, because the credential rotates (factory.Source) and a reconcile that
 // captured one would keep replaying a revoked token.
-func machine(s *cloud.Service[state], ctx context.Context) (*forge.Client, error) {
+func machine(s *cloud.Service[state], ctx context.Context) (*factory.Client, error) {
 	cl, err := s.State.forge.Client(ctx, s.KMS, s.Domain)
 	if err != nil {
 		return nil, err
 	}
-	// A key is withdrawn only for a run no pod is executing (forge.Client.Live); this
+	// A key is withdrawn only for a run no pod is executing (factory.Client.Live); this
 	// process executes none, so it asks the processes that do.
 	return cl.Machine().Live(func(ctx context.Context) (map[string]bool, error) {
 		return runs.Others(ctx, s.Coord)
@@ -956,7 +956,7 @@ const (
 // process holds no workload identity (normal in a local or dev Cloud) rather than
 // an IAM, forge or network failure.
 func forgeUnconfigured(err error) bool {
-	return errors.Is(err, forge.ErrNoIdentity)
+	return errors.Is(err, factory.ErrNoIdentity)
 }
 
 // audit keeps [sweep] running: it retries until it lands once, and then repeats.

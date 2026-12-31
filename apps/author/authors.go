@@ -72,7 +72,7 @@ const (
 type state struct {
 	store         *Store
 	commerce      commerce
-	forge         forge
+	gitHost       gitHost
 	badgeBase     string          // https://hanzo.app — the Deploy-on-Hanzo badge/link host
 	maintainerOrg string          // the first-party org (hanzo/lux/zoo) whose maintained templates earn INTO the treasury ("pay ourselves")
 	auditStore    *audit.Recorder // best-effort payout/accrual audit; nil disables it
@@ -96,7 +96,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	s := &cloud.Service[state]{Base: b, State: state{
 		store:         store,
 		commerce:      newCommerceClient(),
-		forge:         newGitHubClient(env.Or("CLOUD_IAM_HTTP_URL", iam.Base()), iam.Machine()),
+		gitHost:       newGitHubClient(env.Or("CLOUD_IAM_HTTP_URL", iam.Base()), iam.Machine()),
 		badgeBase:     badgeBase(deps),
 		maintainerOrg: maintainerOrgFor(deps),
 		auditStore:    deps.Audit,
@@ -148,8 +148,8 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 func proveOwnership(s *cloud.Service[state], ctx context.Context, a Author, org, userSub, host, owner, name string) (method string, verified bool) {
 	provider := providerForHost(host)
 	// Method 1: IAM-linked Factory token → admin/push permission on the repo.
-	if login, token, linked, lerr := s.State.forge.linkedAccount(ctx, provider, org, userSub); lerr == nil && linked && token != "" {
-		if admin, aerr := s.State.forge.repoAdmin(ctx, host, token, owner, name); aerr == nil && admin {
+	if login, token, linked, lerr := s.State.gitHost.linkedAccount(ctx, provider, org, userSub); lerr == nil && linked && token != "" {
+		if admin, aerr := s.State.gitHost.repoAdmin(ctx, host, token, owner, name); aerr == nil && admin {
 			return MethodOAuth, true
 		} else if aerr != nil {
 			s.Log.Warn("authors: repoAdmin check failed", "repo", host+"/"+owner+"/"+name, "err", aerr)
@@ -158,7 +158,7 @@ func proveOwnership(s *cloud.Service[state], ctx context.Context, a Author, org,
 	}
 	// Method 2: hanzo.json on the default branch containing the verify code.
 	for _, branch := range verifyBranches {
-		file, ferr := s.State.forge.fetchFile(ctx, host, owner, name, branch, verifyFile)
+		file, ferr := s.State.gitHost.fetchFile(ctx, host, owner, name, branch, verifyFile)
 		if ferr != nil {
 			s.Log.Warn("authors: fetch verify file failed", "repo", host+"/"+owner+"/"+name, "branch", branch, "err", ferr)
 			continue
@@ -347,9 +347,9 @@ func maintainerOrgFor(deps cloud.Deps) string {
 	}
 }
 
-// canonicalForgeOrg maps a brand slug to its canonical GitHub org (hanzo → hanzoai,
+// canonicalFactoryOrg maps a brand slug to its canonical GitHub org (hanzo → hanzoai,
 // lux → luxfi, zoo → zooai) — the owner under which the brand publishes its OSS.
-func canonicalForgeOrg(maintainerOrg string) string {
+func canonicalFactoryOrg(maintainerOrg string) string {
 	switch maintainerOrg {
 	case "hanzo":
 		return "hanzoai"
@@ -375,7 +375,7 @@ func isMaintainedRepo(repoURL, maintainerOrg string) bool {
 		return false
 	}
 	owner = strings.ToLower(owner)
-	return owner == canonicalForgeOrg(maintainerOrg) ||
+	return owner == canonicalFactoryOrg(maintainerOrg) ||
 		owner == maintainerOrg ||
 		strings.HasPrefix(owner, maintainerOrg+"-")
 }

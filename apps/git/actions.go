@@ -6,7 +6,7 @@ package git
 // Hanzo Factory schedules every run of a repository it holds and keeps every result
 // and log, so each answer here is a read of that one record, never a copy. The
 // ops are the same ones a repository this app holds answers through (run.go);
-// [place] decides which record a repository argument names, and [forgeFor]
+// [place] decides which record a repository argument names, and [factoryFor]
 // decides whether the caller may read it.
 
 import (
@@ -27,7 +27,7 @@ import (
 
 	"golang.org/x/sync/errgroup"
 	"hanzo.ai/cloud/apps/git/objects"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -54,7 +54,7 @@ func word(status, conclusion string) string {
 	return status
 }
 
-func forgeRunView(owner, name string, r forge.Run) workflowRun {
+func factoryRunView(owner, name string, r factory.Run) workflowRun {
 	v := workflowRun{
 		ID: strconv.FormatInt(r.ID, 10), Number: int64(r.Number), Repo: owner + "/" + name,
 		Ref: r.Ref, Commit: r.SHA, Event: r.Event, Workflow: r.Workflow, Actor: r.Actor,
@@ -70,7 +70,7 @@ func forgeRunView(owner, name string, r forge.Run) workflowRun {
 	return v
 }
 
-func forgeJobView(j forge.Job) runJob {
+func factoryJobView(j factory.Job) runJob {
 	v := runJob{ID: j.ID, Name: j.Name, Status: word(j.Status, j.Conclusion), Runner: j.Runner,
 		Labels: j.Labels, URL: j.URL, StartedAt: j.StartedAt, EndedAt: j.EndedAt}
 	for _, s := range j.Steps {
@@ -79,21 +79,21 @@ func forgeJobView(j forge.Job) runJob {
 	return v
 }
 
-// forgeRuns lists Hanzo Factory repository's runs: the newest, or every run on the
+// factoryRuns lists Hanzo Factory repository's runs: the newest, or every run on the
 // commit ref resolves to, with jobs and the ref's verdict.
-func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int) (*workflowRuns, error) {
-	m, err := forgeFor(ctx, t, owner)
+func factoryRuns(ctx context.Context, t tenant, owner, name, ref string, limit int) (*workflowRuns, error) {
+	m, err := factoryFor(ctx, t, owner)
 	if err != nil {
 		return nil, err
 	}
 	if ref == "" {
-		runs, err := m.Runs(ctx, owner, name, forge.RunQuery{Limit: limit})
+		runs, err := m.Runs(ctx, owner, name, factory.RunQuery{Limit: limit})
 		if err != nil {
 			return nil, madeRefusal(err, "no such repository on Hanzo Factory")
 		}
 		out := &workflowRuns{Data: make([]workflowRun, 0, len(runs))}
 		for _, r := range runs {
-			out.Data = append(out.Data, forgeRunView(owner, name, r))
+			out.Data = append(out.Data, factoryRunView(owner, name, r))
 		}
 		return out, nil
 	}
@@ -101,21 +101,21 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 	if err != nil {
 		return nil, madeRefusal(err, "no such repository or ref on Hanzo Factory")
 	}
-	runs, err := m.Runs(ctx, owner, name, forge.RunQuery{SHA: sha})
+	runs, err := m.Runs(ctx, owner, name, factory.RunQuery{SHA: sha})
 	if err != nil {
 		return nil, madeRefusal(err, "no such repository on Hanzo Factory")
 	}
 	out := &workflowRuns{Data: make([]workflowRun, len(runs)), Commit: sha}
 	for i, r := range runs {
-		out.Data[i] = forgeRunView(owner, name, r)
+		out.Data[i] = factoryRunView(owner, name, r)
 	}
 	// Jobs of the runs the commit is judged by, and of no other: a superseded
 	// attempt is history, and a commit with thousands of runs costs as many job
 	// reads as it has workflows.
-	jobs := make([][]forge.Job, len(runs))
+	jobs := make([][]factory.Job, len(runs))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(jobReads)
-	for _, i := range forge.Counted(runs) {
+	for _, i := range factory.Counted(runs) {
 		g.Go(func() error {
 			js, err := m.Jobs(gctx, owner, name, runs[i].ID)
 			jobs[i] = js
@@ -127,16 +127,16 @@ func forgeRuns(ctx context.Context, t tenant, owner, name, ref string, limit int
 	}
 	for i := range runs {
 		for _, j := range jobs[i] {
-			out.Data[i].Jobs = append(out.Data[i].Jobs, forgeJobView(j))
+			out.Data[i].Jobs = append(out.Data[i].Jobs, factoryJobView(j))
 		}
 	}
-	out.State = forge.Verdict(runs, jobs)
+	out.State = factory.Verdict(runs, jobs)
 	return out, nil
 }
 
-// forgeRun reads one run of Hanzo Factory repository with its jobs.
-func forgeRun(ctx context.Context, t tenant, owner, name, id string) (*workflowRun, error) {
-	m, err := forgeFor(ctx, t, owner)
+// factoryRun reads one run of Hanzo Factory repository with its jobs.
+func factoryRun(ctx context.Context, t tenant, owner, name, id string) (*workflowRun, error) {
+	m, err := factoryFor(ctx, t, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +144,7 @@ func forgeRun(ctx context.Context, t tenant, owner, name, id string) (*workflowR
 }
 
 // readRun reads one run with its jobs, as the client m acts.
-func readRun(ctx context.Context, m *forge.Client, owner, name, id string) (*workflowRun, error) {
+func readRun(ctx context.Context, m *factory.Client, owner, name, id string) (*workflowRun, error) {
 	n, err := strconv.ParseInt(strings.TrimSpace(id), 10, 64)
 	if err != nil || n <= 0 {
 		return nil, zip.ErrBadRequest("Hanzo Factory run is addressed by its numeric id")
@@ -157,16 +157,16 @@ func readRun(ctx context.Context, m *forge.Client, owner, name, id string) (*wor
 	if err != nil {
 		return nil, madeRefusal(err, "no such run on Hanzo Factory")
 	}
-	v := forgeRunView(owner, name, r)
+	v := factoryRunView(owner, name, r)
 	for _, j := range jobs {
-		v.Jobs = append(v.Jobs, forgeJobView(j))
+		v.Jobs = append(v.Jobs, factoryJobView(j))
 	}
 	return &v, nil
 }
 
 // actOnRun stops or restarts Hanzo Factory run, as the caller, and answers the run as
 // Hanzo Factory holds it afterwards.
-func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*forge.Client, context.Context, string, string, int64) error) (*workflowRun, error) {
+func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*factory.Client, context.Context, string, string, int64) error) (*workflowRun, error) {
 	t, err := tenantOf(ctx)
 	if err != nil {
 		return nil, err
@@ -179,15 +179,15 @@ func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*for
 	if err != nil || n <= 0 {
 		return nil, zip.ErrBadRequest("Hanzo Factory run is addressed by its numeric id")
 	}
-	m, err := forgeFor(ctx, t, owner)
+	m, err := factoryFor(ctx, t, owner)
 	if err != nil {
 		return nil, err
 	}
 	if err := do(m, ctx, owner, name, n); err != nil {
 		switch {
-		case errors.Is(err, forge.ErrInvalid), errors.Is(err, forge.ErrNotNow):
+		case errors.Is(err, factory.ErrInvalid), errors.Is(err, factory.ErrNotNow):
 			return nil, zip.Errorf(http.StatusConflict, "the run cannot be %sed as it stands: %v", verb, err)
-		case errors.Is(err, forge.ErrRefused):
+		case errors.Is(err, factory.ErrRefused):
 			return nil, zip.ErrForbidden("Hanzo Factory refused this change for you")
 		}
 		return nil, madeRefusal(err, "no such run on Hanzo Factory")
@@ -203,7 +203,7 @@ func (o ops) actOnRun(ctx context.Context, in *runRef, verb string, do func(*for
 //
 // Example: {"id": "25603", "repo": "hanzoai/cli"}
 func (o ops) cancelRun(ctx context.Context, in *runRef) (*workflowRun, error) {
-	return o.actOnRun(ctx, in, "cancel", (*forge.Client).Cancel)
+	return o.actOnRun(ctx, in, "cancel", (*factory.Client).Cancel)
 }
 
 // rerunRun starts a finished run of Hanzo Factory repository again.
@@ -213,7 +213,7 @@ func (o ops) cancelRun(ctx context.Context, in *runRef) (*workflowRun, error) {
 //
 // Example: {"id": "25603", "repo": "hanzoai/cli"}
 func (o ops) rerunRun(ctx context.Context, in *runRef) (*workflowRun, error) {
-	return o.actOnRun(ctx, in, "rerun", (*forge.Client).Rerun)
+	return o.actOnRun(ctx, in, "rerun", (*factory.Client).Rerun)
 }
 
 // runLogRef addresses one run's log.
@@ -281,20 +281,20 @@ func (o ops) readRunLogs(ctx context.Context, in *runLogRef) (*runLogs, error) {
 	}
 	var (
 		run  *workflowRun
-		read func(context.Context, runJob) (forge.Log, error)
+		read func(context.Context, runJob) (factory.Log, error)
 	)
 	if owner, name, ok := place(in.Repo); ok {
-		m, err := forgeFor(ctx, t, owner)
+		m, err := factoryFor(ctx, t, owner)
 		if err != nil {
 			return nil, err
 		}
 		if run, err = readRun(ctx, m, owner, name, in.ID); err != nil {
 			return nil, err
 		}
-		read = func(ctx context.Context, j runJob) (forge.Log, error) {
+		read = func(ctx context.Context, j runJob) (factory.Log, error) {
 			l, err := m.Log(ctx, owner, name, j.ID)
 			if err != nil {
-				return forge.Log{}, madeRefusal(err, "no log for job "+j.Name)
+				return factory.Log{}, madeRefusal(err, "no log for job "+j.Name)
 			}
 			return l, nil
 		}
@@ -302,11 +302,11 @@ func (o ops) readRunLogs(ctx context.Context, in *runLogRef) (*runLogs, error) {
 		if run, err = o.getRun(ctx, &runRef{ID: in.ID}); err != nil {
 			return nil, err
 		}
-		read = func(_ context.Context, j runJob) (forge.Log, error) {
+		read = func(_ context.Context, j runJob) (factory.Log, error) {
 			l, err := taskLog(o.s, t.org, j.ID)
 			if err != nil {
 				o.s.Log.Warn("git: read a task log", "org", t.org, "task", j.ID, "err", err)
-				return forge.Log{}, errors.New("this job's log could not be read")
+				return factory.Log{}, errors.New("this job's log could not be read")
 			}
 			return l, nil
 		}
@@ -341,22 +341,22 @@ func (o ops) readRunLogs(ctx context.Context, in *runLogRef) (*runLogs, error) {
 // of output (runner.go append), read through the same reader Hanzo Factory's is.
 //
 // The file is the tenant's own daemon's to grow, so it is read from its END: at
-// most the last [taskLogRead] bytes, streamed line by line into forge.ReadLog,
+// most the last [taskLogRead] bytes, streamed line by line into factory.ReadLog,
 // whose memory is bounded whatever it is fed.
-func taskLog(s *cloud.Service[state], org string, task int64) (forge.Log, error) {
+func taskLog(s *cloud.Service[state], org string, task int64) (factory.Log, error) {
 	blobs := s.State.logs
 	if blobs == nil {
-		return forge.Log{}, internalErr(objects.ErrNoBlobs)
+		return factory.Log{}, internalErr(objects.ErrNoBlobs)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	// A log this replica's volume still holds is carried before it is read.
 	if err := carryOne(ctx, blobs, legacyLog(s.State.dataDir, org, task), org, task); err != nil {
-		return forge.Log{}, internalErr(err)
+		return factory.Log{}, internalErr(err)
 	}
 	f, truncated, err := logTail(ctx, blobs, org, task, taskLogRead)
 	if err != nil {
-		return forge.Log{}, internalErr(err)
+		return factory.Log{}, internalErr(err)
 	}
 	defer f.Close()
 	from := int64(0)
@@ -392,10 +392,10 @@ func taskLog(s *cloud.Service[state], org string, task int64) (forge.Log, error)
 			}
 		}
 	}()
-	l, err := forge.ReadLog(pr)
+	l, err := factory.ReadLog(pr)
 	pr.Close()
 	if err != nil {
-		return forge.Log{}, internalErr(err)
+		return factory.Log{}, internalErr(err)
 	}
 	l.Truncated = l.Truncated || from > 0
 	return l, nil
@@ -501,7 +501,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	if super {
 		return fleetViews(fleet), health(fleet, jobs), ""
 	}
-	jobs = slices.DeleteFunc(slices.Clone(jobs), func(j forge.Job) bool {
+	jobs = slices.DeleteFunc(slices.Clone(jobs), func(j factory.Job) bool {
 		return !slices.ContainsFunc(owned, func(ns string) bool { return strings.EqualFold(ns, j.Owner) })
 	})
 	if len(jobs) == 0 {
@@ -511,7 +511,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 	if err != nil {
 		return nil, []poolHealth{}, "your Factory login could not be read"
 	}
-	var mine []forge.Job
+	var mine []factory.Job
 	asked := 0
 	for _, j := range jobs {
 		ok, known := fleetCache.readable(m.Actor(), j.Owner, j.Repo)
@@ -524,7 +524,7 @@ var forgeRunners = func(ctx context.Context, t tenant) (runners []runnerView, po
 			ok = rerr == nil
 			// Only Hanzo Factory's answer is remembered: a timeout or a 5xx says nothing
 			// about whether this person may read the repository.
-			if ok || errors.Is(rerr, forge.ErrUnknownActor) || errors.Is(rerr, forge.ErrNotFound) || errors.Is(rerr, forge.ErrRefused) {
+			if ok || errors.Is(rerr, factory.ErrUnknownActor) || errors.Is(rerr, factory.ErrNotFound) || errors.Is(rerr, factory.ErrRefused) {
 				fleetCache.remember(m.Actor(), j.Owner, j.Repo, ok)
 			}
 		}
@@ -555,8 +555,8 @@ const (
 type fleet struct {
 	mu      sync.Mutex
 	at      time.Time
-	runners []forge.Runner
-	jobs    []forge.Job
+	runners []factory.Runner
+	jobs    []factory.Job
 	err     error
 	// walk is the read in flight, closed when it lands; nil when none is.
 	walk chan struct{}
@@ -576,7 +576,7 @@ type seenRepo struct {
 // ONE walk for every caller, made on its own deadline rather than the first
 // caller's, so a caller that leaves takes nothing with it and every caller
 // waits only as long as its own request lives.
-func (f *fleet) read(ctx context.Context) ([]forge.Runner, []forge.Job, error) {
+func (f *fleet) read(ctx context.Context) ([]factory.Runner, []factory.Job, error) {
 	f.mu.Lock()
 	if !f.at.IsZero() && time.Since(f.at) < fleetFresh {
 		defer f.mu.Unlock()
@@ -605,8 +605,8 @@ func (f *fleet) fetch(done chan struct{}) {
 	ctx, cancel := context.WithTimeout(context.Background(), fleetWalk)
 	defer cancel()
 	var (
-		runners []forge.Runner
-		jobs    []forge.Job
+		runners []factory.Runner
+		jobs    []factory.Job
 		err     error
 	)
 	defer func() {
@@ -619,7 +619,7 @@ func (f *fleet) fetch(done chan struct{}) {
 		f.mu.Unlock()
 		close(done)
 	}()
-	var c *forge.Client
+	var c *factory.Client
 	c, err = madeSource(ctx)
 	if err == nil {
 		g, gctx := errgroup.WithContext(ctx)
@@ -671,7 +671,7 @@ func seenKey(login, owner, repo string) string {
 
 // fleetViews are Hanzo Factory's runners in this surface's shape, busy and online
 // first, then the most recently heard from.
-func fleetViews(runners []forge.Runner) []runnerView {
+func fleetViews(runners []factory.Runner) []runnerView {
 	out := make([]runnerView, 0, len(runners))
 	for _, r := range runners {
 		out = append(out, runnerView{Name: r.Name, Pool: poolOf(r.Labels), Forge: true, Labels: r.Labels,
@@ -693,7 +693,7 @@ func fleetViews(runners []forge.Runner) []runnerView {
 // health groups runners and queued jobs into pools: every label set a runner
 // answers to or a queued job asks for. A runner counts toward a pool when it
 // carries every label in it, which is how Hanzo Factory hands it a job.
-func health(runners []forge.Runner, jobs []forge.Job) []poolHealth {
+func health(runners []factory.Runner, jobs []factory.Job) []poolHealth {
 	sets := map[string][]string{}
 	for _, r := range runners {
 		sets[poolOf(r.Labels)] = r.Labels
@@ -746,10 +746,10 @@ func unix(t time.Time) int64 {
 // hanzoai/git; journal.go reads the same two here).
 var workflowDirs = []string{".hanzo/workflows", ".github/workflows"}
 
-// forgeWorkflows reads Hanzo Factory repository's workflow documents at the commit
+// factoryWorkflows reads Hanzo Factory repository's workflow documents at the commit
 // ref resolves to, each job placed in the pool the platform would run it in.
-func forgeWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*workflowList, error) {
-	m, err := forgeFor(ctx, t, owner)
+func factoryWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*workflowList, error) {
+	m, err := factoryFor(ctx, t, owner)
 	if err != nil {
 		return nil, err
 	}
@@ -760,7 +760,7 @@ func forgeWorkflows(ctx context.Context, t tenant, owner, name, ref string) (*wo
 	out := &workflowList{Data: []workflowView{}, Commit: sha}
 	for _, dir := range workflowDirs {
 		entries, err := m.List(ctx, owner, name, sha, dir)
-		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrUnknownActor) || errors.Is(err, forge.ErrNotDir) {
+		if errors.Is(err, factory.ErrNotFound) || errors.Is(err, factory.ErrUnknownActor) || errors.Is(err, factory.ErrNotDir) {
 			continue // a repository need not carry either directory
 		}
 		if err != nil {

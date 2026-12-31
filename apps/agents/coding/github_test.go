@@ -19,9 +19,9 @@ import (
 	"hanzo.ai/cloud/client"
 	providerpeer "hanzo.ai/cloud/client/provider"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	cloud "hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -94,7 +94,7 @@ func (r *rig) serve(t *testing.T) {
 	t.Setenv("ZIP_RUNTIME_DIR", socketDir(t))
 	t.Cleanup(SetStorageCheck(func() cloud.PressureAssessment { return cloud.PressureAssessment{} }))
 
-	fg := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
+	fg := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
 		r.forgeHits++
@@ -129,8 +129,8 @@ func (r *rig) serve(t *testing.T) {
 	}))
 	t.Cleanup(fg.Close)
 	t.Setenv("CLOUD_FACTORY_HOST", fg.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 
 	gh := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, q *http.Request) {
 		r.mu.Lock()
@@ -205,7 +205,7 @@ func (r *rig) serve(t *testing.T) {
 	kms := zip.New(zip.Config{AppName: "kms", DisableStartupMessage: true})
 	kms.Post("/kms/get", func(_ context.Context, in *client.SecretIn) (*client.Secret, error) {
 		switch in.Ref {
-		case forge.HostKeyRef:
+		case factory.HostKeyRef:
 			return &client.Secret{Value: []byte("git.test ssh-ed25519 AAAAPINNED")}, nil
 		}
 		if v, ok := r.secrets[in.Ref]; ok {
@@ -385,7 +385,7 @@ func TestDelegate_AReaderOfTheMirrorGetsNoToken(t *testing.T) {
 // never asked.
 func TestDelegate_AForgeHomeKeepsTheForgePath(t *testing.T) {
 	for name, set := range map[string]func(*rig){
-		"Factory-native":          func(r *rig) { r.mirror = false },
+		"Factory-native":        func(r *rig) { r.mirror = false },
 		"a mirror of no origin": func(r *rig) { r.origin = "" },
 	} {
 		t.Run(name, func(t *testing.T) {

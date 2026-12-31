@@ -99,8 +99,8 @@ and optional on-demand `GET /v1/sync?refresh=true` / `GET /v1/sync/:id?refresh=t
 names at once. Which repositories are covered is the installation's grant on
 GitHub ("All repositories" = every one, created later included).
 
-Hanzo Factory namespace: estate orgs from `forge.Owner`; every other org from the
-project store's made workspace (`forge.Workspace`, `forgeAt(…, create)`), made on
+Hanzo Factory namespace: estate orgs from `factory.Owner`; every other org from the
+project store's made workspace (`factory.Workspace`, `forgeAt(…, create)`), made on
 first import. A repo sync's copy is `<owner>/<account>_<name>` on git.hanzo.ai.
 `GET` and `DELETE /v1/git/repos/:name` reach a made workspace's repository when
 the git app's own store holds no such name (`madeGet`, `madeDelete`, as the
@@ -158,10 +158,10 @@ Pinned by `TestOwnReplicaIsAnExactMatch`, `TestNoCredentialPresentsNone`,
 ### Collab on Hanzo Factory: the deployment's identity, the org's namespaces
 
 A `collab`/`ci` endpoint on Hanzo Factory is called at `<forge>/v1` with the
-deployment's own credential (`platformForge` → `forge.Source`), never an env or
+deployment's own credential (`platformForge` → `factory.Source`), never an env or
 event token, and only for a namespace the org owns: its workspace or an estate
-account `forge.AccountOrg` gives it. A forge locator's owner and repo must each be
-one path segment (`forge.Segment`: no `/`, `\`, `..`, lone `.`, `?`, `#`, `%`), so
+account `factory.AccountOrg` gives it. A forge locator's owner and repo must each be
+one path segment (`factory.Segment`: no `/`, `\`, `..`, lone `.`, `?`, `#`, `%`), so
 a dotted name cannot address another repository; another host is refused. A
 refused endpoint is written to the sync row (`sync.refused`, `refused` on
 `GET /v1/sync`) as `source: `/`target: ` and one of `refusal`'s fixed sentences —

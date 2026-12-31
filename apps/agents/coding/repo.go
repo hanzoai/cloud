@@ -29,7 +29,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	gitpeer "hanzo.ai/cloud/client/git"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/plane"
 )
 
@@ -103,7 +103,7 @@ func home(org, owner, name string) (string, string, bool) {
 
 // ours reports whether owner names the org's own namespace: its workspace on the
 // forge, or the org itself, which is how a person spells it. No owner is the org's.
-func ours(ws forge.Workspace, org, owner string) bool {
+func ours(ws factory.Workspace, org, owner string) bool {
 	if owner == "" || strings.EqualFold(owner, org) {
 		return true
 	}
@@ -113,7 +113,7 @@ func ours(ws forge.Workspace, org, owner string) bool {
 // resolve is the repository name a reference means in the org's workspace ws,
 // as actor sees its repositories — or, in a workspace the platform made, as the
 // machine sees them, which is every one of them and nothing outside it.
-func resolve(ctx context.Context, ws forge.Workspace, actor, name string) (string, error) {
+func resolve(ctx context.Context, ws factory.Workspace, actor, name string) (string, error) {
 	got, _, err := resolveRepo(ctx, ws, actor, name, "")
 	return got, err
 }
@@ -123,8 +123,8 @@ func resolve(ctx context.Context, ws forge.Workspace, actor, name string) (strin
 // optional project slug carried on the request (e.g. "cssprod-sroute") so an
 // imported GitHub repository mirrored as "<owner>_<repo>" resolves cleanly even
 // when a surface sends only its basename ("Sroute").
-func resolveRepo(ctx context.Context, ws forge.Workspace, actor, name, project string) (string, string, error) {
-	c, err := forgeClient(ctx)
+func resolveRepo(ctx context.Context, ws factory.Workspace, actor, name, project string) (string, string, error) {
+	c, err := factoryClient(ctx)
 	if err != nil {
 		if isLocalDev() {
 			return name, "", nil
@@ -133,7 +133,7 @@ func resolveRepo(ctx context.Context, ws forge.Workspace, actor, name, project s
 	}
 	owner := ws.Owner
 	if owner == "" {
-		return "", "", fmt.Errorf("coding: %w", forge.ErrNoOwner)
+		return "", "", fmt.Errorf("coding: %w", factory.ErrNoOwner)
 	}
 	as := acting(c, ws, actor)
 	// The cheap read first, because it is the common case: a repository by that
@@ -144,11 +144,11 @@ func resolveRepo(ctx context.Context, ws forge.Workspace, actor, name, project s
 	if err == nil {
 		return r.Name, strings.TrimSpace(r.Branch), vacant(ws, r)
 	}
-	if !errors.Is(err, forge.ErrUnknownActor) && !errors.Is(err, forge.ErrNotFound) {
+	if !errors.Is(err, factory.ErrUnknownActor) && !errors.Is(err, factory.ErrNotFound) {
 		return "", "", fmt.Errorf("coding: read %s/%s: %w", owner, name, err)
 	}
 	repos, err := as.Repos(ctx, owner)
-	if errors.Is(err, forge.ErrUnknownActor) {
+	if errors.Is(err, factory.ErrUnknownActor) {
 		// AN UNKNOWN ACTOR IS A MISSING FACTORY ACCOUNT, and it says so. Sudo resolves
 		// a login against a user row and does not create one, and Hanzo Factory
 		// provisions a user only at an interactive sign-in — so a person whose
@@ -214,7 +214,7 @@ const placeholder = "created for a Hanzo agent run"
 // workspace the platform made is not asked: a project's repository there begins
 // as one README by design. Any other repository with no code in it is caught
 // after its run, from the checkout itself (coding.go hollow).
-func vacant(ws forge.Workspace, r forge.Repo) error {
+func vacant(ws factory.Workspace, r factory.Repo) error {
 	if ws.Made || !r.Empty && strings.TrimSpace(r.Description) != placeholder {
 		return nil
 	}
@@ -231,7 +231,7 @@ var errVacant = errors.New("coding: empty repository")
 // ONE whose website is that site. Otherwise it answers nothing and the names
 // nearest it — the ones serving the site when several do, else the ones whose
 // name holds the other — sorted, so the same question gets the same list.
-func pick(name string, repos []forge.Repo) (string, []string) {
+func pick(name string, repos []factory.Repo) (string, []string) {
 	return pickFor(name, "", false, repos)
 }
 
@@ -247,7 +247,7 @@ func pick(name string, repos []forge.Repo) (string, []string) {
 //  3. Unique repository serving the named website host.
 //  4. In a platform-made workspace, the ONE `<owner>_<repo>` mirror whose
 //     `_`-delimited suffix equals `name` case-insensitively.
-func pickFor(name, project string, made bool, repos []forge.Repo) (string, []string) {
+func pickFor(name, project string, made bool, repos []factory.Repo) (string, []string) {
 	host := site(name)
 	want := strings.ToLower(strings.TrimSpace(name))
 	projSlug := strings.ToLower(strings.TrimSpace(project))

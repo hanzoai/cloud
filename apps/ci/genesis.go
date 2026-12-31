@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/mint"
@@ -469,7 +469,7 @@ func (s *eventStore) listAttestationsUnlocked(ctx context.Context, repo, commit,
 // qualifiedRuns evaluates completed runs for one commit. A commit is natively
 // qualified when at least one completed run exists and the latest attempt
 // (highest RunID, tie-broken by highest Attempt) of every workflow on every ref
-// concluded with "success", as forge.Counted judges a commit: a tag and the
+// concluded with "success", as factory.Counted judges a commit: a tag and the
 // branch it was cut from are judged apart, so a green one never hides a red one.
 // Cancelled and skipped runs are not success. A superseded run is not read: its
 // conclusion reads cancelled whatever its jobs did, and it never proves a commit
@@ -510,18 +510,18 @@ func qualifiedRuns(events []RunEventRecord) (bool, []RunEventRecord) {
 	return true, latest
 }
 
-func (s *state) forgeClientState(ctx context.Context) (*forge.Client, error) {
-	if s != nil && s.dialForge != nil {
-		return s.dialForge(ctx)
+func (s *state) factoryClientState(ctx context.Context) (*factory.Client, error) {
+	if s != nil && s.dialFactory != nil {
+		return s.dialFactory(ctx)
 	}
-	var kms forge.Secrets
+	var kms factory.Secrets
 	if s != nil {
 		kms = s.kms
 	}
 	if kms == nil {
 		kms = cloud.KMSPeer{}
 	}
-	return forge.Dial(ctx, kms)
+	return factory.Dial(ctx, kms)
 }
 
 func (s *state) inflightCommits(ctx context.Context, repo string) (map[string]bool, error) {
@@ -530,11 +530,11 @@ func (s *state) inflightCommits(ctx context.Context, repo string) (map[string]bo
 	if !ok {
 		return busy, nil
 	}
-	fc, err := s.forgeClientState(ctx)
+	fc, err := s.factoryClientState(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read runs of %s: %w", repo, err)
 	}
-	runs, err := fc.Machine().Runs(ctx, owner, name, forge.RunQuery{Limit: 30})
+	runs, err := fc.Machine().Runs(ctx, owner, name, factory.RunQuery{Limit: 30})
 	if err != nil {
 		return nil, fmt.Errorf("read runs of %s: %w", repo, err)
 	}
@@ -683,7 +683,7 @@ func (o ops) repoStore(ctx context.Context, repo string) (iamOrg, owner, name st
 	if !namespaceAllowed(viewerOrg, owner) {
 		return "", "", "", nil, nil, zip.ErrForbidden("repository namespace is outside the caller's org")
 	}
-	iamOrg = forgeOwnerToIAMOrg(owner)
+	iamOrg = factoryOwnerToIAMOrg(owner)
 	if o.s == nil || o.s.State.stores == nil {
 		return "", "", "", nil, nil, zip.Errorf(http.StatusServiceUnavailable, "ci durable event store is not configured")
 	}
@@ -694,41 +694,41 @@ func (o ops) repoStore(ctx context.Context, repo string) (iamOrg, owner, name st
 	return iamOrg, owner, name, st, c, nil
 }
 
-func (o ops) forgeMerged(ctx context.Context, owner, name, sha string) (bool, error) {
-	fc, err := o.forgeClient(ctx)
+func (o ops) factoryMerged(ctx context.Context, owner, name, sha string) (bool, error) {
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return false, forgeUpstreamErr(err)
+		return false, factoryUpstreamErr(err)
 	}
 	m := fc.Machine()
 	repo, err := m.Repo(ctx, owner, name)
 	if err != nil {
-		return false, forgeUpstreamErr(err)
+		return false, factoryUpstreamErr(err)
 	}
 	if strings.TrimSpace(repo.Branch) == "" {
 		return false, zip.Errorf(http.StatusBadGateway, "forge: %s/%s names no default branch", owner, name)
 	}
 	if _, err := m.Resolve(ctx, owner, name, sha); err != nil {
-		if errors.Is(err, forge.ErrNotFound) {
+		if errors.Is(err, factory.ErrNotFound) {
 			return false, nil
 		}
-		return false, forgeUpstreamErr(err)
+		return false, factoryUpstreamErr(err)
 	}
 	beyond, _, err := m.Compare(ctx, owner, name, repo.Branch, sha)
 	if err != nil {
-		return false, forgeUpstreamErr(err)
+		return false, factoryUpstreamErr(err)
 	}
 	return len(beyond) == 0, nil
 }
 
-func (o ops) forgeSmoked(ctx context.Context, owner, name, digest string) (string, bool, error) {
-	fc, err := o.forgeClient(ctx)
+func (o ops) factorySmoked(ctx context.Context, owner, name, digest string) (string, bool, error) {
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return "", false, forgeUpstreamErr(err)
+		return "", false, factoryUpstreamErr(err)
 	}
 	hexDigest := strings.TrimPrefix(digest, "sha256:")
 	refs, err := fc.Machine().Refs(ctx, owner, name, "tags/smoked/sha256-"+hexDigest)
 	if err != nil {
-		return "", false, forgeUpstreamErr(err)
+		return "", false, factoryUpstreamErr(err)
 	}
 	wantRef := "refs/tags/smoked/sha256-" + hexDigest
 	for _, r := range refs {
@@ -757,7 +757,7 @@ func (o ops) declareDependency(ctx context.Context, in *DependencyIn) (*Dependen
 	if !ok {
 		return nil, zip.ErrBadRequest("ci: downstream must be in owner/name form")
 	}
-	if forgeOwnerToIAMOrg(downOwner) != iamOrg {
+	if factoryOwnerToIAMOrg(downOwner) != iamOrg {
 		return nil, zip.ErrForbidden("ci: a dependency must stay inside one org")
 	}
 	qual := strings.TrimSpace(in.Qualification)
@@ -878,7 +878,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 	}
 
 	// 1. Source Merged — authoritative Forge check.
-	merged, err := o.forgeMerged(ctx, owner, name, commit)
+	merged, err := o.factoryMerged(ctx, owner, name, commit)
 	if err != nil {
 		return nil, err
 	}
@@ -937,7 +937,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 	var deployEv []GenesisEvidence
 	var unproven []string
 	for _, d := range deployed {
-		built, found, err := o.forgeSmoked(ctx, owner, name, d.Subject)
+		built, found, err := o.factorySmoked(ctx, owner, name, d.Subject)
 		if err != nil {
 			return nil, err
 		}
@@ -1040,7 +1040,7 @@ func (o ops) attest(ctx context.Context, in *AttestIn) (*Attestation, error) {
 			if !qualNameRE.MatchString(service) {
 				return nil, zip.ErrBadRequest("ci: a deployment attestation must name its service")
 			}
-			built, found, err := o.forgeSmoked(ctx, owner, name, digest)
+			built, found, err := o.factorySmoked(ctx, owner, name, digest)
 			if err != nil {
 				return nil, err
 			}
@@ -1101,7 +1101,7 @@ func (o ops) imageProvenance(ctx context.Context, in *ProvenanceQuery) (*ImagePr
 		return nil, zip.ErrBadRequest("ci: digest must be sha256: followed by 64 hex characters")
 	}
 	repo := owner + "/" + name
-	commit, found, err := o.forgeSmoked(ctx, owner, name, digest)
+	commit, found, err := o.factorySmoked(ctx, owner, name, digest)
 	if err != nil {
 		return nil, err
 	}

@@ -20,7 +20,7 @@ import (
 // really pushes into it.
 
 const (
-	// forgeOrg is the only IAM org with a namespace on Hanzo Factory — forge.Owner is
+	// forgeOrg is the only IAM org with a namespace on Hanzo Factory — factory.Owner is
 	// a closed table — so it is the org every case here acts for.
 	forgeOrg   = "hanzo"
 	forgeOwner = "hanzoai"
@@ -781,7 +781,7 @@ func TestADeletedRefDoesNotResolveADivergence(t *testing.T) {
 // TestOneSpellingOfAnOrg: an org is folded at the entry point, so a caller that
 // spells it differently reaches the same store and the same namespace.
 //
-// [forge.Owner] folds on its own, so a variant spelling already reached the same
+// [factory.Owner] folds on its own, so a variant spelling already reached the same
 // Factory namespace — while the store name it took was a different SQLite file.
 // One import, two records, and a console that reads whichever it asked for.
 func TestOneSpellingOfAnOrg(t *testing.T) {

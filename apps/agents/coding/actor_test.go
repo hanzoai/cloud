@@ -38,7 +38,7 @@ func unverified(addr string) client.Email { return client.Email{Address: addr, V
 // outage, not a control — this is the case that must keep working.
 func TestResolveActor_TheOwnerResolvesAndIsEntitled(t *testing.T) {
 	iamAddr = map[string]client.Email{"sub-z": verified("z@hanzo.ai")}
-	minted := forgeAs(t, map[string]bool{"z": true},
+	minted := factoryAs(t, map[string]bool{"z": true},
 		func(login string) string { return login + "@hanzo.ai" })
 	ctx := asCaller("sub-z")
 
@@ -61,7 +61,7 @@ func TestResolveActor_TheOwnerResolvesAndIsEntitled(t *testing.T) {
 // forge holds the colleague's address against that login, so the two disagree.
 func TestResolveActor_RefusesAStrangerWhoDerivedAColleaguesLogin(t *testing.T) {
 	iamAddr = map[string]client.Email{"sub-x": verified("z@attacker.example")}
-	minted := forgeAs(t, map[string]bool{"z": true},
+	minted := factoryAs(t, map[string]bool{"z": true},
 		func(login string) string { return login + "@hanzo.ai" })
 
 	actor, err := resolveActor(asCaller("sub-x"))
@@ -80,7 +80,7 @@ func TestResolveActor_RefusesAStrangerWhoDerivedAColleaguesLogin(t *testing.T) {
 // direct signup records it unconfirmed, which is exactly the attacker's path.
 func TestResolveActor_RefusesAnUnverifiedAddress(t *testing.T) {
 	iamAddr = map[string]client.Email{"sub-imposter": unverified("z@hanzo.ai")}
-	minted := forgeAs(t, map[string]bool{"z": true},
+	minted := factoryAs(t, map[string]bool{"z": true},
 		func(login string) string { return login + "@hanzo.ai" })
 
 	_, err := resolveActor(asCaller("sub-imposter"))
@@ -99,7 +99,7 @@ func TestResolveActor_RefusesAnUnverifiedAddress(t *testing.T) {
 // was fine — the whole gate is that assumption's absence.
 func TestResolveActor_RefusesWhenTheStoreCannotAnswer(t *testing.T) {
 	iamAddr = map[string]client.Email{} // the subject is unknown to the store
-	forgeAs(t, map[string]bool{"z": true}, func(login string) string { return login + "@hanzo.ai" })
+	factoryAs(t, map[string]bool{"z": true}, func(login string) string { return login + "@hanzo.ai" })
 
 	if _, err := resolveActor(asCaller("sub-nobody")); err == nil {
 		t.Fatal("a principal the identity store does not know was given an identity")
@@ -110,7 +110,7 @@ func TestResolveActor_RefusesWhenTheStoreCannotAnswer(t *testing.T) {
 // forge is asked anything.
 func TestResolveActor_RefusesWithNoAddress(t *testing.T) {
 	iamAddr = map[string]client.Email{"sub-blank": verified("")}
-	forgeAs(t, map[string]bool{"z": true}, func(login string) string { return login + "@hanzo.ai" })
+	factoryAs(t, map[string]bool{"z": true}, func(login string) string { return login + "@hanzo.ai" })
 
 	_, err := resolveActor(asCaller("sub-blank"))
 	if err == nil {

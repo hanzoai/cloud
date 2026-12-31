@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	luxlog "lux.network/log"
 )
 
@@ -33,7 +33,7 @@ func TestColdPreparesAreBounded(t *testing.T) {
 	// for the whole handoff to the daemon), then counts down.
 	var live, peak int32
 	prev := readTree
-	readTree = func(ctx context.Context, org, repo, sha string) (forge.Tree, error) {
+	readTree = func(ctx context.Context, org, repo, sha string) (factory.Tree, error) {
 		n := atomic.AddInt32(&live, 1)
 		for {
 			p := atomic.LoadInt32(&peak)
@@ -43,7 +43,7 @@ func TestColdPreparesAreBounded(t *testing.T) {
 		}
 		time.Sleep(15 * time.Millisecond)
 		atomic.AddInt32(&live, -1)
-		return forge.Tree{Rev: "sha", Files: nil}, nil
+		return factory.Tree{Rev: "sha", Files: nil}, nil
 	}
 	defer func() { readTree = prev }()
 

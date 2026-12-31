@@ -83,7 +83,7 @@ surface). What the running backends do not have gets NO route: project CRUD
 notifications are static deployment config), quotas (no quota engine), scans
 (no scanner deployed), digest-level artifact reads (that IS the OCI wire),
 manifest deletion (unproven destructive op on shared images), push grants
-(privilege escalation), forge ecosystem listing (org→forge-owner mapping
+(privilege escalation), Factory ecosystem listing (org→factory-owner mapping
 unbuilt). `intentRefused` in typed_wire_test.go is the closed ledger, measured
 (each family 404s on the live router and is absent from the document), so
 reviving a family is a deliberate edit to the ledger plus a proven op, never a

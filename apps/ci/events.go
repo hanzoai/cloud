@@ -20,7 +20,7 @@ import (
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
 	autoclient "hanzo.ai/cloud/client/auto"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/cluster"
 	"hanzo.ai/cloud/sdk/coord"
@@ -46,9 +46,9 @@ const (
 	// maxWebhookReplaySkew bounds acceptable clock skew on signed webhook timestamps.
 	maxWebhookReplaySkew = 5 * time.Minute
 
-	// forgeRead bounds the poller's read of one run from Hanzo Factory, so a Forge
+	// factoryRead bounds the poller's read of one run from Hanzo Factory, so a Forge
 	// that does not answer holds that run for a tick and stalls nothing else.
-	forgeRead = 5 * time.Second
+	factoryRead = 5 * time.Second
 )
 
 const eventWakeSubject = "ci:events:wake"
@@ -685,7 +685,7 @@ func (o ops) ingestRunCompleted(ctx context.Context, in *RunCompletedEventIn) (*
 		if err := o.verifyWebhookSignature(ctx, c); err != nil {
 			return nil, err
 		}
-		iamOrg = forgeOwnerToIAMOrg(owner)
+		iamOrg = factoryOwnerToIAMOrg(owner)
 		provenance = "webhook:hmac"
 	} else {
 		viewerOrg, ok := viewer(c)
@@ -697,7 +697,7 @@ func (o ops) ingestRunCompleted(ctx context.Context, in *RunCompletedEventIn) (*
 		}
 		iamOrg = viewerOrg
 		if iamOrg == authz.AdminOrg {
-			iamOrg = forgeOwnerToIAMOrg(owner)
+			iamOrg = factoryOwnerToIAMOrg(owner)
 		}
 		user := strings.TrimSpace(c.User())
 		if user == "" {
@@ -1005,7 +1005,7 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 		if ex.ID <= 0 || ex.Org == "" || ex.Repo == "" || len(strings.TrimSpace(ex.SHA)) < 7 {
 			continue
 		}
-		iamOrg := forgeOwnerToIAMOrg(ex.Org)
+		iamOrg := factoryOwnerToIAMOrg(ex.Org)
 		st, ok := orgStores[iamOrg]
 		if !ok {
 			st, err = s.storeFor(iamOrg)
@@ -1030,7 +1030,7 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 		return 0
 	}
 
-	var fc *forge.Client
+	var fc *factory.Client
 	emitted := 0
 	for _, iamOrg := range orgOrder {
 		st := orgStores[iamOrg]
@@ -1061,9 +1061,9 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 			case !found && !strings.EqualFold(strings.TrimSpace(ex.Conclusion), "cancelled"):
 				// New non-cancelled run: no Factory detail read needed.
 			default:
-				rctx, cancel := context.WithTimeout(ctx, forgeRead)
+				rctx, cancel := context.WithTimeout(ctx, factoryRead)
 				if fc == nil {
-					fc, err = s.forgeClientState(rctx)
+					fc, err = s.factoryClientState(rctx)
 					if err != nil {
 						cancel()
 						continue
@@ -1266,7 +1266,7 @@ func (o ops) readWebhookSecret(ctx context.Context) (string, error) {
 	if envSec := strings.TrimSpace(os.Getenv("CI_WEBHOOK_SECRET")); envSec != "" {
 		return envSec, nil
 	}
-	var kms forge.Secrets
+	var kms factory.Secrets
 	if o.s != nil {
 		kms = o.s.State.kms
 	}
@@ -1274,13 +1274,13 @@ func (o ops) readWebhookSecret(ctx context.Context) (string, error) {
 		kms = cloud.KMSPeer{}
 	}
 	rctx := plane.For(ctx, cluster.Platform)
-	b, err := kms.GetSecret(rctx, forge.WebhookRef)
+	b, err := kms.GetSecret(rctx, factory.WebhookRef)
 	if err != nil {
-		return "", fmt.Errorf("read %s: %w", forge.WebhookRef, err)
+		return "", fmt.Errorf("read %s: %w", factory.WebhookRef, err)
 	}
 	v := strings.TrimSpace(string(b))
 	if v == "" {
-		return "", fmt.Errorf("%s is empty", forge.WebhookRef)
+		return "", fmt.Errorf("%s is empty", factory.WebhookRef)
 	}
 	return v, nil
 }
@@ -1303,7 +1303,7 @@ func firstHeader(c *zip.Ctx, names ...string) string {
 	return ""
 }
 
-func forgeOwnerToIAMOrg(owner string) string {
+func factoryOwnerToIAMOrg(owner string) string {
 	for iamOrg, owned := range estateNamespaces {
 		for _, ns := range owned {
 			if strings.EqualFold(ns, owner) {

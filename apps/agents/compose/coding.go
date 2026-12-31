@@ -148,7 +148,7 @@ var (
 
 // forgeOrg is the tenant whose Factory namespace this deployment's runs live in.
 //
-// It is the estate's own org rather than a per-tenant loop: forge.Owner is a
+// It is the estate's own org rather than a per-tenant loop: factory.Owner is a
 // closed table with one entry, so this is the whole set, and a sweep that walked
 // every IAM org would be walking orgs that have no Factory at all.
 const forgeOrg = "hanzo"

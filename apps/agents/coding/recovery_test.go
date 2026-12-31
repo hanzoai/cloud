@@ -410,7 +410,7 @@ func TestDefaultGoPrivateModulesConfigured(t *testing.T) {
 		}
 		for _, want := range []string{
 			"github.com/hanzoai/*", "github.com/hanzo-inc/*", "github.com/zap-proto/*",
-			"github.com/luxfi/*", "github.com/zenlm/*", "git.hanzo.ai/*", "forge.hanzo.ai/*",
+			"github.com/luxfi/*", "github.com/zenlm/*", "git.hanzo.ai/*", "factory.hanzo.ai/*",
 		} {
 			if !strings.Contains(gp, want) {
 				t.Errorf("defaultGoPrivate %q missing %q", gp, want)

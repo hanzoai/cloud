@@ -36,7 +36,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
 	"hanzo.ai/cloud/sdk/plane"
@@ -70,7 +70,7 @@ func (r *recordingAI) Rerank(context.Context, *infer.RerankRequest) ([]float64, 
 type byOrg map[string][]client.Figure
 
 // byRepo is Hanzo Factory inventory a test gives one org.
-type byRepo map[string][]forge.Repo
+type byRepo map[string][]factory.Repo
 
 // stubInventory answers the git domain's one read from a fixture, deriving the
 // org exactly as the live read does — from the caller zip carried, anonymous
@@ -78,12 +78,12 @@ type byRepo map[string][]forge.Repo
 func stubInventory(t *testing.T, data byRepo) {
 	t.Helper()
 	prev := inventory
-	inventory = func(ctx context.Context) ([]forge.Repo, error) {
+	inventory = func(ctx context.Context) ([]factory.Repo, error) {
 		org := cloud.Who(ctx).Org
 		if org == "" {
 			return nil, zip.ErrForbidden("git figures: org required")
 		}
-		return append([]forge.Repo(nil), data[org]...), nil
+		return append([]factory.Repo(nil), data[org]...), nil
 	}
 	t.Cleanup(func() { inventory = prev })
 }

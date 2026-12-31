@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -36,7 +36,7 @@ func TestAJobTooBigForVanBesideItsServingPodIsRefused(t *testing.T) {
 			t.Setenv(runnerRuntimeEnv, "")
 			s := clusterService(t, nil, measuredLAN()...)
 			ctx := context.Background()
-			org, err := forge.Org("hanzo-inc")
+			org, err := factory.Org("hanzo-inc")
 			if err != nil {
 				t.Fatal(err)
 			}

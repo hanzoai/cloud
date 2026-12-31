@@ -26,8 +26,8 @@ import (
 
 	"hanzo.ai/cloud/client"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/factory"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"zap-proto.io/zip"
 )
 
@@ -364,7 +364,7 @@ func publishWorld(t *testing.T) (*world, *siteDesk, *pod, *[]map[string]any) {
 		projects: map[string]client.ProjectIn{}, ended: make(chan string, 16), book: &shelf{m: map[string]string{"acme": "acme"}},
 	}
 	var keys []map[string]any
-	srv := forgetest.Serve(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/keys") {
 			var body map[string]any
 			raw, _ := io.ReadAll(r.Body)
@@ -379,8 +379,8 @@ func publishWorld(t *testing.T) (*world, *siteDesk, *pod, *[]map[string]any) {
 	t.Cleanup(srv.Close)
 	w.host = strings.TrimPrefix(srv.URL, "http://")
 	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 
 	tip := theSHA
 	p := &pod{}
@@ -390,7 +390,7 @@ func publishWorld(t *testing.T) (*world, *siteDesk, *pod, *[]map[string]any) {
 	kms := zip.New(zip.Config{AppName: "kms", DisableStartupMessage: true})
 	kms.Post("/kms/get", func(_ context.Context, in *client.SecretIn) (*client.Secret, error) {
 		switch in.Ref {
-		case forge.HostKeyRef:
+		case factory.HostKeyRef:
 			return &client.Secret{Value: []byte("git.test ssh-ed25519 AAAAPINNED")}, nil
 		}
 		return nil, zip.ErrNotFound("no such secret")
@@ -399,7 +399,7 @@ func publishWorld(t *testing.T) (*world, *siteDesk, *pod, *[]map[string]any) {
 	project := zip.New(zip.Config{AppName: projectpeer.App, DisableStartupMessage: true})
 	d.serve(project)
 	project.Post("/projects/workspace", func(ctx context.Context, _ *client.WorkspaceIn) (*client.Workspace, error) {
-		ws, err := forge.Find(ctx, w.book, zip.CallerOf(ctx).Org)
+		ws, err := factory.Find(ctx, w.book, zip.CallerOf(ctx).Org)
 		if err != nil {
 			return nil, err
 		}
@@ -555,12 +555,12 @@ func TestAPublishChecksTheAnswerItIsGiven(t *testing.T) {
 
 // A RUN PUBLISHES ONLY A BUILD ON A PROJECT IN A MADE WORKSPACE.
 func TestOnlyABuildInAMadeWorkspacePublishes(t *testing.T) {
-	made := forge.Workspace{Owner: "acme", Made: true}
+	made := factory.Workspace{Owner: "acme", Made: true}
 	if got := siteOf(made, false, modeBuild, "site", "site"); got != (Site{Project: "site", Owner: "acme", Repo: "site"}) {
 		t.Fatalf("a build in a made workspace publishes to %+v", got)
 	}
 	for name, got := range map[string]Site{
-		"the estate": siteOf(forge.Workspace{Owner: "hanzoai"}, false, modeBuild, "site", "site"),
+		"the estate": siteOf(factory.Workspace{Owner: "hanzoai"}, false, modeBuild, "site", "site"),
 		"GitHub":     siteOf(made, true, modeBuild, "site", "site"),
 		"a plan":     siteOf(made, false, modePlan, "site", "site"),
 		"a setup":    siteOf(made, false, modeSetup, "site", "site"),

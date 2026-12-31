@@ -11,7 +11,7 @@ import (
 	"strconv"
 	"strings"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"zap-proto.io/zip"
@@ -143,7 +143,7 @@ func resolveGitLabOrg(ev gitlabWebhookEvent) string {
 		if cand == "" {
 			continue
 		}
-		if org, err := forge.AccountOrg(cand); err == nil {
+		if org, err := factory.AccountOrg(cand); err == nil {
 			return org
 		}
 	}

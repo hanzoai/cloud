@@ -27,7 +27,7 @@ import (
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/text"
@@ -62,17 +62,17 @@ func forgeAddress(raw string) (owner, name string, ok bool) {
 
 // workspaceOf is org's made workspace, as the project app records it; an empty
 // Owner when org has none.
-func workspaceOf(org string) (forge.Workspace, error) {
+func workspaceOf(org string) (factory.Workspace, error) {
 	ctx, cancel := context.WithTimeout(plane.For(context.Background(), org), siteCall)
 	defer cancel()
 	out, err := projectpeer.ProjectsWorkspace(ctx, &client.WorkspaceIn{})
 	if err != nil {
-		return forge.Workspace{}, err
+		return factory.Workspace{}, err
 	}
 	if out == nil {
-		return forge.Workspace{}, nil
+		return factory.Workspace{}, nil
 	}
-	return forge.Answered(out.Owner, out.Made)
+	return factory.Answered(out.Owner, out.Made)
 }
 
 // declareSite answers a deploy whose repository is on Hanzo Factory, for an org
@@ -91,12 +91,12 @@ func declareSite(s *cloud.Service[state], c *zip.Ctx, org, dir string, req decla
 		return false, nil
 	}
 	if dir != namespace.Sanitize(org) {
-		if _, err := forge.Org(owner); err == nil {
+		if _, err := factory.Org(owner); err == nil {
 			return false, nil
 		}
 		return true, zip.ErrForbidden("a repository in an organization's own code workspace is published by that organization")
 	}
-	if _, err := forge.Owner(org); err == nil {
+	if _, err := factory.Owner(org); err == nil {
 		return false, nil
 	}
 	ws, err := workspaceOf(org)
@@ -189,7 +189,7 @@ func siteBuild(org, id string) (*client.SiteBuild, error) {
 // neither has a deployment that does not run the project app, which is where
 // every one of them is recorded.
 func siteBuilds(org string) ([]client.SiteBuild, error) {
-	if _, err := forge.Owner(org); err == nil {
+	if _, err := factory.Owner(org); err == nil {
 		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(plane.For(context.Background(), org), siteCall)

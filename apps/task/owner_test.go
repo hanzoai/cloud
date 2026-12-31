@@ -25,7 +25,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/harness/sqltest"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 )
 
 // askedForge records the `owner` of every issues-search and the org of every
@@ -45,11 +45,11 @@ func newAsked(t *testing.T) *askedForge {
 	t.Helper()
 	done := make(chan struct{})
 	f := &askedForge{work: map[string][]map[string]any{}}
-	f.Server = forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/v1")
 		switch {
 		case strings.HasPrefix(path, "/users/"):
-			// The ownership lookup behind forge.LoginFor: every stub user owns the
+			// The ownership lookup behind factory.LoginFor: every stub user owns the
 			// address their login derives from.
 			login := strings.TrimPrefix(path, "/users/")
 			writeJSON(w, map[string]any{"login": login, "email": login + "@hanzo.ai"})
@@ -175,7 +175,7 @@ func TestForgeOwner_TranslationDoesNotChangeTheSudoActor(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		var actors []string
 		var mu sync.Mutex
-		srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			mu.Lock()
 			actors = append(actors, r.Header.Get("Sudo"))
 			mu.Unlock()
@@ -255,7 +255,7 @@ func TestForgeProject_ReadsOneRepositoryRatherThanTheInventory(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		var paths []string
 		var mu sync.Mutex
-		srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			p := strings.TrimPrefix(r.URL.Path, "/v1")
 			mu.Lock()
 			paths = append(paths, p)

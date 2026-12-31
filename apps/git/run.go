@@ -1119,7 +1119,7 @@ func (o ops) listRuns(ctx context.Context, in *runQuery) (*workflowRuns, error) 
 		return nil, err
 	}
 	if owner, name, ok := place(in.Repo); ok {
-		return forgeRuns(ctx, t, owner, name, strings.TrimSpace(in.Ref), in.Limit)
+		return factoryRuns(ctx, t, owner, name, strings.TrimSpace(in.Ref), in.Limit)
 	}
 	st, err := storeFor(o.s, t.org)
 	if err != nil {
@@ -1167,7 +1167,7 @@ func (o ops) getRun(ctx context.Context, in *runRef) (*workflowRun, error) {
 		return nil, err
 	}
 	if owner, name, ok := place(in.Repo); ok {
-		return forgeRun(ctx, t, owner, name, in.ID)
+		return factoryRun(ctx, t, owner, name, in.ID)
 	}
 	st, err := storeFor(o.s, t.org)
 	if err != nil {
@@ -1334,7 +1334,7 @@ func (o ops) listWorkflows(ctx context.Context, in *workflowQuery) (*workflowLis
 		return nil, err
 	}
 	if owner, name, ok := place(in.Repo); ok {
-		return forgeWorkflows(ctx, t, owner, name, strings.TrimSpace(in.Ref))
+		return factoryWorkflows(ctx, t, owner, name, strings.TrimSpace(in.Ref))
 	}
 	name := strings.TrimSuffix(strings.TrimSpace(in.Repo), ".git")
 	if name == "" {

@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -603,13 +603,13 @@ func standFactory(t *testing.T, h http.HandlerFunc) {
 	t.Helper()
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	c, err := forge.New(srv.URL, "t")
+	c, err := factory.New(srv.URL, "t")
 	if err != nil {
 		t.Fatal(err)
 	}
-	was := factory
-	factory = func(context.Context) (*forge.Client, error) { return c, nil }
-	t.Cleanup(func() { factory = was })
+	was := factoryDial
+	factoryDial = func(context.Context) (*factory.Client, error) { return c, nil }
+	t.Cleanup(func() { factoryDial = was })
 }
 
 // publishesFrom is luxfi/node, zooai/node and lux-cpp/node as GitHub answers for

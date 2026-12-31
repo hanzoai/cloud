@@ -368,7 +368,7 @@ and what fails without it.
 
 An estate build builds only a ref its repository publishes from (`ownLane`): the default
 branch, a protected branch, or a tag or full commit one of those contains. Hanzo Factory
-judges its own address (`forge.Client.Published`), GitHub judges github.com
+judges its own address (`factory.Client.Published`), GitHub judges github.com
 (`publishedCommit`, also what `githubRead` asks). The build runs the commit the judge
 named. No answer, a refusal or a timeout is a customer's build, logged with why. On
 Hanzo Factory a protected branch is one a rule names exactly; a glob protects nothing.

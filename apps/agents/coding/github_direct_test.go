@@ -20,7 +20,7 @@ import (
 
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -503,7 +503,7 @@ func TestStart_AFollowUpOnARunThatNeverPushedStartsFromItsBase(t *testing.T) {
 // A FOLLOW-UP OR RETRY ON A CUSTOMER WHOSE GITHUB ACCOUNT MATCHES THEIR MADE
 // WORKSPACE NAME resolves on GitHub when the repository is not in Hanzo Factory
 // workspace: the earlier run tagged `Repo: "<owner>/<name>"` without the
-// `github.com/` prefix, so `forge.GitHub` treats `<owner>/<name>` as the made
+// `github.com/` prefix, so `factory.GitHub` treats `<owner>/<name>` as the made
 // workspace first, and `Start` falls through to `onHub(<owner>, <name>)`.
 func TestStart_AMadeWorkspaceFallsBackToGitHubWhenOwnerMatches(t *testing.T) {
 	r := newRig()
@@ -538,7 +538,7 @@ func TestStart_AMadeWorkspaceFallsBackToGitHubWhenOwnerMatches(t *testing.T) {
 	}))
 	t.Cleanup(emptyForge.Close)
 	t.Setenv("CLOUD_FACTORY_HOST", emptyForge.URL)
-	forge.Invalidate()
+	factory.Invalidate()
 
 	ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "valerypetrov", User: "sub-valery"})
 	engineOnce = sync.Once{}

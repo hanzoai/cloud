@@ -17,7 +17,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
@@ -81,7 +81,7 @@ type deskForge struct {
 
 func (f *deskForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	f.asked = append(f.asked, r.Method+" "+strings.TrimPrefix(r.URL.Path, forge.API)+" as "+r.Header.Get("Sudo"))
+	f.asked = append(f.asked, r.Method+" "+strings.TrimPrefix(r.URL.Path, factory.API)+" as "+r.Header.Get("Sudo"))
 	f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer machine" || r.Header.Get("Sudo") != "" {
 		w.WriteHeader(http.StatusNotFound)
@@ -92,7 +92,7 @@ func (f *deskForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"size": 12, "updated_at": "2026-10-04T10:00:00Z"}
 	hub := map[string]any{"name": "webby-ai_intel-hub", "full_name": "acme/webby-ai_intel-hub", "private": true,
 		"default_branch": "main", "clone_url": "https://git.hanzo.test/acme/webby-ai_intel-hub.git", "updated_at": "2026-10-03T10:00:00Z"}
-	switch path := strings.TrimPrefix(r.URL.Path, forge.API); {
+	switch path := strings.TrimPrefix(r.URL.Path, factory.API); {
 	case path == "/orgs/acme/repos":
 		w.Header().Set("X-Total-Count", "2")
 		if r.URL.Query().Get("page") == "1" {
@@ -150,34 +150,34 @@ func servesDesk(t *testing.T) (*deskForge, *desk) {
 	t.Cleanup(srv.Close)
 	d := &desk{email: client.Email{Address: "josh@webby.example", Verified: true, Name: "Josh"}}
 	wasWS, wasSrc, wasMake, wasEnrol, wasEmail := madeWorkspace, madeSource, madeRepo, madeEnrol, madeEmail
-	madeWorkspace = func(org string, create bool) (forge.Workspace, error) {
+	madeWorkspace = func(org string, create bool) (factory.Workspace, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.asked = append(d.asked, org+" make="+strconv.FormatBool(create))
 		if org == "acme" {
-			return forge.Workspace{Owner: "acme", Made: true}, nil
+			return factory.Workspace{Owner: "acme", Made: true}, nil
 		}
-		return forge.Workspace{}, nil
+		return factory.Workspace{}, nil
 	}
-	madeSource = func(context.Context) (*forge.Client, error) { return forge.New(srv.URL, "machine") }
-	madeRepo = func(_ context.Context, m *forge.Client, owner, name, description string) (forge.Repo, error) {
+	madeSource = func(context.Context) (*factory.Client, error) { return factory.New(srv.URL, "machine") }
+	madeRepo = func(_ context.Context, m *factory.Client, owner, name, description string) (factory.Repo, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		if m.Actor() != "" {
 			t.Errorf("a repository was made as %q", m.Actor())
 		}
 		d.made = append(d.made, owner+"/"+name+" "+description)
-		return forge.Repo{Name: name, FullName: owner + "/" + name, Description: description, Private: true, Branch: "main",
+		return factory.Repo{Name: name, FullName: owner + "/" + name, Description: description, Private: true, Branch: "main",
 			Clone: "https://git.hanzo.test/" + owner + "/" + name + ".git"}, nil
 	}
-	madeEnrol = func(_ context.Context, m *forge.Client, owner string, p forge.Person) (forge.Enrolled, error) {
+	madeEnrol = func(_ context.Context, m *factory.Client, owner string, p factory.Person) (factory.Enrolled, error) {
 		d.mu.Lock()
 		defer d.mu.Unlock()
 		d.enrolled = append(d.enrolled, owner+" "+p.Subject+" "+p.Address+" "+p.Name)
 		if d.enrolErr != nil {
-			return forge.Enrolled{}, d.enrolErr
+			return factory.Enrolled{}, d.enrolErr
 		}
-		return forge.Enrolled{Login: "josh", Made: true, Seated: true}, nil
+		return factory.Enrolled{Login: "josh", Made: true, Seated: true}, nil
 	}
 	madeEmail = func(context.Context) (*client.Email, error) {
 		d.mu.Lock()
@@ -271,7 +271,7 @@ func TestSupportModeMakesNothing(t *testing.T) {
 func TestAnAddressHeldElsewhereIsAConflict(t *testing.T) {
 	app := mountAs(t, principal.Person)
 	_, d := servesDesk(t)
-	d.enrolErr = forge.ErrAddressHeld
+	d.enrolErr = factory.ErrAddressHeld
 	if code, body := do(t, app, http.MethodPost, "/v1/git/workspace", "acme", nil); code != http.StatusConflict {
 		t.Fatalf("answered %d %s", code, body)
 	}
@@ -518,7 +518,7 @@ func TestTheEstateMakesItHere(t *testing.T) {
 		if code, body := do(t, app, http.MethodPost, "/v1/git/repos", "hanzo", map[string]any{"name": "svc"}); code != http.StatusCreated {
 			t.Fatalf("estate create: %d %s", code, body)
 		}
-		madeWorkspace = func(string, bool) (forge.Workspace, error) { return forge.Workspace{}, plane.ErrNoPeer }
+		madeWorkspace = func(string, bool) (factory.Workspace, error) { return factory.Workspace{}, plane.ErrNoPeer }
 		if code, body := do(t, app, http.MethodPost, "/v1/git/repos", "acme", map[string]any{"name": "svc"}); code != http.StatusCreated {
 			t.Fatalf("no-peer create: %d %s", code, body)
 		}
@@ -538,7 +538,7 @@ func TestAnUnreadableWorkspaceIsSaid(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 		servesDesk(t)
-		madeWorkspace = func(string, bool) (forge.Workspace, error) { return forge.Workspace{}, errors.New("store down") }
+		madeWorkspace = func(string, bool) (factory.Workspace, error) { return factory.Workspace{}, errors.New("store down") }
 		if code, _ := do(t, app, http.MethodGet, "/v1/git/repos", "acme", nil); code != http.StatusBadGateway {
 			t.Fatalf("answered %d", code)
 		}

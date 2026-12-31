@@ -303,7 +303,7 @@ func (o ops) connect(ctx context.Context, in *connectRequest) (*enrolment, error
 	// Prefer IAM's linked forge identity for the provider (strong proof of the login).
 	login := normalizeLogin(cmp.Or(strings.TrimSpace(in.Login), strings.TrimSpace(in.GithubLogin)))
 	identityVerified := false
-	if l, _, linked, lerr := o.s.State.forge.linkedAccount(ctx, provider, org, userSub); lerr != nil {
+	if l, _, linked, lerr := o.s.State.gitHost.linkedAccount(ctx, provider, org, userSub); lerr != nil {
 		o.s.Log.Warn("authors: linked-account lookup failed", "org", org, "provider", provider, "err", lerr)
 	} else if linked && l != "" {
 		login = normalizeLogin(l)

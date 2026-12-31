@@ -13,7 +13,7 @@ import (
 	"hanzo.ai/cloud/client"
 	iampeer "hanzo.ai/cloud/client/iam"
 	o11ypeer "hanzo.ai/cloud/client/o11y"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -57,8 +57,8 @@ var (
 
 // pass is what one lapse did.
 type pass struct {
-	Barred     []forge.Signer
-	Reinstated []forge.Signer
+	Barred     []factory.Signer
+	Reinstated []factory.Signer
 	// Refused says why the pass left accounts IAM no longer holds able to sign
 	// in: the directory could not be read, or more subjects were absent than one
 	// pass believes.
@@ -166,7 +166,7 @@ func lapse(ctx context.Context) (pass, error) {
 		return p, errors.Join(append(errs, errors.New(p.Refused))...)
 	}
 
-	var gone, absent []forge.Signer
+	var gone, absent []factory.Signer
 	for _, c := range candidates(signers, dir.Users) {
 		l, err := standing(platform, c.Subject)
 		switch {
@@ -214,14 +214,14 @@ func standing(ctx context.Context, sub string) (client.Lapse, error) {
 
 // candidates is the signers whose subject users does not hold, or holds
 // forbidden.
-func candidates(signers []forge.Signer, users []client.DirectoryUser) []forge.Signer {
+func candidates(signers []factory.Signer, users []client.DirectoryUser) []factory.Signer {
 	live := make(map[string]bool, len(users))
 	for _, u := range users {
 		if !u.Forbidden {
 			live[u.ID] = true
 		}
 	}
-	var out []forge.Signer
+	var out []factory.Signer
 	for _, s := range signers {
 		if !live[s.Subject] {
 			out = append(out, s)

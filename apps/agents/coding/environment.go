@@ -39,7 +39,7 @@ const installTimeout = 20 * 60
 // defaultGoPrivate lists Hanzo's private Go module paths so `go test` and
 // `go build` bypass proxy.golang.org and sum.golang.org by default in coding
 // sandboxes without requiring per-codebase configuration.
-const defaultGoPrivate = "github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/hanzo-io/*,github.com/hanzo-js/*,github.com/hanzo-studio/*,github.com/zos-apps/*,github.com/zap-proto/*,github.com/luxdao/*,github.com/luxfi/*,lux.network/*,github.com/zenlm/*,github.com/luxexchange/*,github.com/luxfhe/*,git.hanzo.ai/*,forge.hanzo.ai/*"
+const defaultGoPrivate = "github.com/hanzoai/*,github.com/hanzo-inc/*,github.com/hanzo-io/*,github.com/hanzo-js/*,github.com/hanzo-studio/*,github.com/zos-apps/*,github.com/zap-proto/*,github.com/luxdao/*,github.com/luxfi/*,lux.network/*,github.com/zenlm/*,github.com/luxexchange/*,github.com/luxfhe/*,git.hanzo.ai/*,factory.hanzo.ai/*"
 
 // goPrivateEnv resolves GOPRIVATE and GONOSUMDB for a sandbox run, honoring any
 // explicit values in the codebase's environment and falling back to defaultGoPrivate.

@@ -23,7 +23,7 @@ import (
 	"time"
 
 	upstream "hanzo.ai/ci"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/orm"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -794,7 +794,7 @@ func (m *MemoryRunStore) ListJobs(_ context.Context, org string, runID int64) ([
 // ── Ephemeral hanzo-vm Job Dispatcher & Pure-PQ ZAP Callbacks ─────────────────
 
 // JobSpec is the self-contained specification passed to JobDispatcher to spawn
-// one ephemeral hanzo-vm sandbox Job. Zero Forgejo Actions runner RPC fields.
+// one ephemeral hanzo-vm sandbox Job. Zero legacy Actions runner RPC fields.
 type JobSpec struct {
 	Org            string            `json:"org"`
 	Repo           string            `json:"repo"`
@@ -902,7 +902,7 @@ func (d *HanzoVMJobDispatcher) Dispatch(ctx context.Context, spec JobSpec) (stri
 
 // BuildHanzoVMJobManifest compiles a JobSpec into a hardened ephemeral batch/v1
 // Job manifest pinned to RuntimeClassName "vm" (handler hanzo-vm) and Pure-PQ
-// ZAP status/log callbacks (0x82/0x84), with zero Forgejo runner RPC env vars.
+// ZAP status/log callbacks (0x82/0x84), with zero legacy runner RPC env vars.
 func BuildHanzoVMJobManifest(spec JobSpec) (*unstructured.Unstructured, error) {
 	normOrg, normRepo, err := normalizeOrgRepo(spec.Org, spec.Repo)
 	if err != nil {
@@ -1250,7 +1250,7 @@ func WithCallbackZAPURL(zapURL string) NativeEngineOption {
 	}
 }
 
-// NativeEngine orchestrates Forgejo-free native CI workflows: parsing hanzo.yml,
+// NativeEngine orchestrates standalone native CI workflows: parsing hanzo.yml,
 // persisting CIRun/CIJob DAG state via RunStore (hanzo.ai/orm), dispatching ready
 // jobs to ephemeral hanzo-vm sandboxes, and advancing the DAG on Pure-PQ ZAP
 // callbacks.
@@ -1609,7 +1609,7 @@ func (e *NativeEngine) HandleZAPCallback(ctx context.Context, raw []byte) ([]byt
 }
 
 // ListRunsByRef returns the canonical *upstream.Executions runs view for
-// (org, repo, ref) directly from NativeEngine without dialing external Forgejo.
+// (org, repo, ref) directly from NativeEngine without dialing external Factory.
 func (e *NativeEngine) ListRunsByRef(ctx context.Context, org, repo, ref string) (*upstream.Executions, error) {
 	if e == nil || e.store == nil {
 		return nil, errors.New("ci native: run store is not configured")
@@ -2116,14 +2116,14 @@ func nativeJobDetail(j *CIJob) JobDetail {
 }
 
 func nativeVerdict(run *CIRun, jobs []*CIJob) string {
-	fr := forge.Run{
+	fr := factory.Run{
 		ID:         run.RunID,
 		Status:     run.Status,
 		Conclusion: run.Conclusion,
 	}
-	fjobs := make([]forge.Job, 0, len(jobs))
+	fjobs := make([]factory.Job, 0, len(jobs))
 	for _, j := range jobs {
-		fjobs = append(fjobs, forge.Job{
+		fjobs = append(fjobs, factory.Job{
 			ID:         j.JobID,
 			Run:        j.RunID,
 			Name:       j.Name,
@@ -2131,7 +2131,7 @@ func nativeVerdict(run *CIRun, jobs []*CIJob) string {
 			Conclusion: j.Conclusion,
 		})
 	}
-	return forge.Verdict([]forge.Run{fr}, [][]forge.Job{fjobs})
+	return factory.Verdict([]factory.Run{fr}, [][]factory.Job{fjobs})
 }
 
 func buildNativeRunDetail(run *CIRun, jobs []*CIJob) RunDetail {

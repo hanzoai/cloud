@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"zap-proto.io/zip"
 )
 
@@ -192,7 +192,7 @@ func TestSyncListPaginationBeforeNatives(t *testing.T) {
 		mu    sync.Mutex
 		paths []string
 	)
-	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		paths = append(paths, r.URL.Path)
 		mu.Unlock()
@@ -294,7 +294,7 @@ func TestSyncListPaginationBeforeNatives(t *testing.T) {
 // GET /v1/sync past nativesTimeout: the endpoint returns 200 with stored sync
 // metadata cleanly within the timeout budget.
 func TestSyncListBoundedOnSlowForge(t *testing.T) {
-	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-time.After(6 * time.Second):
 			w.WriteHeader(http.StatusOK)

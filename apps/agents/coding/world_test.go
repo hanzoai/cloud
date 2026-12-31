@@ -20,8 +20,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/factory"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -72,7 +72,7 @@ func (b *shelf) Write(_ context.Context, org, owner string) (string, error) {
 	}
 	for o, n := range b.m {
 		if n == owner && o != org {
-			return "", forge.ErrExists
+			return "", factory.ErrExists
 		}
 	}
 	b.m[org] = owner
@@ -91,7 +91,7 @@ func newWorld(t *testing.T, held ...string) *world {
 		w.repos["hanzoai/"+h] = &wrepo{private: true}
 	}
 
-	srv := forgetest.Serve(t, http.HandlerFunc(w.forge))
+	srv := factorytest.Serve(t, http.HandlerFunc(w.forge))
 	t.Cleanup(srv.Close)
 	w.host = strings.TrimPrefix(srv.URL, "http://")
 	// GitHub knows no repository here, so nothing is read from the real one.
@@ -101,14 +101,14 @@ func newWorld(t *testing.T, held ...string) *world {
 	githubAPI = gh.URL
 	t.Cleanup(func() { githubAPI = wasAPI })
 	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 
 	t.Setenv("ZIP_RUNTIME_DIR", socketDir(t))
 	kms := zip.New(zip.Config{AppName: "kms", DisableStartupMessage: true})
 	kms.Post("/kms/get", func(_ context.Context, in *client.SecretIn) (*client.Secret, error) {
 		switch in.Ref {
-		case forge.HostKeyRef:
+		case factory.HostKeyRef:
 			return &client.Secret{Value: []byte("git.test ssh-ed25519 AAAAPINNED")}, nil
 		}
 		return nil, zip.ErrNotFound("no such secret")
@@ -143,7 +143,7 @@ func newWorld(t *testing.T, held ...string) *world {
 
 	// The project store, down to the answers admission reads: whether the org
 	// holds a slug, a 409 — never a renumbered success — for one it does, and
-	// the org's workspace, made on first need by the real forge.Provision
+	// the org's workspace, made on first need by the real factory.Provision
 	// against the stand-in forge.
 	project := zip.New(zip.Config{AppName: "project", DisableStartupMessage: true})
 	project.Post("/projects/ownership", func(ctx context.Context, in *client.OwnerIn) (*client.Ownership, error) {
@@ -171,16 +171,16 @@ func newWorld(t *testing.T, held ...string) *world {
 		if lie != nil {
 			return lie, nil
 		}
-		var ws forge.Workspace
+		var ws factory.Workspace
 		var err error
 		if in.Make {
-			m, merr := forge.New(srv.URL, forgetest.Token)
+			m, merr := factory.New(srv.URL, factorytest.Token)
 			if merr != nil {
 				return nil, merr
 			}
-			ws, err = forge.Provision(ctx, m.Machine(), w.book, org)
+			ws, err = factory.Provision(ctx, m.Machine(), w.book, org)
 		} else {
-			ws, err = forge.Find(ctx, w.book, org)
+			ws, err = factory.Find(ctx, w.book, org)
 		}
 		if err != nil {
 			return nil, err
@@ -204,11 +204,11 @@ func newWorld(t *testing.T, held ...string) *world {
 func (w *world) forge(rw http.ResponseWriter, r *http.Request) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	if r.Header.Get("Authorization") != forgetest.Bearer {
+	if r.Header.Get("Authorization") != factorytest.Bearer {
 		rw.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	path := strings.TrimPrefix(r.URL.Path, forge.API)
+	path := strings.TrimPrefix(r.URL.Path, factory.API)
 	sudo := r.Header.Get("Sudo")
 	w.sudo = append(w.sudo, r.Method+" "+path+" as "+sudo)
 	repo := func(key string) map[string]any {

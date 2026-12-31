@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/factory"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/kit"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
@@ -58,15 +58,15 @@ type peers struct {
 
 // serveForge stands up a fake forge and points this process's client at it.
 //
-// It answers on loopback, which forge.New exempts from its https rule, so the
+// It answers on loopback, which factory.New exempts from its https rule, so the
 // production client — machine token, Sudo header, /v1 prefix and all — is the
 // thing under test rather than a stand-in for it.
 func serveForge(t *testing.T, p *peers) {
 	t.Helper()
-	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p.asked = append(p.asked, r.Method+" "+r.URL.Path)
 		p.sudo = append(p.sudo, r.Header.Get("Sudo"))
-		if r.Header.Get("Authorization") != forgetest.Bearer {
+		if r.Header.Get("Authorization") != factorytest.Bearer {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
@@ -102,8 +102,8 @@ func serveForge(t *testing.T, p *peers) {
 	// this. The held credential is dropped either side so no test is answered by
 	// the Factory another one stood up.
 	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 }
 
 func servePeers(t *testing.T, p *peers) {
@@ -141,7 +141,7 @@ func servePeers(t *testing.T, p *peers) {
 		}, zip.WithOperationID(client.AgentsTargetGate))
 
 	// KMS holds no Factory credential: Hanzo Factory is reached as the deployment's IAM
-	// identity (forgetest). It is still a real peer on a real socket, for the host
+	// identity (factorytest). It is still a real peer on a real socket, for the host
 	// key pin the client reads beside the credential, which it does not hold.
 	kmsApp := zip.New(zip.Config{AppName: "kms", DisableStartupMessage: true})
 	kmsApp.Post("/kms/get",
@@ -189,7 +189,7 @@ func waitListening(t *testing.T, app string) {
 func planeDispatcher(run *fakeRunner) Dispatcher {
 	return Dispatcher{
 		Sessions: planeSessions{}, PR: planePR{}, Runner: run,
-		CloneURL: forgeCloneURL, VerifyRef: forgeVerifyRef, TargetGate: planeTargetGate,
+		CloneURL: factoryCloneURL, VerifyRef: factoryVerifyRef, TargetGate: planeTargetGate,
 	}
 }
 

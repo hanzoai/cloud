@@ -17,7 +17,7 @@ apps/agents apps/graph
 apps/agents apps/security/detect
 apps/agents apps/tools
 apps/agents apps/transport
-apps/agents forge
+apps/agents factory
 apps/agents harness/planetest
 apps/agents harness/sqltest
 apps/agents internal/aimodel
@@ -114,7 +114,7 @@ apps/dataset manifest
 apps/dataset openapi
 apps/dataset tenant
 apps/deploy apps/iam
-apps/deploy forge
+apps/deploy factory
 apps/deploy k8s
 apps/destination apps/event
 apps/destination apps/kms
@@ -152,7 +152,7 @@ apps/edge harness/sqltest
 apps/edge internal/host
 apps/git apps/provider
 apps/git contract
-apps/git forge
+apps/git factory
 apps/git harness/sqltest
 apps/git internal/gitcred
 apps/git manifest
@@ -236,7 +236,7 @@ apps/platform apps/git
 apps/platform apps/git/objects
 apps/platform apps/iam
 apps/platform apps/security/sbom
-apps/platform forge
+apps/platform factory
 apps/platform harness/planetest
 apps/platform harness/sqltest
 apps/platform internal/escrow
@@ -260,7 +260,7 @@ apps/projects apps/provider
 apps/projects apps/sites
 apps/projects apps/sites/cloudflare
 apps/projects apps/template
-apps/projects forge
+apps/projects factory
 apps/projects harness/planetest
 apps/projects harness/sqltest
 apps/projects internal/escrow
@@ -272,7 +272,7 @@ apps/prompt harness/sqltest
 apps/provider apps/event
 apps/provider apps/kms
 apps/provider datastore
-apps/provider forge
+apps/provider factory
 apps/provider harness/planetest
 apps/provider harness/sqltest
 apps/provider internal/aimodel
@@ -338,12 +338,12 @@ apps/social internal/migratetest
 apps/space internal/fare
 apps/studio internal/aimodel
 apps/sync apps/projects
-apps/sync forge
+apps/sync factory
 apps/sync harness/sqltest
 apps/sync internal/gitcred
 apps/task apps/account
 apps/task apps/tools
-apps/task forge
+apps/task factory
 apps/task harness/sqltest
 apps/task internal/manifesttest
 apps/task internal/migratetest

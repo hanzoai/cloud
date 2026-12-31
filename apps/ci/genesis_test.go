@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 )
@@ -26,7 +26,7 @@ func TestDependenciesTriggerOnceWaitForInflightAndRecover(t *testing.T) {
 	var inflight atomic.Bool
 	inflight.Store(true)
 
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if strings.HasSuffix(r.URL.Path, "/actions/runs") {
 			status := "completed"
@@ -49,9 +49,9 @@ func TestDependenciesTriggerOnceWaitForInflightAndRecover(t *testing.T) {
 		depEvs   []*client.ProductEvent
 	)
 	st := state{
-		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
-		now:       func() time.Time { return now },
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		stores:      cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:         func() time.Time { return now },
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 		emitEvent: func(_ context.Context, ev *client.ProductEvent) (*client.ProductEventDelivered, error) {
 			if ev.Name == EventNameDependencySatisfied {
 				if failAuto.Load() {
@@ -175,7 +175,7 @@ func TestGenesisLedgerSixStatesAttestationsAndProvenance(t *testing.T) {
 		merged    atomic.Bool
 		forgeDown atomic.Bool
 	)
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		if forgeDown.Load() {
 			http.Error(w, `{"message":"upstream unavailable"}`, http.StatusBadGateway)
 			return
@@ -215,9 +215,9 @@ func TestGenesisLedgerSixStatesAttestationsAndProvenance(t *testing.T) {
 	})
 
 	st := state{
-		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
-		now:       func() time.Time { return now },
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		stores:      cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:         func() time.Time { return now },
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 		emitEvent: func(context.Context, *client.ProductEvent) (*client.ProductEventDelivered, error) {
 			return &client.ProductEventDelivered{Matched: 0}, nil
 		},
@@ -371,7 +371,7 @@ func TestGenesisLedgerSixStatesAttestationsAndProvenance(t *testing.T) {
 	}
 }
 
-// A commit qualifies as forge.Counted judges it: every workflow on every ref,
+// A commit qualifies as factory.Counted judges it: every workflow on every ref,
 // its latest run not superseded. A superseded run's cancel neither blocks the
 // commit nor qualifies it; a plain cancel, or a red run on another ref, blocks.
 func TestQualificationPassesOverSupersededRuns(t *testing.T) {

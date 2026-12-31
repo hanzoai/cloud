@@ -172,12 +172,12 @@ two run before the mint so a mint failure loses neither. Proof:
 GitHub runs none of cloud's workflows; Hanzo Factory runs them for a pull request it
 holds. `gate.go`: a GitHub `pull_request` event or a Factory `push` of the branch has
 Hanzo Factory hold the same proposal (`gateOpen`); every Factory job delivery
-(`forge_webhook.go`) writes the status `hanzo/ci` to the commit as the App, linked to
+(`factory_webhook.go`) writes the status `hanzo/ci` to the commit as the App, linked to
 its run (`gateJob`). Green is proven (`judge`); a fork is never held on Hanzo Factory and
 gets an error status; the status is not a required check. A run Hanzo Factory marks
 `superseded_by` (a newer run of its ref cancelled its queued jobs) never stands for its
-key in `forge.Counted`: the newest run not superseded speaks, and a superseded run
-counts only for a job of it that ran and did not pass (`forge.Speaks`), so it can fail
+key in `factory.Counted`: the newest run not superseded speaks, and a superseded run
+counts only for a job of it that ran and did not pass (`factory.Speaks`), so it can fail
 the commit, never pass it, and its cancel is never "error". Only the newest superseded
 run of a key is read; a pass beside an older one left unread is pending, not success,
 unless that one is a first attempt Hanzo Factory never started (no job of it ran).

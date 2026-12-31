@@ -30,7 +30,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	providerpeer "hanzo.ai/cloud/client/provider"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
@@ -1059,15 +1059,15 @@ var (
 )
 
 // inEstate reports whether org is one Hanzo Factory's closed table names
-// (forge.Owner): the estate's own orgs, whose builds are the fabric's and are
+// (factory.Owner): the estate's own orgs, whose builds are the fabric's and are
 // handed its credentials. Every other org is a customer.
 //
-// The org goes through namespace.Sanitize first because forge.Owner folds case
+// The org goes through namespace.Sanitize first because factory.Owner folds case
 // and this answer must not. IAM orgs are byte-exact, so `Hanzo` is a tenant of
 // its own and not the estate; Sanitize is the identity on a clean slug and gives
 // any other spelling a hashed suffix, so only the table's own spelling matches.
 func inEstate(org string) bool {
-	_, err := forge.Owner(namespace.Sanitize(org))
+	_, err := factory.Owner(namespace.Sanitize(org))
 	return err == nil
 }
 
@@ -1099,23 +1099,23 @@ func laneOf(org string, staff bool) lane {
 	return customer
 }
 
-// factory is the deployment's Factory client.
-var factory = func(ctx context.Context) (*forge.Client, error) { return forge.Dial(ctx, cloud.KMSPeer{}) }
+// factoryDial is the deployment's Factory client.
+var factoryDial = func(ctx context.Context) (*factory.Client, error) { return factory.Dial(ctx, cloud.KMSPeer{}) }
 
 // factoryCommit asks Hanzo Factory whether ref is one owner/name publishes from
-// (forge.Client.Published) and answers the commit it names now. "" is no: the
+// (factory.Client.Published) and answers the commit it names now. "" is no: the
 // Factory's no with a nil error, and no client, a refusal and a timeout with the
 // error that says which.
 func factoryCommit(ctx context.Context, owner, name, ref string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, grantBudget)
 	defer cancel()
-	c, err := factory(ctx)
+	c, err := factoryDial(ctx)
 	if err != nil {
 		return "", err
 	}
 	commit, err := c.Published(ctx, owner, name, ref)
-	if errors.Is(err, forge.ErrCredentialRejected) {
-		forge.Invalidate()
+	if errors.Is(err, factory.ErrCredentialRejected) {
+		factory.Invalidate()
 	}
 	if err != nil {
 		return "", err

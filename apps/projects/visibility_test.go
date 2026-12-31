@@ -22,10 +22,10 @@ import (
 
 	"golang.org/x/oauth2"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -73,8 +73,8 @@ type repo struct {
 
 func newForgery(t *testing.T) *forgery {
 	t.Helper()
-	f := &forgery{repos: map[string]*repo{}, token: forgetest.Token}
-	f.Server = forgetest.Serve(t, http.HandlerFunc(f.serve))
+	f := &forgery{repos: map[string]*repo{}, token: factorytest.Token}
+	f.Server = factorytest.Serve(t, http.HandlerFunc(f.serve))
 	t.Cleanup(f.Server.Close)
 	return f
 }
@@ -327,7 +327,7 @@ func (f *forgery) asked() int {
 // ── the deployment ───────────────────────────────────────────────────────────
 
 // vault is the deployment's KMS. It holds no Factory credential: the client mints
-// one for the process's IAM workload identity (forgetest), never reading a field,
+// one for the process's IAM workload identity (factorytest), never reading a field,
 // an env file, a request or a stored secret.
 type vault struct{}
 
@@ -1795,14 +1795,14 @@ func TestTheAuditSkipsAnAbsentWorkloadIdentityWithoutWarningSpam(t *testing.T) {
 			store: mounted.State.store,
 			// The stand's mint, counted: no projected assertion is no identity,
 			// and one projected is exchanged for the stand's token.
-			forge: &forge.Source{WorkloadToken: func(context.Context, string, string) (*oauth2.Token, error) {
+			forge: &factory.Source{WorkloadToken: func(context.Context, string, string) (*oauth2.Token, error) {
 				mu.Lock()
 				mints++
 				mu.Unlock()
 				if _, err := os.ReadFile(assertion); err != nil {
 					return nil, err
 				}
-				return &oauth2.Token{AccessToken: forgetest.Token, Expiry: time.Now().Add(time.Hour)}, nil
+				return &oauth2.Token{AccessToken: factorytest.Token, Expiry: time.Now().Add(time.Hour)}, nil
 			}},
 		}
 		sCopy.KMS = vault{}

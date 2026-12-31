@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
@@ -72,7 +72,7 @@ const retryFloor = 5 * time.Second
 var door struct {
 	sync.Mutex
 	image  string
-	forge  forge.Authority
+	forge  factory.Authority
 	at     time.Time     // when forge was answered
 	asking chan struct{} // closed when the ask in flight ends; nil when none is
 	retry  time.Time     // no ask before this, after a failure
@@ -103,7 +103,7 @@ func (k *k8sClient) bindForge(ctx context.Context) error {
 			door.Unlock()
 			// The ask is the deployment's, not this launch's: a caller that gives
 			// up does not fail it for the launches waiting on it.
-			a, err := forge.Discover(context.WithoutCancel(ctx), nil, forgeHost, iamOrigin())
+			a, err := factory.Discover(context.WithoutCancel(ctx), nil, forgeHost, iamOrigin())
 			door.Lock()
 			door.asking = nil
 			close(done)
@@ -310,7 +310,7 @@ func (k *k8sClient) bindIdentity(ctx context.Context, secrets []solveSecret, pus
 }
 
 // held is what bindForge last bound: the mint image and Hanzo Factory's answer.
-func held() (string, forge.Authority) {
+func held() (string, factory.Authority) {
 	door.Lock()
 	defer door.Unlock()
 	return door.image, door.forge

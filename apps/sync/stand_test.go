@@ -21,7 +21,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -231,10 +231,10 @@ func newHost(t *testing.T) *host {
 // ── the stand-in forge ───────────────────────────────────────────────────────
 
 // forgeToken is the machine credential the stand accepts: the JWT its IAM mints
-// for this process's workload identity (forgetest). A test asserts it arrives on
+// for this process's workload identity (factorytest). A test asserts it arrives on
 // the git push too, which is the only proof that the credential really travels
 // by env-injected header and not by luck.
-const forgeToken = forgetest.Token
+const forgeToken = factorytest.Token
 
 // stand is a git host that ALSO answers Hanzo Factory REST calls this client makes, on
 // the same origin — create a repository, read one, list them, point HEAD, set
@@ -296,7 +296,7 @@ func newStand(t *testing.T, owner string) *stand {
 	t.Helper()
 	s := &stand{host: &host{t: t, root: t.TempDir()}, owner: owner}
 	gitSide := s.gitHandler()
-	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			s.rest(w, r)
 			return

@@ -41,7 +41,7 @@ func providerForHost(host string) string {
 //     hanzo.json on the repo's DEFAULT branch containing their per-author verify
 //     code; fetching it from Hanzo Factory's raw host proves default-branch control
 //     (i.e. push/admin rights) without any OAuth scope.
-type forge interface {
+type gitHost interface {
 	// linkedAccount returns the caller's linked Factory login + OAuth token from IAM for
 	// `provider`. ok=false (no error) when none is linked or IAM is unconfigured — the
 	// caller then falls back to the file method. An error is a genuine IAM failure.
@@ -54,17 +54,17 @@ type forge interface {
 	fetchFile(ctx context.Context, host, owner, repo, branch, path string) ([]byte, error)
 }
 
-// httpForge is the production identity binding. It talks to IAM (for the linked
+// httpGitHost is the production identity binding. It talks to IAM (for the linked
 // account) using cloud's Hanzo IAM MLDSA65 OAuth2 client_credentials machine
 // identity (iam.Machine()), and to Hanzo Factory public APIs + raw hosts directly.
-type httpForge struct {
+type httpGitHost struct {
 	iamBase   string             // e.g. http://cloud:8000 (IAM linked-accounts host)
 	iamTokens oauth2.TokenSource // cloud's own IAM MLDSA65 client_credentials token source; nil when unconfigured
 	http      *http.Client
 }
 
-func newGitHubClient(iamBase string, iamTokens oauth2.TokenSource) *httpForge {
-	return &httpForge{
+func newGitHubClient(iamBase string, iamTokens oauth2.TokenSource) *httpGitHost {
+	return &httpGitHost{
 		iamBase:   strings.TrimRight(strings.TrimSpace(iamBase), "/"),
 		iamTokens: iamTokens,
 		http:      &http.Client{Timeout: 15 * time.Second},
@@ -76,7 +76,7 @@ func newGitHubClient(iamBase string, iamTokens oauth2.TokenSource) *httpForge {
 // identity; we select the requested provider and return its login + access token.
 // When IAM is unconfigured OR the user has no such link, ok=false steers verify to
 // the file method (never an error, so a partial deploy still verifies via hanzo.json).
-func (g *httpForge) linkedAccount(ctx context.Context, provider, org, userSub string) (string, string, bool, error) {
+func (g *httpGitHost) linkedAccount(ctx context.Context, provider, org, userSub string) (string, string, bool, error) {
 	if g.iamBase == "" || g.iamTokens == nil || userSub == "" {
 		return "", "", false, nil
 	}
@@ -144,7 +144,7 @@ func (g *httpForge) linkedAccount(ctx context.Context, provider, org, userSub st
 
 // repoAdmin queries Hanzo Factory API (GitHub or GitLab, dispatched on host) for the
 // token's permission on owner/repo.
-func (g *httpForge) repoAdmin(ctx context.Context, host, token, owner, repo string) (bool, error) {
+func (g *httpGitHost) repoAdmin(ctx context.Context, host, token, owner, repo string) (bool, error) {
 	if token == "" {
 		return false, nil
 	}
@@ -155,7 +155,7 @@ func (g *httpForge) repoAdmin(ctx context.Context, host, token, owner, repo stri
 }
 
 // githubRepoAdmin: GitHub API GET /repos/{owner}/{repo} → permissions.admin/push.
-func (g *httpForge) githubRepoAdmin(ctx context.Context, token, owner, repo string) (bool, error) {
+func (g *httpGitHost) githubRepoAdmin(ctx context.Context, token, owner, repo string) (bool, error) {
 	u := fmt.Sprintf("https://api.github.com/repos/%s/%s", url.PathEscape(owner), url.PathEscape(repo))
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
@@ -196,7 +196,7 @@ func (g *httpForge) githubRepoAdmin(ctx context.Context, token, owner, repo stri
 // permissions.{project_access,group_access}.access_level ≥ 30 (Developer) proves
 // write control; ≥ 40 (Maintainer) is admin. We require ≥ 30 (push), mirroring
 // GitHub's admin-OR-push rule.
-func (g *httpForge) gitlabRepoAdmin(ctx context.Context, token, owner, repo string) (bool, error) {
+func (g *httpGitHost) gitlabRepoAdmin(ctx context.Context, token, owner, repo string) (bool, error) {
 	id := url.PathEscape(owner + "/" + repo) // GitLab wants the URL-encoded full path
 	u := "https://gitlab.com/api/v4/projects/" + id
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
@@ -240,7 +240,7 @@ func (g *httpForge) gitlabRepoAdmin(ctx context.Context, token, owner, repo stri
 
 // fetchFile pulls a file off Hanzo Factory's raw host (GitHub or GitLab, dispatched on
 // host). 404 → (nil, nil) "not present".
-func (g *httpForge) fetchFile(ctx context.Context, host, owner, repo, branch, path string) ([]byte, error) {
+func (g *httpGitHost) fetchFile(ctx context.Context, host, owner, repo, branch, path string) ([]byte, error) {
 	var u string
 	if providerForHost(host) == ProviderGitLab {
 		// GitLab raw: https://gitlab.com/{owner}/{repo}/-/raw/{branch}/{path}

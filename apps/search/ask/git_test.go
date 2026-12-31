@@ -12,22 +12,22 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
 // twelveRepos is an inventory of 12 repositories totalling 48 MiB, which is what
 // the wired-domain test asserts the advisor states.
-func twelveRepos() []forge.Repo {
-	out := make([]forge.Repo, 0, 12)
+func twelveRepos() []factory.Repo {
+	out := make([]factory.Repo, 0, 12)
 	for i := range 12 {
-		out = append(out, forge.Repo{Name: "r" + string(rune('a'+i)), Size: 4096, UpdatedAt: time.Now()})
+		out = append(out, factory.Repo{Name: "r" + string(rune('a'+i)), Size: 4096, UpdatedAt: time.Now()})
 	}
 	return out
 }
 
 // figuresOf reads the rollup for one org against a fixed inventory.
-func figuresOf(t *testing.T, repos []forge.Repo) map[string]client.Figure {
+func figuresOf(t *testing.T, repos []factory.Repo) map[string]client.Figure {
 	t.Helper()
 	stubInventory(t, byRepo{"acme": repos})
 	out, err := gitFigures(cloud.For(context.Background(), "acme"), &client.FiguresIn{})
@@ -46,7 +46,7 @@ func figuresOf(t *testing.T, repos []forge.Repo) map[string]client.Figure {
 // much of it moved this month, what did we touch last.
 func TestGitFiguresRollup(t *testing.T) {
 	now := time.Now()
-	got := figuresOf(t, []forge.Repo{
+	got := figuresOf(t, []factory.Repo{
 		{Name: "cloud", Size: 51200, UpdatedAt: now.Add(-2 * time.Hour)},         // 50 MiB, today
 		{Name: "universe", Size: 1024, UpdatedAt: now.Add(-10 * 24 * time.Hour)}, // 1 MiB, this month
 		{Name: "attic", Size: 512, UpdatedAt: now.Add(-400 * 24 * time.Hour)},    // half a MiB, long ago
@@ -91,10 +91,10 @@ func TestGitFiguresEmptyOrgIsAnAnswer(t *testing.T) {
 func TestGitFiguresAnonymousIsRefused(t *testing.T) {
 	prev := inventory
 	reached := false
-	inventory = func(context.Context) ([]forge.Repo, error) { reached = true; return nil, nil }
+	inventory = func(context.Context) ([]factory.Repo, error) { reached = true; return nil, nil }
 	t.Cleanup(func() { inventory = prev })
 
-	if _, err := forgeRepos(context.Background()); err == nil {
+	if _, err := factoryRepos(context.Background()); err == nil {
 		t.Fatal("an anonymous rollup was answered")
 	}
 	if reached {
@@ -103,17 +103,17 @@ func TestGitFiguresAnonymousIsRefused(t *testing.T) {
 }
 
 // TestForgeReposRefusesAnUnmappedTenant pins the first of the two tenancy
-// controls. An IAM org reaches Hanzo Factory namespace ONLY through forge.Owner's
+// controls. An IAM org reaches Hanzo Factory namespace ONLY through factory.Owner's
 // closed table — never by being spelled like one — and it is refused before a
 // credential is spent on it. The second control is the sudo actor, which
 // forge/tree_test.go pins at the wire.
 func TestForgeReposRefusesAnUnmappedTenant(t *testing.T) {
 	for _, org := range []string{"hanzoai", "acme", "admin"} {
-		_, err := forgeRepos(cloud.For(context.Background(), org))
+		_, err := factoryRepos(cloud.For(context.Background(), org))
 		if err == nil {
 			t.Fatalf("org %q reached Hanzo Factory", org)
 		}
-		if !errors.Is(err, forge.ErrNoOwner) {
+		if !errors.Is(err, factory.ErrNoOwner) {
 			t.Fatalf("org %q was refused as %v, want ErrNoOwner", org, err)
 		}
 	}

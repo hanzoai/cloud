@@ -12,8 +12,8 @@ package git
 // repository it holds.
 //
 // Two controls decide what a caller reads, and neither backs the other up
-// ([forgeFor]). The NAMESPACE must be one the caller's org owns: one Hanzo Factory's
-// closed table names for it (forge.Org — hanzo owns hanzoai, hanzo-inc and the
+// ([factoryFor]). The NAMESPACE must be one the caller's org owns: one Hanzo Factory's
+// closed table names for it (factory.Org — hanzo owns hanzoai, hanzo-inc and the
 // estate's other namespaces), or the workspace the platform made for it. And the
 // read is the caller's own Factory login, so Hanzo Factory's ACL decides what comes
 // back. A SuperAdmin may name any namespace; Hanzo Factory's ACL still applies.
@@ -26,7 +26,7 @@ import (
 	"strings"
 
 	"golang.org/x/sync/errgroup"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
 )
@@ -41,10 +41,10 @@ func place(repo string) (owner, name string, ok bool) {
 	return owner, name, true
 }
 
-// forgeFor is Hanzo Factory as the caller, for repositories under the owners named:
+// factoryFor is Hanzo Factory as the caller, for repositories under the owners named:
 // refused 403, before Hanzo Factory is asked, when one is not a namespace the
 // caller's org owns.
-func forgeFor(ctx context.Context, t tenant, owners ...string) (*forge.Client, error) {
+func factoryFor(ctx context.Context, t tenant, owners ...string) (*factory.Client, error) {
 	if !principal.SuperFrom(ctx) {
 		for _, owner := range owners {
 			if !owns(t.org, owner) {
@@ -58,22 +58,22 @@ func forgeFor(ctx context.Context, t tenant, owners ...string) (*forge.Client, e
 // owns reports whether the IAM org owns Hanzo Factory namespace owner: by the
 // forge's closed table, or as the workspace the platform made for it.
 func owns(org, owner string) bool {
-	if o, err := forge.Org(owner); err == nil {
+	if o, err := factory.Org(owner); err == nil {
 		return strings.EqualFold(o, org)
 	}
-	home, err := forgeHome(org)
+	home, err := factoryHome(org)
 	return err == nil && strings.EqualFold(home, owner)
 }
 
 // namespaces are Hanzo Factory namespaces the org owns, its home first: the
 // closed table's, or the one workspace the platform made for it.
 func namespaces(org string) []string {
-	home, err := forgeHome(org)
+	home, err := factoryHome(org)
 	if err != nil {
 		return nil
 	}
 	out := []string{home}
-	for _, ns := range forge.Namespaces(org) {
+	for _, ns := range factory.Namespaces(org) {
 		if !slices.Contains(out, ns) {
 			out = append(out, ns)
 		}
@@ -83,8 +83,8 @@ func namespaces(org string) []string {
 
 // homeView is Hanzo Factory repository in this surface's shape, named by the
 // coordinate every other op takes: owner/name.
-func homeView(org string, r forge.Repo, branches []string) repoView {
-	v := forgeView(org, r, branches)
+func homeView(org string, r factory.Repo, branches []string) repoView {
+	v := factoryView(org, r, branches)
 	if r.FullName != "" {
 		v.Name = r.FullName
 	}
@@ -123,7 +123,7 @@ func (o ops) listHome(ctx context.Context, in *forgeQuery) (*repoList, error) {
 	if len(scope) == 0 {
 		return &repoList{Data: []repoView{}}, nil
 	}
-	m, err := forgeFor(ctx, t, scope...)
+	m, err := factoryFor(ctx, t, scope...)
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +133,7 @@ func (o ops) listHome(ctx context.Context, in *forgeQuery) (*repoList, error) {
 	for i, owner := range scope {
 		g.Go(func() error {
 			repos, err := m.Repos(gctx, owner)
-			if errors.Is(err, forge.ErrUnknownActor) {
+			if errors.Is(err, factory.ErrUnknownActor) {
 				// A namespace this person is not given on Hanzo Factory holds nothing
 				// they can read; the other namespaces still answer.
 				return nil

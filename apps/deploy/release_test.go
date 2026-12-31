@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 // The release train of hanzo-inc/cloud as the fake forge holds it: v8.5.1129 is
@@ -56,7 +56,7 @@ func trainForge(t *testing.T) *atomic.Int64 {
 			return
 		}
 		enc := json.NewEncoder(w)
-		p := strings.TrimPrefix(r.URL.Path, forge.API+"/repos/hanzo-inc/cloud")
+		p := strings.TrimPrefix(r.URL.Path, factory.API+"/repos/hanzo-inc/cloud")
 		switch {
 		case p == "/git/commits/HEAD":
 			_ = enc.Encode(map[string]any{"sha": shaMain})
@@ -119,8 +119,8 @@ func trainForge(t *testing.T) *atomic.Int64 {
 	}))
 	t.Cleanup(srv.Close)
 	prev := releaseForge
-	releaseForge = func(context.Context) (*forge.Client, error) {
-		c, err := forge.New(srv.URL, "tok")
+	releaseForge = func(context.Context) (*factory.Client, error) {
+		c, err := factory.New(srv.URL, "tok")
 		if err != nil {
 			return nil, err
 		}
@@ -173,7 +173,7 @@ func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 		t.Fatalf("versions = %v, want the three newest, newest first, and no rc", tags)
 	}
 	v1131, v1130, v1129 := out.Versions[0], out.Versions[1], out.Versions[2]
-	if v1131.State != forge.Failed || len(v1131.Smoked) != 0 || v1131.Pinned || v1131.Live || v1131.Run != 17654 {
+	if v1131.State != factory.Failed || len(v1131.Smoked) != 0 || v1131.Pinned || v1131.Live || v1131.Run != 17654 {
 		t.Fatalf("v8.5.1131 = %+v", v1131)
 	}
 	if len(v1131.Failed) != 2 || v1131.Failed[1].Name != "image" || strings.Join(v1131.Failed[1].Failing, "|") != "##[error]go mod download: 403" {
@@ -183,10 +183,10 @@ func TestReleaseSaysWhereTheTrainStopped(t *testing.T) {
 		strings.Join(v1130.Failed[1].Failing, "|") != "--- FAIL: TestRecord (0.02s)|FAIL\tgithub.com/hanzoai/cloud\t9.1s" {
 		t.Fatalf("v8.5.1130 failed = %+v", v1130.Failed)
 	}
-	if !v1129.Pinned || !v1129.Live || v1129.State != forge.Passed || len(v1129.Smoked) != 1 || v1129.Smoked[0] != digest {
+	if !v1129.Pinned || !v1129.Live || v1129.State != factory.Passed || len(v1129.Smoked) != 1 || v1129.Smoked[0] != digest {
 		t.Fatalf("v8.5.1129 = %+v", v1129)
 	}
-	if out.Head.Commit != shaMain || out.Head.State != forge.Failed || len(out.Head.Failed) != 1 || out.Head.Failed[0].Name != "review" {
+	if out.Head.Commit != shaMain || out.Head.State != factory.Failed || len(out.Head.Failed) != 1 || out.Head.Failed[0].Name != "review" {
 		t.Fatalf("head = %+v", out.Head)
 	}
 	if n := peels.Load(); n != 0 {
@@ -235,13 +235,13 @@ func TestASupersededRunFailsOnlyByTheJobsThatRan(t *testing.T) {
 		state string
 		fail  []string
 	}{
-		{"a job that ran and failed", "failure", forge.Failed, []string{"test-amd64"}},
-		{"every job that ran passed is no proof", "success", forge.None, nil},
+		{"a job that ran and failed", "failure", factory.Failed, []string{"test-amd64"}},
+		{"every job that ran passed is no proof", "success", factory.None, nil},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				enc := json.NewEncoder(w)
-				switch strings.TrimPrefix(r.URL.Path, forge.API+"/repos/hanzo-inc/cloud") {
+				switch strings.TrimPrefix(r.URL.Path, factory.API+"/repos/hanzo-inc/cloud") {
 				case "/actions/runs":
 					_ = enc.Encode(map[string]any{"total_count": 1, "workflow_runs": []any{map[string]any{
 						"id": 17660, "run_number": 1424, "run_attempt": 1, "path": "cicd.yml@refs/heads/main", "event": "push",
@@ -258,7 +258,7 @@ func TestASupersededRunFailsOnlyByTheJobsThatRan(t *testing.T) {
 				}
 			}))
 			t.Cleanup(srv.Close)
-			fc, err := forge.New(srv.URL, "tok")
+			fc, err := factory.New(srv.URL, "tok")
 			if err != nil {
 				t.Fatal(err)
 			}

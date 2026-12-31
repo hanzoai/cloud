@@ -4,7 +4,7 @@ package coding
 //
 // The control this file exists for was once a tautology. delegate authorized
 // with the MACHINE client, whose forge identity is a site administrator, so
-// forge.Writable asked "may the site admin push here" — true of every
+// factory.Writable asked "may the site admin push here" — true of every
 // repository — and any validated member of the org, including a read-only one,
 // could name any repository in the namespace and be handed a write key to it.
 // The check is now a SUDOED read, so Hanzo Factory's own ACL applied to the human is
@@ -18,8 +18,8 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/factory"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
@@ -29,9 +29,9 @@ import (
 // needs before standing the peers up.
 var iamAddr map[string]client.Email
 
-// forgeFor stands up Hanzo Factory that answers per SUDO ACTOR, and points this
+// factoryFor stands up Hanzo Factory that answers per SUDO ACTOR, and points this
 // process at it. writers is the set of logins allowed to push.
-func forgeFor(t *testing.T, writers ...string) *[]string {
+func factoryFor(t *testing.T, writers ...string) *[]string {
 	t.Helper()
 	can := map[string]bool{}
 	for _, w := range writers {
@@ -39,12 +39,12 @@ func forgeFor(t *testing.T, writers ...string) *[]string {
 	}
 	// Every writer owns the address their login derives from. A test that needs
 	// the two to DISAGREE (the escalation) states its own table.
-	return forgeAs(t, can, func(login string) string { return login + "@hanzo.ai" })
+	return factoryAs(t, can, func(login string) string { return login + "@hanzo.ai" })
 }
 
-// forgeAs is forgeFor with the login→address table stated, so a test can make a
+// factoryAs is factoryFor with the login→address table stated, so a test can make a
 // derived login belong to somebody else.
-func forgeAs(t *testing.T, can map[string]bool, addr func(login string) string) *[]string {
+func factoryAs(t *testing.T, can map[string]bool, addr func(login string) string) *[]string {
 	t.Helper()
 	var minted []string
 	servesForge(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -82,20 +82,20 @@ func forgeAs(t *testing.T, can map[string]bool, addr func(login string) string) 
 }
 
 // servesForge points this process at Hanzo Factory answering with h, reached as this
-// process's IAM workload identity (forgetest), and stands up beside it the two
+// process's IAM workload identity (factorytest), and stands up beside it the two
 // peers Hanzo Factory client needs: KMS, holding the pinned host key, and the identity
 // store, answering iamAddr about the caller. It answers Hanzo Factory's address.
 func servesForge(t *testing.T, h http.Handler) string {
 	t.Helper()
-	srv := forgetest.Serve(t, h)
+	srv := factorytest.Serve(t, h)
 	t.Cleanup(srv.Close)
 	// CLOUD_FACTORY_HOST is the documented override for a deployment whose Factory is
 	// not the sibling of its own domain — a developer box, a staging Factory, and
 	// this. The held credential is dropped either side so no test is answered by
 	// the Factory another one stood up.
 	t.Setenv("CLOUD_FACTORY_HOST", srv.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 
 	t.Setenv("ZIP_RUNTIME_DIR", socketDir(t))
 	// The identity store, answering about the CALLER. Every test address here is
@@ -114,7 +114,7 @@ func servesForge(t *testing.T, h http.Handler) string {
 	kms.Post("/kms/get",
 		func(_ context.Context, in *client.SecretIn) (*client.Secret, error) {
 			switch in.Ref {
-			case forge.HostKeyRef:
+			case factory.HostKeyRef:
 				// The CONFIGURED pin. With it there is no handshake and no first use
 				// to intercept — which is also why these tests need no SSH server.
 				return &client.Secret{Value: []byte("git.test ssh-ed25519 AAAAPINNED")}, nil
@@ -133,7 +133,7 @@ func servesForge(t *testing.T, h http.Handler) string {
 // A MEMBER WHO CANNOT PUSH IS NOT HANDED A KEY, and nothing is registered on the
 // repository on the way to refusing them.
 func TestDelegate_RefusesAMemberWhoCannotPush(t *testing.T) {
-	minted := forgeFor(t, "zoe") // zoe may push; nobody else may
+	minted := factoryFor(t, "zoe") // zoe may push; nobody else may
 	iamAddr = map[string]client.Email{"sub": verified("zoe@hanzo.ai")}
 	ctx := asCaller("sub")
 
@@ -157,7 +157,7 @@ func TestDelegate_RefusesAMemberWhoCannotPush(t *testing.T) {
 // NO ACTOR IS A REFUSAL, never a fall back to the machine — the machine is a
 // site administrator, so falling back IS the escalation.
 func TestDelegate_RefusesWithNoActor(t *testing.T) {
-	minted := forgeFor(t, "zoe")
+	minted := factoryFor(t, "zoe")
 	iamAddr = map[string]client.Email{"sub": verified("zoe@hanzo.ai")}
 	ctx := asCaller("sub")
 
@@ -175,13 +175,13 @@ func TestDelegate_RefusesWithNoActor(t *testing.T) {
 // namespace a run works in is its org's workspace (workspace.go), never the
 // org's name — and an org with none is handed none here.
 func TestDelegate_RefusesARunWithNoWorkspace(t *testing.T) {
-	minted := forgeFor(t, "zoe")
+	minted := factoryFor(t, "zoe")
 	iamAddr = map[string]client.Email{"sub": verified("zoe@hanzo.ai")}
 	ctx := zip.WithCaller(context.Background(), zip.Caller{Org: "hanzoai", User: "sub"})
 
 	// `zoe` is a writer, and the repo and protection are fine. The ONLY thing
 	// wrong is the workspace, and it must be enough.
-	_, err := delegate(ctx, forge.Workspace{}, "zoe", "cloud", "sess_1", false)
+	_, err := delegate(ctx, factory.Workspace{}, "zoe", "cloud", "sess_1", false)
 	if err == nil {
 		t.Fatal("an org named after Hanzo Factory namespace reached that namespace")
 	}

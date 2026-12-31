@@ -17,7 +17,7 @@ import (
 
 	"hanzo.ai/authz"
 	upstream "hanzo.ai/ci"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/principal"
@@ -33,21 +33,21 @@ type state struct {
 	coord  *coord.Coord
 	wake   chan struct{}
 	cold   *coldGate
-	kms    forge.Secrets
+	kms    factory.Secrets
 	log    *slog.Logger
 	now    func() time.Time
 
-	// dialForge overrides forge.Dial in tests.
-	dialForge func(ctx context.Context) (*forge.Client, error)
+	// dialFactory overrides factory.Dial in tests.
+	dialFactory func(ctx context.Context) (*factory.Client, error)
 	// emitEvent overrides client/auto.AutoEventDeliver in tests.
 	emitEvent eventEmitter
 	// fetchReleases overrides client/deploy.DeployReleases in tests.
 	fetchReleases releaseFetcher
-	// webhookSecret overrides KMS forge.WebhookRef lookup in tests.
+	// webhookSecret overrides KMS factory.WebhookRef lookup in tests.
 	webhookSecret func(ctx context.Context) (string, error)
 	// onRecoveryPass is an optional test hook invoked on each leader event-recovery pass.
 	onRecoveryPass func()
-	// native is the Forgejo-free native hanzo.yml CI engine (orm-backed + hanzo-vm dispatch).
+	// native is the legacy-free native hanzo.yml CI engine (orm-backed + hanzo-vm dispatch).
 	native *NativeEngine
 }
 
@@ -191,7 +191,7 @@ type ops struct{ s *cloud.Service[state] }
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
 // estateNamespaces maps an estate IAM org to Hanzo Factory namespaces it owns on
-// git.hanzo.ai (mirrors forge/workspace.go owners). A non-estate org owns only
+// git.hanzo.ai (mirrors factory/workspace.go owners). A non-estate org owns only
 // its own namespace verbatim.
 var estateNamespaces = map[string][]string{
 	"hanzo": {"hanzo", "hanzoai", "hanzo-inc"},
@@ -251,8 +251,8 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 		limit = 200
 	}
 
-	// Direct repository query: prefer NativeEngine (zero external Forgejo dial)
-	// when configured, falling back to forgeClient only when NativeEngine has no
+	// Direct repository query: prefer NativeEngine (zero external Factory dial)
+	// when configured, falling back to factoryClient only when NativeEngine has no
 	// record yet during migration.
 	if owner, repoName, hasRepo := splitRepoArg(wantOrg, wantRepo); hasRepo {
 		if !namespaceAllowed(org, owner) {
@@ -273,7 +273,7 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 				}
 				filtered = append(filtered, ex)
 			}
-			if len(filtered) > 0 || (o.s.State.dialForge == nil && o.s.State.h == nil) {
+			if len(filtered) > 0 || (o.s.State.dialFactory == nil && o.s.State.h == nil) {
 				sortExecutions(filtered)
 				if limit > 0 && len(filtered) > limit {
 					filtered = filtered[:limit]
@@ -282,8 +282,8 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 				return nativeOut, nil
 			}
 		}
-		if fc, err := o.forgeClient(ctx); err == nil {
-			q := forge.RunQuery{Limit: limit}
+		if fc, err := o.factoryClient(ctx); err == nil {
+			q := factory.RunQuery{Limit: limit}
 			if len(wantSHA) == 40 && isHex(wantSHA) {
 				q.SHA = wantSHA
 			} else if wantRef != "" {
@@ -291,7 +291,7 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 			}
 			runs, err := fc.Machine().Runs(ctx, owner, repoName, q)
 			if err != nil {
-				return nil, forgeUpstreamErr(err)
+				return nil, factoryUpstreamErr(err)
 			}
 			out := &upstream.Executions{
 				Executions: make([]upstream.Execution, 0, len(runs)),
@@ -300,7 +300,7 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 				FetchedAt:  o.now().UTC(),
 			}
 			for _, r := range runs {
-				ex := executionFromForge(owner, repoName, r)
+				ex := executionFromFactory(owner, repoName, r)
 				if !matchesRunFilter(ex, "", "", wantRef, wantSHA, wantStatus, wantConclusion) {
 					continue
 				}
@@ -311,9 +311,9 @@ func (o ops) runs(ctx context.Context, in *RunsQuery) (*upstream.Executions, err
 				out.Executions = out.Executions[:limit]
 			}
 			return out, nil
-		} else if o.s.State.dialForge != nil {
+		} else if o.s.State.dialFactory != nil {
 			// A test or configured forge failed explicitly; never silently fall through to empty.
-			return nil, forgeUpstreamErr(err)
+			return nil, factoryUpstreamErr(err)
 		}
 	}
 
@@ -559,12 +559,12 @@ func allowedNamespaces(viewerOrg string) []string {
 	return []string{viewerOrg}
 }
 
-func namespaceAllowed(viewerOrg, forgeOwner string) bool {
+func namespaceAllowed(viewerOrg, factoryOwner string) bool {
 	if viewerOrg == authz.AdminOrg {
 		return true
 	}
 	for _, ns := range allowedNamespaces(viewerOrg) {
-		if strings.EqualFold(ns, forgeOwner) {
+		if strings.EqualFold(ns, factoryOwner) {
 			return true
 		}
 	}

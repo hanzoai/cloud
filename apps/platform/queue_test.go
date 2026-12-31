@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -89,9 +89,11 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	}
 	for what, change := range map[string]func(*unstructured.Unstructured){
 		"replacement": func(j *unstructured.Unstructured) { j.SetUID("second") },
-		"exhausted":   func(j *unstructured.Unstructured) { j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, maxRunnerRetry)) },
-		"deletion":    func(j *unstructured.Unstructured) { now := metav1.Now(); j.SetDeletionTimestamp(&now) },
-		"unmanaged":   func(j *unstructured.Unstructured) { j.SetLabels(nil) },
+		"exhausted": func(j *unstructured.Unstructured) {
+			j.SetName(cloud.RunnerName(ev.Provider, "vm", ev.ID, maxRunnerRetry))
+		},
+		"deletion":  func(j *unstructured.Unstructured) { now := metav1.Now(); j.SetDeletionTimestamp(&now) },
+		"unmanaged": func(j *unstructured.Unstructured) { j.SetLabels(nil) },
 		"org": func(j *unstructured.Unstructured) {
 			a := j.GetAnnotations()
 			a["hanzo.ai/billed-org"] = "other"
@@ -109,7 +111,7 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	}
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != forge.API+"/repos/hanzoai/vm/actions/jobs/57" {
+		if r.URL.Path != factory.API+"/repos/hanzoai/vm/actions/jobs/57" {
 			t.Errorf("unexpected lookup %s", r.URL)
 			http.NotFound(w, r)
 			return
@@ -117,11 +119,11 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":57,"run_id":8,"url":"/v1/repos/hanzoai/vm/actions/jobs/57","labels":["linux-amd64"],"status":"queued","started_at":"1970-01-01T00:00:00Z"}`))
 	}))
 	defer srv.Close()
-	dial := func(context.Context, forge.Secrets) (*forge.Client, error) {
-		return forge.New(srv.URL, "test")
+	dial := func(context.Context, factory.Secrets) (*factory.Client, error) {
+		return factory.New(srv.URL, "test")
 	}
 	q := &s.State.pending
-	if err := retryUnclaimed(ctx, s, retry, func(context.Context, forge.Secrets) (*forge.Client, error) {
+	if err := retryUnclaimed(ctx, s, retry, func(context.Context, factory.Secrets) (*factory.Client, error) {
 		return nil, coord.ErrUnavailable
 	}); err == nil {
 		t.Fatal("failed lookup was accepted")
@@ -142,7 +144,7 @@ func TestQueueRetriesOnlyUnclaimedFailure(t *testing.T) {
 	if _, ok := q.next(s, ctx, nil); ok {
 		t.Fatal("claimed retry was admitted")
 	}
-	if err := retryUnclaimed(ctx, s, retry, func(context.Context, forge.Secrets) (*forge.Client, error) {
+	if err := retryUnclaimed(ctx, s, retry, func(context.Context, factory.Secrets) (*factory.Client, error) {
 		t.Fatal("looked up an already claimed job")
 		return nil, coord.ErrUnavailable
 	}); err != nil {
@@ -186,12 +188,12 @@ func TestQueueRecoversOrphanedFactoryJobsOnLeader(t *testing.T) {
 	defer srv.Close()
 
 	calls := 0
-	dial := func(context.Context, forge.Secrets) (*forge.Client, error) {
+	dial := func(context.Context, factory.Secrets) (*factory.Client, error) {
 		calls++
 		if calls == 1 {
 			return nil, coord.ErrUnavailable
 		}
-		return forge.New(srv.URL, "tok")
+		return factory.New(srv.URL, "tok")
 	}
 	if err := s.Coord.Lead(queueLease).Do(ctx, func(ctx context.Context) {
 		if recoverFactoryQueueOnce(ctx, s, "hanzo", dial) {

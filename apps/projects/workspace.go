@@ -3,7 +3,7 @@ package projects
 // workspace.go — where an org keeps its code on Hanzo Factory, and the record of it.
 //
 // An org the estate's closed table does not name gets a namespace the platform
-// makes for it on first need (forge.Provision): a coding run's first start, or
+// makes for it on first need (factory.Provision): a coding run's first start, or
 // the first template it takes. This store is where the platform writes down
 // which namespace it made for which org, because it is the store every org's
 // projects already live in, org-scoped the same way: a row is keyed by the
@@ -24,7 +24,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -42,7 +42,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
   created_at BIGINT NOT NULL
 );`
 
-// book is the record as forge.Provision and forge.Find read and write it.
+// book is the record as factory.Provision and factory.Find read and write it.
 type book struct{ db *sql.DB }
 
 func (s *Store) book() book { return book{db: s.db} }
@@ -62,7 +62,7 @@ func (b book) Read(ctx context.Context, org string) (string, error) {
 
 // Write records owner as org's namespace, in one transaction: an org that
 // already holds one keeps it and is answered with it, and an owner another org
-// holds is forge.ErrExists.
+// holds is factory.ErrExists.
 func (b book) Write(ctx context.Context, org, owner string) (string, error) {
 	if err := dialect.Text(org, owner); err != nil {
 		return "", fmt.Errorf("record workspace: %w", err)
@@ -82,7 +82,7 @@ func (b book) Write(ctx context.Context, org, owner string) (string, error) {
 	var other string
 	switch err := tx.QueryRowContext(ctx, `SELECT org FROM workspaces WHERE owner=$1`, owner).Scan(&other); {
 	case err == nil:
-		return "", fmt.Errorf("%w: %s is recorded for another org", forge.ErrExists, owner)
+		return "", fmt.Errorf("%w: %s is recorded for another org", factory.ErrExists, owner)
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", fmt.Errorf("read workspace: %w", err)
 	}
@@ -125,8 +125,8 @@ func (b book) orgs(ctx context.Context) ([]string, error) {
 // the record of which namespaces were made lives in this store, and every org's
 // runs are served beside this process, so this is where the whole set is known.
 //
-// Each namespace is re-read through forge.Find, so a record naming anything the
-// estate holds or keeps is skipped, and forge.Client.SweepOrg removes only keys
+// Each namespace is re-read through factory.Find, so a record naming anything the
+// estate holds or keeps is skipped, and factory.Client.SweepOrg removes only keys
 // the run path minted and only those older than any run can be. Best-effort,
 // off-thread and one pass: Hanzo Factory that is down delays nothing and removes
 // nothing, and the next run on each repository is the backstop.
@@ -157,7 +157,7 @@ func reclaimWorkspaces(s *cloud.Service[state], ctx context.Context) (int, error
 		if ctx.Err() != nil {
 			return cleared, ctx.Err()
 		}
-		ws, err := forge.Find(ctx, b, org)
+		ws, err := factory.Find(ctx, b, org)
 		if err != nil || !ws.Made {
 			s.Log.Warn("a workspace record was not cleared", "org", org, "err", err)
 			continue
@@ -208,27 +208,27 @@ func planeWorkspace(ctx context.Context, in *client.WorkspaceIn) (*client.Worksp
 // workspace is org's workspace, made when create is set and the org has none.
 // The estate's orgs answer from forge's closed table and never reach Hanzo Factory
 // here.
-func workspace(s *cloud.Service[state], ctx context.Context, org string, create bool) (forge.Workspace, error) {
+func workspace(s *cloud.Service[state], ctx context.Context, org string, create bool) (factory.Workspace, error) {
 	b := s.State.store.book()
-	ws, err := forge.Find(ctx, b, org)
+	ws, err := factory.Find(ctx, b, org)
 	if err != nil {
-		return forge.Workspace{}, zip.Errorf(http.StatusInternalServerError, "%v", err)
+		return factory.Workspace{}, zip.Errorf(http.StatusInternalServerError, "%v", err)
 	}
 	if ws.Owner != "" || !create {
 		return ws, nil
 	}
 	m, err := machine(s, ctx)
 	if err != nil {
-		return forge.Workspace{}, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
+		return factory.Workspace{}, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
 	}
-	if ws, err = forge.Provision(ctx, m, b, org); err != nil {
-		return forge.Workspace{}, zip.Errorf(http.StatusBadGateway, "could not make this organization's code workspace: %v", err)
+	if ws, err = factory.Provision(ctx, m, b, org); err != nil {
+		return factory.Workspace{}, zip.Errorf(http.StatusBadGateway, "could not make this organization's code workspace: %v", err)
 	}
 	return ws, nil
 }
 
 // copyTries bounds the numbering of a copy's repository name, for the reason
-// forge.Provision bounds a namespace's.
+// factory.Provision bounds a namespace's.
 const copyTries = 20
 
 // An org copies at most copyRate templates per copyWindow. Each copy is a clone
@@ -272,7 +272,7 @@ func (p *pace) take(ctx context.Context, org string) bool {
 // ONE shared repository — the first edit an agent pushed would go to the
 // template itself. The copy is the org's alone to change.
 //
-// The copy is made by the machine and read anonymously (forge.Client.Create),
+// The copy is made by the machine and read anonymously (factory.Client.Create),
 // so it can only ever hold what the world can already read — which is what a
 // gallery template is. An org's own private template is not copied here, and
 // neither is a live project: copying another org's repository with the
@@ -330,7 +330,7 @@ func copied(s *cloud.Service[state], c *zip.Ctx, org string, body projectsCreate
 	if err != nil {
 		return nil, zip.Errorf(http.StatusBadGateway, "the code forge is unreachable: %v", err)
 	}
-	var r forge.Repo
+	var r factory.Repo
 	for n := 1; ; n++ {
 		if n > copyTries {
 			return nil, zip.Errorf(http.StatusConflict, "every name for %q is taken in this organization's workspace", p.Slug)
@@ -340,10 +340,10 @@ func copied(s *cloud.Service[state], c *zip.Ctx, org string, body projectsCreate
 			name += "-" + strconv.Itoa(n)
 		}
 		r, err = m.Create(ctx, ws.Owner, name, p.Description, source)
-		if errors.Is(err, forge.ErrExists) {
+		if errors.Is(err, factory.ErrExists) {
 			continue
 		}
-		if errors.Is(err, forge.ErrFull) {
+		if errors.Is(err, factory.ErrFull) {
 			return nil, zip.Errorf(http.StatusConflict,
 				"this organization's code workspace holds as many repositories as it may, so the template was not copied")
 		}

@@ -866,7 +866,7 @@ func validateCollabEndpoint(e endpointReq, field string) (Endpoint, error) {
 		return Endpoint{}, zip.ErrBadRequest(field + ".locator must be an https URL")
 	}
 	wantHost := collabHostForProvider[prov]
-	hostOK := strings.EqualFold(u.Hostname(), wantHost) || (prov == provForge && (strings.EqualFold(u.Hostname(), "git.hanzo.ai") || strings.EqualFold(u.Hostname(), "forge.hanzo.ai")))
+	hostOK := strings.EqualFold(u.Hostname(), wantHost) || (prov == provForge && strings.EqualFold(u.Hostname(), "git.hanzo.ai"))
 	if !hostOK {
 		return Endpoint{}, zip.ErrBadRequest(field + ".locator host must be " + wantHost)
 	}

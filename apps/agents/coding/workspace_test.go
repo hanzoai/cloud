@@ -15,15 +15,15 @@ import (
 
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
 )
 
 // estate is an estate org's workspace, from forge's closed table.
-func estate(org string) forge.Workspace {
-	owner, _ := forge.Owner(org)
-	return forge.Workspace{Owner: owner}
+func estate(org string) factory.Workspace {
+	owner, _ := factory.Owner(org)
+	return factory.Workspace{Owner: owner}
 }
 
 // sudoed is every Factory request that acted as somebody, and every Factory login
@@ -233,18 +233,18 @@ func TestAuthorIsOnlyAProvedAddress(t *testing.T) {
 
 	// Only a run on Hanzo Factory in a workspace the platform made names its person:
 	// the estate's runs and GitHub's keep the agent as author, as they always had.
-	made := forge.Workspace{Owner: "acme", Made: true}
+	made := factory.Workspace{Owner: "acme", Made: true}
 	if got := authorIn(ctx, made, true); got != (Author{Name: "Zoe", Email: "zoe@acme.test"}) {
 		t.Fatalf("a run in a made workspace authored as %+v", got)
 	}
 	for name, c := range map[string]struct {
-		ws      forge.Workspace
+		ws      factory.Workspace
 		onForge bool
 	}{
 		"the estate's run":             {estate("hanzo"), true},
 		"a run on GitHub":              {made, false},
 		"the estate's run on GitHub":   {estate("hanzo"), false},
-		"an org with no workspace yet": {forge.Workspace{}, true},
+		"an org with no workspace yet": {factory.Workspace{}, true},
 	} {
 		if got := authorIn(ctx, c.ws, c.onForge); got != (Author{}) {
 			t.Fatalf("%s authored as %+v, want the agent", name, got)

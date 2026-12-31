@@ -41,7 +41,7 @@ import (
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -52,7 +52,7 @@ var visibleRun = agents.Visible
 
 // reading is a run opened for a read: its repository, and Hanzo Factory as the caller.
 type reading struct {
-	as           *forge.Client
+	as           *factory.Client
 	owner, name  string
 	base, branch string
 	// into is the branch the run proposed into: its base, and in a workspace the
@@ -64,9 +64,9 @@ type reading struct {
 	// read acted in; repo is the repository as Hanzo Factory holds it, which says
 	// whether its home is GitHub.
 	run   agents.Session
-	ws    forge.Workspace
+	ws    factory.Workspace
 	actor string
-	repo  forge.Repo
+	repo  factory.Repo
 }
 
 // read opens the run session names for a read by the caller on ctx.
@@ -91,7 +91,7 @@ func read(ctx context.Context, session string) (reading, error) {
 	if ws.Owner == "" || !strings.EqualFold(owner, ws.Owner) {
 		return reading{}, zip.ErrNotFound("coding: that run's repository is not on Hanzo Factory")
 	}
-	c, err := forgeClient(ctx)
+	c, err := factoryClient(ctx)
 	if err != nil {
 		return reading{}, zip.Errorf(http.StatusBadGateway, "%s", err.Error())
 	}
@@ -127,7 +127,7 @@ func (r reading) landed(ctx context.Context) (bool, error) {
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, forge.ErrUnknownActor):
+	case errors.Is(err, factory.ErrUnknownActor):
 		// The repository was readable a moment ago, so its 404 is the branch's.
 		return false, nil
 	}
@@ -451,7 +451,7 @@ func diffFiles(diff string) ([]client.CodingFile, bool) {
 // GitHub's, for a repository Hanzo Factory mirrors — and is not looked for here, where
 // a pull request with the same number would be somebody else's. With no address at
 // all, the run may have proposed it and not yet said so, so its branch is looked
-// up by head — the branch in THIS repository (forge.Pull.From), since a fork may
+// up by head — the branch in THIS repository (factory.Pull.From), since a fork may
 // open a pull request from a branch of the same name.
 //
 // Either way what is shown must propose the run's branch of the run's repository.
@@ -539,9 +539,9 @@ func merge(ctx context.Context, session string) (*client.CodingMerged, error) {
 	}
 	done, err := r.as.Merge(ctx, r.owner, r.name, got.Number, got.Tip, got.Title)
 	switch {
-	case errors.Is(err, forge.ErrNotNow):
+	case errors.Is(err, factory.ErrNotNow):
 		return nil, zip.ErrConflict("coding: Hanzo Factory would not merge it: " + err.Error())
-	case errors.Is(err, forge.ErrExists):
+	case errors.Is(err, factory.ErrExists):
 		return nil, zip.ErrConflict("coding: the run's branch moved since it was read; read it again before merging")
 	case err != nil:
 		return nil, refusal(err, "the run's pull request")
@@ -696,19 +696,19 @@ func pullSubject(ctx context.Context, r reading, home *hub) string {
 
 // find is the run's pull request on Hanzo Factory, read the way [reading.pull]
 // describes, and false when it has none there.
-func (r reading) find(ctx context.Context) (forge.Pull, bool, error) {
+func (r reading) find(ctx context.Context) (factory.Pull, bool, error) {
 	switch n, named := r.as.PullOf(r.pr, r.owner, r.name); {
 	case named:
 		got, err := r.as.Pull(ctx, r.owner, r.name, n)
-		if errors.Is(err, forge.ErrUnknownActor) || errors.Is(err, forge.ErrNotFound) {
-			return forge.Pull{}, false, nil // the pull request the run named is not there to read
+		if errors.Is(err, factory.ErrUnknownActor) || errors.Is(err, factory.ErrNotFound) {
+			return factory.Pull{}, false, nil // the pull request the run named is not there to read
 		}
 		if err != nil {
-			return forge.Pull{}, false, err
+			return factory.Pull{}, false, err
 		}
 		return got, got.From(r.owner, r.name, r.branch), nil
 	case strings.TrimSpace(r.pr) != "":
-		return forge.Pull{}, false, nil
+		return factory.Pull{}, false, nil
 	}
 	return r.as.PullFor(ctx, r.owner, r.name, r.into, r.branch)
 }
@@ -837,12 +837,12 @@ func when(t time.Time) string {
 // anything else is Hanzo Factory failing.
 func refusal(err error, what string) error {
 	switch {
-	case errors.Is(err, forge.ErrBadName):
+	case errors.Is(err, factory.ErrBadName):
 		return zip.ErrBadRequest("coding: " + err.Error())
-	case errors.Is(err, forge.ErrUnknownActor), errors.Is(err, forge.ErrNotFound),
-		errors.Is(err, forge.ErrNotDir), errors.Is(err, forge.ErrNotFile):
+	case errors.Is(err, factory.ErrUnknownActor), errors.Is(err, factory.ErrNotFound),
+		errors.Is(err, factory.ErrNotDir), errors.Is(err, factory.ErrNotFile):
 		return zip.ErrNotFound("coding: " + what + " is not on Hanzo Factory, or is not yours to read")
-	case errors.Is(err, forge.ErrRefused):
+	case errors.Is(err, factory.ErrRefused):
 		return zip.ErrForbidden("coding: Hanzo Factory refused a read of " + what)
 	}
 	return zip.Errorf(http.StatusBadGateway, "coding: Hanzo Factory could not be read: %v", err)

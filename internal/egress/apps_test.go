@@ -11,8 +11,8 @@ import (
 	"sync/atomic"
 	"testing"
 
+	"hanzo.ai/cloud/apps/git/factoryimport"
 	"hanzo.ai/cloud/apps/notify/email"
-	"hanzo.ai/cloud/apps/git/forgeimport"
 	"hanzo.ai/cloud/apps/provider"
 	"hanzo.ai/cloud/internal/egress"
 	"hanzo.ai/cloud/manifest"
@@ -87,7 +87,7 @@ func TestForgeImportListsThroughTheHost(t *testing.T) {
 	defer up.Close()
 	r := newRig(t, "git", ruleFor(up))
 	through(t, r)
-	items, err := forgeimport.Discover(context.Background(), nil, up.URL, "t0k")
+	items, err := factoryimport.Discover(context.Background(), nil, up.URL, "t0k")
 	if err != nil || len(items) != 2 || items[1].Repo != "r2" {
 		t.Fatalf("%v %v", items, err)
 	}

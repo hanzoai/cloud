@@ -2,13 +2,13 @@ package coding
 
 // workspace.go — which namespace on Hanzo Factory a run works in, and as whom.
 //
-// Two kinds, told apart by forge.Workspace.Made and by nothing else:
+// Two kinds, told apart by factory.Workspace.Made and by nothing else:
 //
 //	THE ESTATE'S   hanzo, lux, zoo, adnexus — forge's closed table. Every read and
 //	               write is made AS THE PERSON (Sudo), so Hanzo Factory's own ACL
 //	               decides what they may reach, exactly as it always has.
 //	MADE           every other org — a private namespace the platform made for it
-//	               on first need (forge.Provision), recorded in the project store.
+//	               on first need (factory.Provision), recorded in the project store.
 //	               A run acts there as the machine, and the check is that the
 //	               run's org — the caller's validated org, never a field — is the
 //	               org the record names.
@@ -22,7 +22,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/plane"
 )
 
@@ -39,34 +39,34 @@ import (
 //
 // The answer crosses a process boundary, so it is checked again on this side:
 // a made namespace must be a plain name, and must not be one the estate holds or
-// keeps (forge.Reserved).
-func workspace(ctx context.Context, org string, create bool) (forge.Workspace, error) {
-	if owner, err := forge.Owner(org); err == nil {
-		return forge.Workspace{Owner: owner}, nil
+// keeps (factory.Reserved).
+func workspace(ctx context.Context, org string, create bool) (factory.Workspace, error) {
+	if owner, err := factory.Owner(org); err == nil {
+		return factory.Workspace{Owner: owner}, nil
 	}
 	call, cancel := context.WithTimeout(plane.For(context.Background(), org), clientTimeout)
 	defer cancel()
 	defer context.AfterFunc(ctx, cancel)()
 	out, err := projectpeer.ProjectsWorkspace(call, &client.WorkspaceIn{Make: create})
 	if err != nil {
-		return forge.Workspace{}, err
+		return factory.Workspace{}, err
 	}
 	if out == nil || out.Owner == "" {
 		if create {
-			return forge.Workspace{}, fmt.Errorf("coding: the project store made no workspace")
+			return factory.Workspace{}, fmt.Errorf("coding: the project store made no workspace")
 		}
-		return forge.Workspace{}, nil
+		return factory.Workspace{}, nil
 	}
-	ws, err := forge.Answered(out.Owner, out.Made)
+	ws, err := factory.Answered(out.Owner, out.Made)
 	if err != nil {
-		return forge.Workspace{}, fmt.Errorf("coding: %w", err)
+		return factory.Workspace{}, fmt.Errorf("coding: %w", err)
 	}
 	return ws, nil
 }
 
 // acting is Hanzo Factory as a run in ws acts on it: the person in the estate's
 // namespaces, the machine in a made one.
-func acting(c *forge.Client, ws forge.Workspace, actor string) *forge.Client {
+func acting(c *factory.Client, ws factory.Workspace, actor string) *factory.Client {
 	if ws.Made {
 		return c.Machine()
 	}
@@ -74,7 +74,7 @@ func acting(c *forge.Client, ws forge.Workspace, actor string) *forge.Client {
 }
 
 // party names whoever a run in ws acts for, for a refusal a person reads.
-func party(ws forge.Workspace, actor string) string {
+func party(ws factory.Workspace, actor string) string {
 	if ws.Made || strings.TrimSpace(actor) == "" {
 		return "this organization"
 	}

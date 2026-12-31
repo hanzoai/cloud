@@ -51,7 +51,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/readiness"
 	"zap-proto.io/zip"
@@ -263,7 +263,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	//
 	// No reference runs in an empty workspace of the run's own.
 	//
-	// A reference to GitHub itself (forge.GitHub) is not Hanzo Factory's to
+	// A reference to GitHub itself (factory.GitHub) is not Hanzo Factory's to
 	// resolve: no mirror stands for it, so GitHub admits the run instead, below.
 	//
 	// Which namespace is the org's own is its WORKSPACE (workspace.go), read —
@@ -275,7 +275,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 	}
 	var name string
 	var direct struct{ owner, name string }
-	if o, n, ok := forge.GitHub(ws.Owner, org, ref); ref != "" && ok {
+	if o, n, ok := factory.GitHub(ws.Owner, org, ref); ref != "" && ok {
 		direct.owner, direct.name = o, n
 	} else if ref != "" {
 		owner, n, err := reference(ref)
@@ -346,7 +346,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 		prompt = prompt[:maxPromptLen]
 	}
 	// A run on Hanzo Factory works in the org's workspace, and an org's first such
-	// run MAKES it — a private namespace of its own (forge.Provision) — here,
+	// run MAKES it — a private namespace of its own (factory.Provision) — here,
 	// before a session is opened or a slot is taken, so a workspace that cannot
 	// be made is said plainly rather than met by whichever step first needed it.
 	// A run on GitHub needs none.
@@ -604,7 +604,7 @@ func startSession(ctx context.Context, org, subject string, in client.CodingStar
 		}
 		req.Remote = h.remote()
 		if h.token != "" {
-			granted = &grant{Grant: forge.Grant{Remote: h.remote(), Key: h.token}, hub: h}
+			granted = &grant{Grant: factory.Grant{Remote: h.remote(), Key: h.token}, hub: h}
 			hold(granted)
 			req.Key = granted.Key
 			req.RenewKey = h.ensureToken

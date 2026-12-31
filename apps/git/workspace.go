@@ -26,7 +26,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/client/iam"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
@@ -34,12 +34,12 @@ import (
 )
 
 // madeRepo makes a new repository in a made workspace; a test stands in for it.
-var madeRepo = func(ctx context.Context, m *forge.Client, owner, name, description string) (forge.Repo, error) {
+var madeRepo = func(ctx context.Context, m *factory.Client, owner, name, description string) (factory.Repo, error) {
 	return m.Create(ctx, owner, name, description, "")
 }
 
 // madeEnrol seats a person in a made workspace; a test stands in for it.
-var madeEnrol = func(ctx context.Context, m *forge.Client, owner string, p forge.Person) (forge.Enrolled, error) {
+var madeEnrol = func(ctx context.Context, m *factory.Client, owner string, p factory.Person) (factory.Enrolled, error) {
 	return m.Enroll(ctx, owner, p)
 }
 
@@ -79,7 +79,7 @@ func (o ops) openWorkspace(ctx context.Context, _ *cloud.Unit) (*workspaceView, 
 	if err != nil {
 		return nil, err
 	}
-	if owner, err := forge.Owner(t.org); err == nil {
+	if owner, err := factory.Owner(t.org); err == nil {
 		return &workspaceView{Owner: owner}, nil
 	}
 	if supporting(ctx, t.org) {
@@ -110,9 +110,9 @@ func (o ops) openWorkspace(ctx context.Context, _ *cloud.Unit) (*workspaceView, 
 	if err != nil {
 		return nil, zip.Errorf(seatFailed, "the code forge is unreachable: %v", err)
 	}
-	got, err := madeEnrol(ctx, m.Machine(), ws.Owner, forge.Person{Subject: sub, Address: who.Address, Name: who.Name})
+	got, err := madeEnrol(ctx, m.Machine(), ws.Owner, factory.Person{Subject: sub, Address: who.Address, Name: who.Name})
 	switch {
-	case errors.Is(err, forge.ErrAddressHeld):
+	case errors.Is(err, factory.ErrAddressHeld):
 		return nil, zip.ErrConflict("your seat's address belongs to another account on the code forge; contact support to free it")
 	case err != nil:
 		return nil, zip.Errorf(seatFailed, "your seat in this organization's code workspace could not be set up: %v", err)
@@ -162,8 +162,8 @@ func supporting(ctx context.Context, org string) bool {
 // madeOf is the machine and the namespace of the caller's made workspace, made
 // first when create is set; ok is false for the estate, for an org with none,
 // and on a deployment that runs no project app.
-func madeOf(ctx context.Context, t tenant, create bool) (m *forge.Client, owner string, ok bool, err error) {
-	if _, err := forge.Owner(t.org); err == nil {
+func madeOf(ctx context.Context, t tenant, create bool) (m *factory.Client, owner string, ok bool, err error) {
+	if _, err := factory.Owner(t.org); err == nil {
 		return nil, "", false, nil
 	}
 	ws, err := madeWorkspace(t.org, create)
@@ -198,7 +198,7 @@ func madeList(ctx context.Context, t tenant) ([]repoView, error) {
 	}
 	out := make([]repoView, 0, len(repos))
 	for _, r := range repos {
-		out = append(out, forgeView(t.org, r, nil))
+		out = append(out, factoryView(t.org, r, nil))
 	}
 	return out, nil
 }
@@ -206,7 +206,7 @@ func madeList(ctx context.Context, t tenant) ([]repoView, error) {
 // madeCreate makes a repository in the caller's made workspace; ok is false when
 // the org keeps its code here.
 func madeCreate(s *cloud.Service[state], ctx context.Context, t tenant, in createReq) (*repoView, bool, error) {
-	if _, err := forge.Owner(t.org); err == nil {
+	if _, err := factory.Owner(t.org); err == nil {
 		return nil, false, nil
 	}
 	name := normalizeName(in.Name)
@@ -255,16 +255,16 @@ func madeCreate(s *cloud.Service[state], ctx context.Context, t tenant, in creat
 	}
 	r, err := madeRepo(ctx, c.Machine(), ws.Owner, name, strings.TrimSpace(in.Description))
 	switch {
-	case errors.Is(err, forge.ErrExists):
+	case errors.Is(err, factory.ErrExists):
 		return nil, true, zip.ErrConflict("repo name already exists in this scope")
-	case errors.Is(err, forge.ErrFull):
+	case errors.Is(err, factory.ErrFull):
 		return nil, true, zip.ErrConflict("this organization's code workspace holds as many repositories as it may")
-	case errors.Is(err, forge.ErrBadName):
-		return nil, true, zip.ErrBadRequest(strings.TrimPrefix(err.Error(), "forge: "))
+	case errors.Is(err, factory.ErrBadName):
+		return nil, true, zip.ErrBadRequest(strings.TrimPrefix(err.Error(), "factory: "))
 	case err != nil:
 		return nil, true, zip.Errorf(http.StatusBadGateway, "the repository could not be made: %v", err)
 	}
-	v := forgeView(t.org, r, nil)
+	v := factoryView(t.org, r, nil)
 	return &v, true, nil
 }
 
@@ -287,7 +287,7 @@ func madeGet(s *cloud.Service[state], ctx context.Context, t tenant, name string
 	if err != nil {
 		return nil, true, madeRefusal(err, "repo not found")
 	}
-	v := forgeView(t.org, r, branches)
+	v := factoryView(t.org, r, branches)
 	if _, _, at := place(name); at {
 		v = homeView(t.org, r, branches)
 	}
@@ -326,8 +326,8 @@ func madeDelete(s *cloud.Service[state], ctx context.Context, t tenant, name str
 	return true, nil
 }
 
-// forgeView is a workspace repository in this surface's shape.
-func forgeView(org string, r forge.Repo, branches []string) repoView {
+// factoryView is a workspace repository in this surface's shape.
+func factoryView(org string, r factory.Repo, branches []string) repoView {
 	branch := strings.TrimSpace(r.Branch)
 	if branch == "" {
 		branch = defaultBranchName

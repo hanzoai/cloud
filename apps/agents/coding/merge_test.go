@@ -16,7 +16,7 @@ import (
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"zap-proto.io/zip"
 )
 
@@ -272,10 +272,10 @@ func TestAFollowUpProposesIntoTheDefaultBranchInAMadeWorkspace(t *testing.T) {
 	})
 	servesForge(t, h)
 	ctx := context.Background()
-	if _, err := propose(ctx, forge.Workspace{Owner: "acme", Made: true}, "", "site", "agent/aaa", "agent/bbb", "t", "b"); err != nil {
+	if _, err := propose(ctx, factory.Workspace{Owner: "acme", Made: true}, "", "site", "agent/aaa", "agent/bbb", "t", "b"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := propose(ctx, forge.Workspace{Owner: "hanzoai"}, "zoe", "site", "agent/aaa", "agent/bbb", "t", "b"); err != nil {
+	if _, err := propose(ctx, factory.Workspace{Owner: "hanzoai"}, "zoe", "site", "agent/aaa", "agent/bbb", "t", "b"); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()

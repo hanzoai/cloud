@@ -24,7 +24,7 @@ import (
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"
 	providerpeer "hanzo.ai/cloud/client/provider"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -68,12 +68,12 @@ func (p place) ref() string {
 // repository on Hanzo Factory, read as the actor, and its home when it mirrors
 // GitHub; or a repository GitHub alone holds, which the caller's own GitHub view
 // has to show them. Neither is a place the caller could not already reach.
-func (o ops) where(ctx context.Context, cl *forge.Client, ns, key string) (place, error) {
+func (o ops) where(ctx context.Context, cl *factory.Client, ns, key string) (place, error) {
 	org, err := principal.Acting(ctx)
 	if err != nil {
 		return place{}, err
 	}
-	if owner, name, ok := forge.GitHub(ns, org, key); ok {
+	if owner, name, ok := factory.GitHub(ns, org, key); ok {
 		if _, err := providerpeer.IntegrationsGitHubRepo(ctx, &client.GitHubRepoIn{Owner: owner, Repo: name}); err != nil {
 			var he *zip.HTTPError
 			if errors.As(err, &he) && (he.Status == http.StatusNotFound || he.Status == http.StatusForbidden) {
@@ -85,7 +85,7 @@ func (o ops) where(ctx context.Context, cl *forge.Client, ns, key string) (place
 	}
 	name, r, err := resolveForgeRepo(ctx, cl, ns, org, key)
 	if err != nil {
-		if errors.Is(err, forge.ErrUnknownActor) {
+		if errors.Is(err, factory.ErrUnknownActor) {
 			return place{}, zip.ErrNotFound("no such board")
 		}
 		return place{}, o.answer(err)
@@ -102,14 +102,14 @@ func (o ops) where(ctx context.Context, cl *forge.Client, ns, key string) (place
 // `cssprod_sroute` or `cssprod-my-app` -> `cssprod_my-app`). Every probe runs
 // through cl.Repo under the caller's own Sudo actor, so ACL enforcement is
 // identical to a direct read.
-func resolveForgeRepo(ctx context.Context, cl *forge.Client, ns, org, key string) (string, forge.Repo, error) {
+func resolveForgeRepo(ctx context.Context, cl *factory.Client, ns, org, key string) (string, factory.Repo, error) {
 	name := strings.TrimSuffix(key[strings.LastIndex(key, "/")+1:], ".git")
 	r, err := cl.Repo(ctx, ns, name)
 	if err == nil {
 		return name, r, nil
 	}
-	if !errors.Is(err, forge.ErrUnknownActor) && !errors.Is(err, forge.ErrNotFound) {
-		return "", forge.Repo{}, err
+	if !errors.Is(err, factory.ErrUnknownActor) && !errors.Is(err, factory.ErrNotFound) {
+		return "", factory.Repo{}, err
 	}
 	if org != "" && len(name) > len(org)+1 && strings.EqualFold(name[:len(org)+1], org+"-") {
 		trimmed := name[len(org)+1:]
@@ -122,7 +122,7 @@ func resolveForgeRepo(ctx context.Context, cl *forge.Client, ns, org, key string
 			return cand, r2, nil
 		}
 	}
-	return "", forge.Repo{}, err
+	return "", factory.Repo{}, err
 }
 
 // mirrorSlugCandidates produces bounded `<owner>_<repo>` forge name candidates
@@ -192,9 +192,9 @@ func github(ctx context.Context, p place, in client.GitHubIssueIn) (*client.GitH
 // hubView renders an issue GitHub holds as a card, in the one shape every row on
 // this surface has. Its board is the repository's GitHub name.
 func hubView(g *client.GitHubIssue) issueView {
-	labels := make([]forge.Label, 0, len(g.Labels))
+	labels := make([]factory.Label, 0, len(g.Labels))
 	for _, l := range g.Labels {
-		labels = append(labels, forge.Label{Name: l})
+		labels = append(labels, factory.Label{Name: l})
 	}
 	status, priority, rest := classify(labels)
 	if strings.EqualFold(g.State, "closed") {

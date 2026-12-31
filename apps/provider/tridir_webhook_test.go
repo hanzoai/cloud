@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -46,13 +46,13 @@ func TestForgeWebhooksEmitTridirectionalCollabAndCISync(t *testing.T) {
 	app := forgeApp(t, "s3cret")
 	engine := useSyncEngine(t)
 
-	wantOrg, err := forge.AccountOrg("hanzoai")
+	wantOrg, err := factory.AccountOrg("hanzoai")
 	if err != nil {
 		t.Fatal(err)
 	}
 	repo := map[string]any{
 		"name":     "widgets",
-		"html_url": "https://forge.hanzo.ai/hanzoai/widgets",
+		"html_url": "https://factory.hanzo.ai/hanzoai/widgets",
 		"owner":    map[string]any{"login": "hanzoai"},
 	}
 
@@ -112,7 +112,7 @@ func TestForgeWebhooksEmitTridirectionalCollabAndCISync(t *testing.T) {
 	}
 	has := func(kind, sha string) bool {
 		for _, e := range got {
-			if e.Org == wantOrg && e.Provider == "forge" && e.Locator == "https://forge.hanzo.ai/hanzoai/widgets" && e.Repo == "widgets" && e.Kind == kind && e.After == sha {
+			if e.Org == wantOrg && e.Provider == "forge" && e.Locator == "https://factory.hanzo.ai/hanzoai/widgets" && e.Repo == "widgets" && e.Kind == kind && e.After == sha {
 				return true
 			}
 		}

@@ -47,7 +47,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/kit"
 
 	"hanzo.ai/cloud/apps/agents"
@@ -57,12 +57,12 @@ import (
 	agentpeer "hanzo.ai/cloud/client/agent"
 	environmentpeer "hanzo.ai/cloud/client/environment"
 	iampeer "hanzo.ai/cloud/client/iam"
-	prefpeer "hanzo.ai/cloud/client/settings"
 	sandboxpeer "hanzo.ai/cloud/client/sandbox"
+	prefpeer "hanzo.ai/cloud/client/settings"
 	taskpeer "hanzo.ai/cloud/client/task"
 	toolpeer "hanzo.ai/cloud/client/tool"
 	transportpeer "hanzo.ai/cloud/client/transport"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/infer"
@@ -71,9 +71,9 @@ import (
 	"zap-proto.io/zip"
 )
 
-// Who is asking, and where. The org is one Hanzo Factory maps (forge.Owner), so the
+// Who is asking, and where. The org is one Hanzo Factory maps (factory.Owner), so the
 // run works in its real namespace; the asker's Factory login is what Hanzo Factory
-// derives from their address (forge.Login).
+// derives from their address (factory.Login).
 const (
 	askOrg     = "hanzo"
 	askTeam    = "T0HANZO"
@@ -84,7 +84,7 @@ const (
 	askLogin   = "asker"
 	askText    = "can you update 'Ship It' on hanzo.ai to 'Get Started' in hero?"
 
-	forgeToken = forgetest.Token
+	forgeToken = factorytest.Token
 	forgeKey   = "git.test ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFakeForgeHostKeyForTheTest"
 	refusal    = "push refused: agent branches are closed on this repository"
 )
@@ -190,8 +190,8 @@ func bringUp(t *testing.T) *deployment {
 
 	d := &deployment{slack: &room{}, sandbox: newPods(t), forge: newForge(t)}
 	t.Setenv("CLOUD_FACTORY_HOST", d.forge.srv.URL)
-	forge.Invalidate()
-	t.Cleanup(forge.Invalidate)
+	factory.Invalidate()
+	t.Cleanup(factory.Invalidate)
 
 	peer(t, manifest.Provider, func(a *zip.App) {
 		a.Post("/provider/chat-identity", func(_ context.Context, in *client.ChatIdentityIn) (*client.ChatIdentityOut, error) {
@@ -229,7 +229,7 @@ func bringUp(t *testing.T) *deployment {
 	peer(t, "kms", func(a *zip.App) {
 		a.Post("/kms/get", func(_ context.Context, in *client.SecretIn) (*client.Secret, error) {
 			switch in.Ref {
-			case forge.HostKeyRef:
+			case factory.HostKeyRef:
 				return &client.Secret{Value: []byte(forgeKey)}, nil
 			}
 			return nil, zip.ErrNotFound("secret not found")
@@ -625,7 +625,7 @@ func (p *pods) gone(id string) bool {
 
 // forgeHost is Hanzo Factory's REST API over bare repositories on disk, answering
 // the calls Hanzo Factory client makes and nothing else. The namespace is the org's
-// own (forge.Owner), and the one person it knows is the asker.
+// own (factory.Owner), and the one person it knows is the asker.
 type forgeHost struct {
 	srv   *httptest.Server
 	owner string
@@ -643,7 +643,7 @@ type pull struct{ head, base, title, url string }
 
 func newForge(t *testing.T) *forgeHost {
 	t.Helper()
-	owner, err := forge.Owner(askOrg)
+	owner, err := factory.Owner(askOrg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -653,7 +653,7 @@ func newForge(t *testing.T) *forgeHost {
 	for _, name := range []string{"cloud", "hanzo.ai-docs"} {
 		f.repos[name] = &forgeRepo{name: name, bare: filepath.Join(root, name+".git")}
 	}
-	f.srv = forgetest.Serve(t, http.HandlerFunc(f.serve))
+	f.srv = factorytest.Serve(t, http.HandlerFunc(f.serve))
 	t.Cleanup(f.srv.Close)
 	return f
 }
@@ -760,7 +760,7 @@ func (f *forgeHost) serve(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	path := strings.TrimPrefix(r.URL.Path, forge.API)
+	path := strings.TrimPrefix(r.URL.Path, factory.API)
 	parts := strings.Split(strings.Trim(path, "/"), "/")
 	switch {
 	case len(parts) == 2 && parts[0] == "users" && r.Method == http.MethodGet:

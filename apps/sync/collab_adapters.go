@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/env"
 )
 
@@ -259,8 +259,8 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 			if err := forgeNames(repo); err != nil {
 				return collabRepo{}, "", err
 			}
-			// Any other host is not this deployment's forge; the factory refuses it.
-			if host != "factory.hanzo.ai" && host != "forge.hanzo.ai" && host != "git.hanzo.ai" {
+			// Any other host is not this deployment's Factory; the factory refuses it.
+			if host != "factory.hanzo.ai" && host != "git.hanzo.ai" {
 				base = origin
 			}
 		case provGitLab:
@@ -285,11 +285,11 @@ func parseCollabRepo(provider, locator string) (collabRepo, string, error) {
 }
 
 // forgeNames refuses Hanzo Factory repo whose owner or name is not one path segment
-// ([forge.Segment]). Hanzo Factory collab client writes Hanzo Factory's URLs itself, so a
+// ([factory.Segment]). Hanzo Factory collab client writes Hanzo Factory's URLs itself, so a
 // "." or ".." there would address another repository than the locator names.
 func forgeNames(repo collabRepo) error {
 	for _, name := range []string{repo.Owner, repo.Repo} {
-		if err := forge.Segment(name); err != nil {
+		if err := factory.Segment(name); err != nil {
 			return fmt.Errorf("forge locator: %w", err)
 		}
 	}
@@ -1504,7 +1504,7 @@ func (c *gitlabCollabClient) SetCommitStatus(ctx context.Context, repo collabRep
 // Why a collab endpoint is refused, in words a sync row may show ([refusal]).
 var (
 	errLocator   = errors.New("the locator is not owner/repo or an https URL of one")
-	errHost      = errors.New("the locator names a host other than this deployment's forge")
+	errHost      = errors.New("the locator names a host other than this deployment's Factory")
 	errNamespace = errors.New("Hanzo Factory namespace is not the org's")
 	errProvider  = errors.New("the provider is not github, gitlab or forge")
 )
@@ -1515,11 +1515,11 @@ var (
 // never stored. The log keeps err whole.
 func refusal(err error) string {
 	switch {
-	case errors.Is(err, forge.ErrBadName):
+	case errors.Is(err, factory.ErrBadName):
 		return "the locator's owner or repository is not one path segment"
 	case errors.Is(err, errNoWorkspace):
 		return "the org has no workspace on Hanzo Factory yet"
-	case errors.Is(err, forge.ErrNoToken):
+	case errors.Is(err, factory.ErrNoToken):
 		return "the deployment holds no credential for its forge"
 	}
 	for _, known := range []error{errLocator, errHost, errNamespace, errProvider} {
@@ -1533,13 +1533,13 @@ func refusal(err error) string {
 // platformForge is the deployment's own Factory client, for a collab endpoint on
 // repo, once repo is found to sit in a namespace org owns: its workspace
 // ([workspaceOf]) or an estate account the closed table gives it
-// ([forge.AccountOrg]).
+// ([factory.AccountOrg]).
 //
-// The client calls as the deployment's IAM workload identity ([forge.Source]),
+// The client calls as the deployment's IAM workload identity ([factory.Source]),
 // which may write anywhere on Hanzo Factory, so the namespace check is what keeps an
 // org's sync inside its own repositories. A locator is the tenant's to write;
 // the namespace it may reach is not.
-func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Client, error) {
+func platformForge(ctx context.Context, org string, repo collabRepo) (*factory.Client, error) {
 	s := mounted.Load()
 	if s == nil {
 		return nil, errors.New("sync: not mounted")
@@ -1548,11 +1548,11 @@ func platformForge(ctx context.Context, org string, repo collabRepo) (*forge.Cli
 	if err != nil {
 		return nil, err
 	}
-	if o, err := forge.AccountOrg(repo.Owner); fold(repo.Owner) != fold(ws) && (err != nil || o != fold(org)) {
+	if o, err := factory.AccountOrg(repo.Owner); fold(repo.Owner) != fold(ws) && (err != nil || o != fold(org)) {
 		return nil, fmt.Errorf("sync: Factory namespace %q is not %s's: %w", repo.Owner, org, errNamespace)
 	}
 	if c.Authorization() == "" {
-		return nil, forge.ErrNoToken
+		return nil, factory.ErrNoToken
 	}
 	return c, nil
 }
@@ -1582,13 +1582,13 @@ func defaultCollabClient(ctx context.Context, org string, ep Endpoint, ev Event)
 		return newGitHubCollabClient(customBase, tok, collabHTTPClient), repo, nil
 	case provForge:
 		if customBase != "" {
-			return nil, collabRepo{}, fmt.Errorf("sync: a Factory endpoint names this deployment's forge, not %s: %w", customBase, errHost)
+			return nil, collabRepo{}, fmt.Errorf("sync: a Factory endpoint names this deployment's Factory, not %s: %w", customBase, errHost)
 		}
 		c, err := platformForge(ctx, org, repo)
 		if err != nil {
 			return nil, collabRepo{}, err
 		}
-		return newForgeCollabClient(c.Origin()+forge.API, c.Authorization(), collabHTTPClient), repo, nil
+		return newForgeCollabClient(c.Origin()+factory.API, c.Authorization(), collabHTTPClient), repo, nil
 	case provGitLab:
 		if tok == "" {
 			tok = strings.TrimSpace(env.Or("GITLAB_TOKEN", ""))

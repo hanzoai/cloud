@@ -16,7 +16,7 @@ import (
 	"strings"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -38,7 +38,7 @@ func planeHome(ctx context.Context, in *client.HomeIn) (*client.HomeOut, error) 
 	if who.Org == "" {
 		return nil, zip.ErrForbidden("git home: org required")
 	}
-	if _, err := forge.Owner(who.Org); err == nil {
+	if _, err := factory.Owner(who.Org); err == nil {
 		return nil, zip.ErrForbidden("git home: estate namespaces require an org admin")
 	}
 	s := mounted.Load()

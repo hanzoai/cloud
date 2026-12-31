@@ -31,7 +31,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
@@ -63,7 +63,7 @@ type fleet struct {
 	stuck bool
 
 	// files is what Hanzo Factory answers a whole-tree read with.
-	files []forge.File
+	files []factory.File
 
 	calls []call   // every daemon request, in order
 	orgs  []string // the org each Factory read was made FOR
@@ -73,7 +73,7 @@ type fleet struct {
 
 // newFleet stands the world up. key is what the proxy is configured with, so a
 // test can also describe a deployment that never got one.
-func newFleet(t *testing.T, key string, files []forge.File) *fleet {
+func newFleet(t *testing.T, key string, files []factory.File) *fleet {
 	t.Helper()
 	f := &fleet{files: files}
 
@@ -107,10 +107,10 @@ func newFleet(t *testing.T, key string, files []forge.File) *fleet {
 		f.saw(ctx, org)
 		return testSHA, nil
 	}
-	readTree = func(ctx context.Context, org, repo, sha string) (forge.Tree, error) {
+	readTree = func(ctx context.Context, org, repo, sha string) (factory.Tree, error) {
 		f.saw(ctx, org)
 		f.refs = append(f.refs, sha)
-		return forge.Tree{Rev: testSHA, Files: f.files}, nil
+		return factory.Tree{Rev: testSHA, Files: f.files}, nil
 	}
 	t.Cleanup(func() { resolveRev, readTree = prevRev, prevTree })
 
@@ -195,8 +195,8 @@ func (f *fleet) post(t *testing.T, op, org string, body any) (int, []byte) {
 	return res.StatusCode, out
 }
 
-func source() []forge.File {
-	return []forge.File{{Path: "a.go", Data: []byte("package p\n")}}
+func source() []factory.File {
+	return []factory.File{{Path: "a.go", Data: []byte("package p\n")}}
 }
 
 // saw records one Factory read: the tenant it names, and the principal it rides.
@@ -430,7 +430,7 @@ func TestNewDaemonReadsItsWiringFromTheEnvironment(t *testing.T) {
 // bytes no parser reads; a truncated file is a HALF file, and type-checking one
 // invents errors that are not in the repository.
 func TestOnlySourceIsSentToTheDaemon(t *testing.T) {
-	f := newFleet(t, testKey, []forge.File{
+	f := newFleet(t, testKey, []factory.File{
 		{Path: "a.go", Data: []byte("package p\n")},
 		{Path: "logo.png", Data: []byte{0x89, 'P', 'N', 'G', 0x00, 0x1a}},
 		{Path: "huge.go", Truncated: true},
@@ -487,12 +487,12 @@ func TestAMalformedRequestCostsNoCall(t *testing.T) {
 
 // TestReaderRefusesAnUnmappedTenant pins the first of the two tenancy controls
 // on the repository read. An IAM org reaches Hanzo Factory namespace ONLY through
-// forge.Owner's closed table — never by being spelled like one — and it is
+// factory.Owner's closed table — never by being spelled like one — and it is
 // refused before a credential is spent on it. The second control is the sudo
 // actor, which forge/tree_test.go pins at the wire.
 func TestReaderRefusesAnUnmappedTenant(t *testing.T) {
 	for _, org := range []string{"hanzoai", "acme", "admin", ""} {
-		if _, _, err := reader(context.Background(), org); !errors.Is(err, forge.ErrNoOwner) {
+		if _, _, err := reader(context.Background(), org); !errors.Is(err, factory.ErrNoOwner) {
 			t.Fatalf("org %q was refused as %v, want ErrNoOwner", org, err)
 		}
 	}

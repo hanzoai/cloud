@@ -317,9 +317,9 @@ func (s *Store) Close() error { return s.db.Close() }
 
 // ── repo url canonicalization ──────────────────────────────────────────────────
 
-// forgeHosts are the code-Factory hosts an author repo can live on: GitHub and GitLab.
+// gitHosts are the code-Factory hosts an author repo can live on: GitHub and GitLab.
 // A bare "owner/name" (no host) defaults to the first (github.com).
-var forgeHosts = []string{"github.com", "gitlab.com"}
+var gitHosts = []string{"github.com", "gitlab.com"}
 
 // normalizeTarget reduces any GitHub/GitLab reference to its ONE canonical form and
 // reports whether it names a whole OWNER (an org/group) or a specific REPO:
@@ -328,7 +328,7 @@ var forgeHosts = []string{"github.com", "gitlab.com"}
 //	org:   "<host>/owner"        isOrg=true   (an explicit Factory host is REQUIRED)
 //
 // Lowercased, no scheme, no .git, no trailing slash, no query/fragment, host ∈
-// forgeHosts. A bare "owner/name" (no host) still defaults to github.com as a REPO
+// gitHosts. A bare "owner/name" (no host) still defaults to github.com as a REPO
 // (unchanged behavior); a bare single word (no host, no slash) is too ambiguous to be
 // an org and returns ("", false). Extra path segments (…/tree/main) collapse to the
 // owner/name repo. Returns ("", false) for anything that is neither.
@@ -342,7 +342,7 @@ func normalizeTarget(raw string) (canonical string, isOrg bool) {
 		s = s[i+3:]
 	}
 	s = strings.TrimPrefix(s, "git@")
-	for _, h := range forgeHosts {
+	for _, h := range gitHosts {
 		s = strings.Replace(s, h+":", h+"/", 1) // ssh colon → slash
 	}
 	// Drop query/fragment.
@@ -354,7 +354,7 @@ func normalizeTarget(raw string) (canonical string, isOrg bool) {
 	s = strings.TrimSuffix(s, ".git")
 	// Bare "owner/name" (no host) → assume github.com (always a REPO, never an org).
 	hasHost := false
-	for _, h := range forgeHosts {
+	for _, h := range gitHosts {
 		if strings.Contains(s, h+"/") {
 			hasHost = true
 			break
@@ -363,7 +363,7 @@ func normalizeTarget(raw string) (canonical string, isOrg bool) {
 	if !hasHost && strings.Count(s, "/") == 1 {
 		s = "github.com/" + s
 	}
-	for _, h := range forgeHosts {
+	for _, h := range gitHosts {
 		i := strings.Index(s, h+"/")
 		if i < 0 {
 			continue
@@ -405,7 +405,7 @@ func normalizeRepo(raw string) string {
 
 // splitRepo returns (host, owner, name) for a canonical repo url, or "","","",false.
 func splitRepo(canonical string) (host, owner, name string, ok bool) {
-	for _, h := range forgeHosts {
+	for _, h := range gitHosts {
 		if !strings.HasPrefix(canonical, h+"/") {
 			continue
 		}
@@ -420,7 +420,7 @@ func splitRepo(canonical string) (host, owner, name string, ok bool) {
 
 // splitOrg returns (host, owner) for a canonical org url "<host>/owner", or "","",false.
 func splitOrg(canonical string) (host, owner string, ok bool) {
-	for _, h := range forgeHosts {
+	for _, h := range gitHosts {
 		if !strings.HasPrefix(canonical, h+"/") {
 			continue
 		}

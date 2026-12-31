@@ -43,7 +43,7 @@ import (
 	"regexp"
 	"strings"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/env"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
@@ -290,11 +290,11 @@ var artifactClone string
 
 // artifactForge hands git the build token for Hanzo Factory's origin and no other:
 // FORGE_URL, where Hanzo Factory is reached and the one audience its token is bound
-// to (forge.Discover). The repository's host does not decide it, so a clone or a
+// to (factory.Discover). The repository's host does not decide it, so a clone or a
 // module fetch from github.com, or from any other name for Hanzo Factory, never
 // carries it.
 //
-//go:embed artifact_forge.sh
+//go:embed artifact_factory.sh
 var artifactForge string
 
 // prepareScript puts the SOURCE in /w/src and the MODULES in /w/go, and is the
@@ -623,7 +623,7 @@ func (k *k8sClient) artifactJobSpec(jobName string, l lane, org, repoURL, ref, t
 		// redirected onto it too (artifactModuleRoutes), so an estate build's
 		// prepare reads the build's token, presented to Hanzo Factory's origins only.
 		_, f := held()
-		prepare["env"] = append(prepare["env"].([]any), envVar("FORGE_URL", f.Origin), envVar("FORGE_API", f.Origin+forge.API))
+		prepare["env"] = append(prepare["env"].([]any), envVar("FORGE_URL", f.Origin), envVar("FORGE_API", f.Origin+factory.API))
 		prepare["volumeMounts"] = append(prepare["volumeMounts"].([]any), factoryIdentityMount(true))
 	}
 	inits := make([]any, 0, len(bins)+1)

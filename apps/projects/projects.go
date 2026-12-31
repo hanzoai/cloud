@@ -14,7 +14,7 @@ import (
 	"hanzo.ai/cloud/apps/event"
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/client/schedule"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -83,7 +83,7 @@ type state struct {
 	// project's source is world-readable exactly when the project is
 	// (visibility.go). It reads the machine credential from KMS on first use and
 	// re-reads it as it rotates, so nothing here holds a secret.
-	forge *forge.Source
+	forge *factory.Source
 	// queue runs one visibility reconcile at a time per project, so two writes
 	// cannot land on Hanzo Factory out of order — see visibility.go.
 	queue *queue
@@ -352,7 +352,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		bill:        cloud.NewMeter(deps, hostingProvider),
 		apex:        env.Or("CLOUD_SITES_APEX", "hanzo.app"), // the pretty <slug>.<apex> the sites edge serves.
 		ensureSpace: ensureSpace,                             // wired-by-default Base data space (fail-soft).
-		forge:       &forge.Source{},                         // the credential is minted at IAM on first publish, not here.
+		forge:       &factory.Source{},                       // the credential is minted at IAM on first publish, not here.
 		queue:       &queue{},
 		copies:      &pace{pods: b.Coord, rate: copyRate, window: copyWindow},
 		holds:       holdsGitHub,

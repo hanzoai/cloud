@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/factory"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
@@ -22,7 +22,7 @@ func holdAudience(t *testing.T, aud string) {
 	keepDoor(t)
 	door.Lock()
 	door.image = mintImage
-	door.forge = forge.Authority{Origin: "https://factory.hanzo.ai", Audience: aud, Advertised: true}
+	door.forge = factory.Authority{Origin: "https://factory.hanzo.ai", Audience: aud, Advertised: true}
 	door.at, door.retry, door.wait, door.err = time.Now(), time.Time{}, 0, nil
 	door.Unlock()
 }
@@ -32,7 +32,7 @@ func forgetAudience(t *testing.T) {
 	t.Helper()
 	holdAudience(t, "")
 	door.Lock()
-	door.forge, door.at = forge.Authority{}, time.Time{}
+	door.forge, door.at = factory.Authority{}, time.Time{}
 	door.Unlock()
 }
 
@@ -140,7 +140,7 @@ func TestTheBuildDoorScopeIsReadOnlyAndNeverAdmin(t *testing.T) {
 // address and Hanzo Factory names that same origin as its audience, so the rendered
 // mint carries Hanzo Factory's own answer.
 func TestTheBuildDoorMintsForTheForgesOwnOrigin(t *testing.T) {
-	srv := forgetest.Serve(t, http.NotFoundHandler())
+	srv := factorytest.Serve(t, http.NotFoundHandler())
 	t.Setenv("CLOUD_IAM_ISSUER", srv.URL)
 	was := forgeHost
 	forgeHost = srv.URL

@@ -13,24 +13,24 @@ export GOWORK   := off
 HANZO           ?= hanzo
 HANZO_CLOUD     ?= $(HANZO) cloud
 
-# go.mod pins a tag of this module that only our forge has. These variables send go
+# go.mod pins a tag of this module that only Hanzo Factory has. These variables send go
 # and git there, signed in through the CLI, without writing any config file.
-FORGE           ?= https://git.hanzo.ai
-FORGE_MODULE    := hanzozt/sdk-golang
+FACTORY         ?= https://git.hanzo.ai
+FACTORY_MODULE    := hanzozt/sdk-golang
 ifeq ($(GIT_CONFIG_COUNT),)
 export GIT_CONFIG_COUNT := 5
-export GIT_CONFIG_KEY_0 = url.$(FORGE)/$(FORGE_MODULE).insteadOf
-export GIT_CONFIG_VALUE_0 = https://github.com/$(FORGE_MODULE)
+export GIT_CONFIG_KEY_0 = url.$(FACTORY)/$(FACTORY_MODULE).insteadOf
+export GIT_CONFIG_VALUE_0 = https://github.com/$(FACTORY_MODULE)
 # The empty helper drops any global one, which would otherwise store the token.
-export GIT_CONFIG_KEY_1 = credential.$(FORGE).helper
+export GIT_CONFIG_KEY_1 = credential.$(FACTORY).helper
 export GIT_CONFIG_VALUE_1 =
-export GIT_CONFIG_KEY_2 = credential.$(FORGE).helper
+export GIT_CONFIG_KEY_2 = credential.$(FACTORY).helper
 export GIT_CONFIG_VALUE_2 = !$(HANZO) auth git-credential
 # Fetches use HTTPS; pushes go over ZT SSH.
-export GIT_CONFIG_KEY_3 = url.git@git.hanzo.zt:$(FORGE_MODULE).pushInsteadOf
-export GIT_CONFIG_VALUE_3 = https://github.com/$(FORGE_MODULE)
-export GIT_CONFIG_KEY_4 = url.git@git.hanzo.zt:$(FORGE_MODULE).pushInsteadOf
-export GIT_CONFIG_VALUE_4 = $(FORGE)/$(FORGE_MODULE)
+export GIT_CONFIG_KEY_3 = url.git@git.hanzo.zt:$(FACTORY_MODULE).pushInsteadOf
+export GIT_CONFIG_VALUE_3 = https://github.com/$(FACTORY_MODULE)
+export GIT_CONFIG_KEY_4 = url.git@git.hanzo.zt:$(FACTORY_MODULE).pushInsteadOf
+export GIT_CONFIG_VALUE_4 = $(FACTORY)/$(FACTORY_MODULE)
 endif
 
 # FLEET is the app list in mk/fleet.mk, not a setting.
@@ -101,14 +101,14 @@ setup: ## Check tools, Go version and sign-in; installs nothing.
 	    printf '%s\n' "$$absent" | { rc=0; while read -r code m ver; do \
 	      repo=$$(printf %s "$$m" | cut -d/ -f1-3); \
 	      ok=; for try in 1 2 3; do if err=$$(GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "https://$$repo" "refs/tags/$$ver" 2>&1 </dev/null >/dev/null); then ok=1; break; fi; [ $$try = 3 ] || sleep 3; done; \
-	      if [ -n "$$ok" ]; then echo "note     $$m@$$ver is NOT on the public proxy; it is fetched from $(FORGE)"; continue; fi; \
+	      if [ -n "$$ok" ]; then echo "note     $$m@$$ver is NOT on the public proxy; it is fetched from $(FACTORY)"; continue; fi; \
 	      rc=1; printf '%s\n' "$$err" | grep -E 'remote:|fatal:|error:|signed out' | head -3 | sed 's/^/         git: /'; \
 	      if printf %s "$$err" | grep -qiE 'signed out' || ! $(HANZO) auth whoami >/dev/null 2>&1 </dev/null; then \
 	        echo "missing  $$m@$$ver: you are not signed in: $(HANZO) auth login"; \
 	      elif printf %s "$$err" | grep -qiE 'unavailable|error: 5[0-9][0-9]|HTTP 5[0-9][0-9]|could not resolve|failed to connect|couldn.t connect|timed out|connection (refused|reset)|empty reply'; then \
-	        echo "missing  $$m@$$ver: the forge at $(FORGE) is not answering. This is not your sign-in; run make setup again later"; \
-	      elif [ -z "$$err" ]; then echo "missing  $$m@$$ver: the forge has no such tag"; \
-	      else echo "missing  $$m@$$ver: you are signed in but the forge refused; you need read access to $(FORGE)/$(FORGE_MODULE)"; fi; \
+	        echo "missing  $$m@$$ver: Hanzo Factory at $(FACTORY) is not answering. This is not your sign-in; run make setup again later"; \
+	      elif [ -z "$$err" ]; then echo "missing  $$m@$$ver: Hanzo Factory has no such tag"; \
+	      else echo "missing  $$m@$$ver: you are signed in but Hanzo Factory refused; you need read access to $(FACTORY)/$(FACTORY_MODULE)"; fi; \
 	    done; exit $$rc; } || bad=1; \
 	  fi; \
 	  if ! command -v $(HANZO) >/dev/null 2>&1; then echo "missing  hanzo CLI: npm i -g hanzo"; bad=1; \
@@ -315,18 +315,18 @@ override SELF = $(MAKE)
 test-guards: ## Check no override escapes the sandbox (stubs).
 	@MAKE="$(SELF)" sh mk/guards.sh
 
-test-git: ## Check only the CLI sees the forge token (stubs).
+test-git: ## Check only the CLI sees the Factory token (stubs).
 	@[ "$(origin GIT_CONFIG_KEY_0)" = file ] || { echo "skip test-git: the caller set GIT_CONFIG_COUNT"; exit 0; }; \
 	  set -eu; dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; \
 	  printf '#!/bin/sh\necho username=stub\necho password=stub-token\n' > "$$dir/hanzo"; \
 	  printf '#!/bin/sh\ntouch "%s/leaked"\n' "$$dir" > "$$dir/other"; chmod +x "$$dir/hanzo" "$$dir/other"; \
-	  printf '[credential]\n\thelper = !%s/other\n[credential "%s"]\n\thelper = !%s/other\n' "$$dir" "$(FORGE)" "$$dir" > "$$dir/gitconfig"; \
+	  printf '[credential]\n\thelper = !%s/other\n[credential "%s"]\n\thelper = !%s/other\n' "$$dir" "$(FACTORY)" "$$dir" > "$$dir/gitconfig"; \
 	  export HOME="$$dir" XDG_CONFIG_HOME="$$dir" GIT_CONFIG_GLOBAL="$$dir/gitconfig" GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_VALUE_2="!$$dir/hanzo"; \
-	  cd "$$dir"; got=$$(printf 'url=%s/%s\n\n' "$(FORGE)" "$(FORGE_MODULE)" | git credential fill); \
+	  cd "$$dir"; got=$$(printf 'url=%s/%s\n\n' "$(FACTORY)" "$(FACTORY_MODULE)" | git credential fill); \
 	  printf '%s\n\n' "$$got" | git credential approve; \
 	  printf '%s\n\n' "$$got" | git credential reject; \
 	  case "$$got" in *password=stub-token*) ;; *) echo "FAIL: the CLI helper was not asked" >&2; exit 1 ;; esac; \
-	  [ ! -e leaked ] || { echo "FAIL: another credential helper saw the forge token" >&2; exit 1; }; \
+	  [ ! -e leaked ] || { echo "FAIL: another credential helper saw the Factory token" >&2; exit 1; }; \
 	  echo "ok test-git"
 
 # CI also runs generated-current, host-is-light, oss-proxy-build, race and perf steps.

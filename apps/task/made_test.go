@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
@@ -31,9 +31,9 @@ func madeBoards(t *testing.T) (*stubForge, func(method, path string, body any) (
 	f.repo("webby-ai-2", "site", issue(1, "first card", "open", "todo"))
 	f.repo("hanzoai", "estate", issue(2, "hanzo private work", "open", "todo"))
 	was := boardWorkspace
-	boardWorkspace = func(_ context.Context, org string) (forge.Workspace, error) {
+	boardWorkspace = func(_ context.Context, org string) (factory.Workspace, error) {
 		if org == "webby-ai" {
-			return forge.Workspace{Owner: "webby-ai-2", Made: true}, nil
+			return factory.Workspace{Owner: "webby-ai-2", Made: true}, nil
 		}
 		return was(context.Background(), org)
 	}
@@ -77,8 +77,8 @@ func TestMadeWorkspace_AKeyHoldsNoSeat(t *testing.T) {
 		f.bound["u_josh"] = "josh"
 		f.visible["josh"] = []string{"webby-ai-2"}
 		was := boardWorkspace
-		boardWorkspace = func(context.Context, string) (forge.Workspace, error) {
-			return forge.Workspace{Owner: "webby-ai-2", Made: true}, nil
+		boardWorkspace = func(context.Context, string) (factory.Workspace, error) {
+			return factory.Workspace{Owner: "webby-ai-2", Made: true}, nil
 		}
 		t.Cleanup(func() { boardWorkspace = was })
 		app := mountMinted(t, f, principal.Key)
@@ -179,12 +179,12 @@ func TestMadeWorkspace_NoSeatYetSaysHowToTakeOne(t *testing.T) {
 func TestMadeWorkspace_NoWorkspaceYet(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		_, as := madeBoards(t)
-		boardWorkspace = func(context.Context, string) (forge.Workspace, error) { return forge.Workspace{}, nil }
+		boardWorkspace = func(context.Context, string) (factory.Workspace, error) { return factory.Workspace{}, nil }
 		if code, raw := as(http.MethodGet, "/v1/task/projects", nil); code != http.StatusForbidden || !strings.Contains(string(raw), "no namespace on Hanzo Factory") {
 			t.Fatalf("no workspace = %d %s", code, raw)
 		}
-		boardWorkspace = func(context.Context, string) (forge.Workspace, error) {
-			return forge.Workspace{}, errors.New("store down")
+		boardWorkspace = func(context.Context, string) (factory.Workspace, error) {
+			return factory.Workspace{}, errors.New("store down")
 		}
 		if code, raw := as(http.MethodGet, "/v1/task/projects", nil); code != http.StatusBadGateway {
 			t.Fatalf("unreadable workspace = %d %s", code, raw)

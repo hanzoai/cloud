@@ -20,7 +20,7 @@ import (
 
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
@@ -307,8 +307,8 @@ func TestPollerObservationEmitsCompletedRunsOnceAndDeduplicates(t *testing.T) {
 func TestPollerCarriesWhatSupersededACancelledRun(t *testing.T) {
 	base := cloud.Base{DataDir: t.TempDir(), Log: luxlog.New("test")}
 	var reads atomic.Int32
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != forge.API+"/repos/hanzoai/cloud/actions/runs/40003" {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != factory.API+"/repos/hanzoai/cloud/actions/runs/40003" {
 			http.NotFound(w, r)
 			return
 		}
@@ -331,10 +331,10 @@ func TestPollerCarriesWhatSupersededACancelledRun(t *testing.T) {
 		payloads = map[int64]map[string]any{}
 	)
 	st := state{
-		h:         snap,
-		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
-		now:       time.Now,
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		h:           snap,
+		stores:      cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:         time.Now,
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 		emitEvent: func(_ context.Context, ev *client.ProductEvent) (*client.ProductEventDelivered, error) {
 			var p map[string]any
 			if err := json.Unmarshal(ev.Payload, &p); err != nil {
@@ -424,7 +424,7 @@ CREATE TABLE ci_run_events (
 
 const redSHA = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
 
-func redState(t *testing.T, runs *atomic.Value, fc *forge.Client) state {
+func redState(t *testing.T, runs *atomic.Value, fc *factory.Client) state {
 	t.Helper()
 	base := cloud.Base{DataDir: t.TempDir(), Log: luxlog.New("test")}
 	snap := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -432,10 +432,10 @@ func redState(t *testing.T, runs *atomic.Value, fc *forge.Client) state {
 		_ = json.NewEncoder(w).Encode(upstream.Executions{Executions: runs.Load().([]upstream.Execution), FetchedAt: time.Now().UTC()})
 	})
 	return state{
-		h:         snap,
-		stores:    cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
-		now:       time.Now,
-		dialForge: func(context.Context) (*forge.Client, error) { return fc, nil },
+		h:           snap,
+		stores:      cloud.NewOrgStore[*eventStore](base, "ci", openEventStore),
+		now:         time.Now,
+		dialFactory: func(context.Context) (*factory.Client, error) { return fc, nil },
 		emitEvent: func(context.Context, *client.ProductEvent) (*client.ProductEventDelivered, error) {
 			return &client.ProductEventDelivered{Matched: 1}, nil
 		},
@@ -447,8 +447,8 @@ func redState(t *testing.T, runs *atomic.Value, fc *forge.Client) state {
 // reads the re-run from Hanzo Factory, which answers its attempt, and records it
 // under that attempt: the newest attempt of the main run qualifies the commit.
 func TestRedRerunNeverHealsQualification(t *testing.T) {
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != forge.API+"/repos/hanzoai/cloud/actions/runs/50001" {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != factory.API+"/repos/hanzoai/cloud/actions/runs/50001" {
 			http.NotFound(w, r)
 			return
 		}
@@ -493,7 +493,7 @@ func TestRedHeldCancelledRunLandsAfterOutage(t *testing.T) {
 	var down atomic.Bool
 	down.Store(true)
 	var reads atomic.Int32
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
 		reads.Add(1)
 		if down.Load() {
 			http.Error(w, "down", http.StatusBadGateway)
@@ -527,8 +527,8 @@ func TestRedHeldCancelledRunLandsAfterOutage(t *testing.T) {
 // Auto is down when a superseded run is first recorded; the next poll
 // redelivers it. What Auto receives must still say what superseded it.
 func TestRedRedeliveryKeepsSupersededBy(t *testing.T) {
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != forge.API+"/repos/hanzoai/cloud/actions/runs/50005" {
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != factory.API+"/repos/hanzoai/cloud/actions/runs/50005" {
 			http.NotFound(w, r)
 			return
 		}

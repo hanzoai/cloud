@@ -11,7 +11,7 @@ import (
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 
@@ -80,7 +80,7 @@ type state struct {
 	store         *Store
 	engine        *engine
 	webhookSecret func(context.Context) (string, error) // test seam for POST /v1/cd/webhook/git
-	kms           forge.Secrets
+	kms           factory.Secrets
 	gitopsBranch  string
 }
 

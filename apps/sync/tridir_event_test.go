@@ -81,12 +81,12 @@ func TestTridirectionalEventDrivenIdempotencyAndZeroEcho(t *testing.T) {
 		ghLink := seed(t, st, Sync{
 			ID: "sync_gh_fg", Kind: kindCollab, Direction: dirBoth, Trigger: trigWebhook, Actor: "hanzo-sync",
 			Source: Endpoint{Provider: provGitHub, Locator: "https://github.com/acme/widgets"},
-			Target: Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/acme/widgets"},
+			Target: Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/acme/widgets"},
 		})
 		glLink := seed(t, st, Sync{
 			ID: "sync_gl_fg", Kind: kindCollab, Direction: dirBoth, Trigger: trigWebhook, Actor: "hanzo-sync",
 			Source: Endpoint{Provider: provGitLab, Locator: "https://gitlab.com/acme/widgets"},
-			Target: Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/acme/widgets"},
+			Target: Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/acme/widgets"},
 		})
 		_ = ghLink
 
@@ -118,10 +118,10 @@ func TestTridirectionalEventDrivenIdempotencyAndZeroEcho(t *testing.T) {
 		}
 
 		// Leg 2: Factory originates a comment + CI status -> ONE Factory webhook syncs to GitHub AND GitLab.
-		fg.seedStatus(headSHA, "hanzo/ci", "success", "Factory passed", "https://forge.hanzo.ai/acme/widgets/actions/runs/7")
+		fg.seedStatus(headSHA, "hanzo/ci", "success", "Factory passed", "https://factory.hanzo.ai/acme/widgets/actions/runs/7")
 		fgEv := cloud.SyncEvent{
 			Kind: kindCollab, Provider: provForge, Org: "acme",
-			Locator: "https://forge.hanzo.ai/acme/widgets", Repo: "widgets",
+			Locator: "https://factory.hanzo.ai/acme/widgets", Repo: "widgets",
 			After: headSHA, Actor: "fg-carol",
 		}
 		if _, err := cloud.Sync(ctx, fgEv); err != nil {
@@ -161,7 +161,7 @@ func TestTridirectionalEventDrivenIdempotencyAndZeroEcho(t *testing.T) {
 				glEv, fgEv, ghEv,
 				{Kind: kindCollab, Provider: provGitLab, Org: "acme", Locator: "https://gitlab.com/acme/widgets", Repo: "widgets", After: headSHA, Actor: "hanzo-sync"},
 				{Kind: kindCollab, Provider: provGitHub, Org: "acme", Locator: "https://github.com/acme/widgets", Repo: "widgets", After: headSHA, Actor: "hanzo-sync"},
-				{Kind: kindCollab, Provider: provForge, Org: "acme", Locator: "https://forge.hanzo.ai/acme/widgets", Repo: "widgets", After: headSHA, Actor: "hanzo-sync"},
+				{Kind: kindCollab, Provider: provForge, Org: "acme", Locator: "https://factory.hanzo.ai/acme/widgets", Repo: "widgets", After: headSHA, Actor: "hanzo-sync"},
 			} {
 				if _, err := cloud.Sync(ctx, ev); err != nil {
 					t.Fatalf("replay %d (%s): %v", i, ev.Provider, err)
@@ -246,7 +246,7 @@ func TestTridirectionalGitPushFanoutAndIdempotency(t *testing.T) {
 		for _, echo := range []cloud.SyncEvent{
 			ghPush,
 			{Kind: "git", Provider: provGitLab, Org: "acme", Locator: "https://gitlab.com/acme/widgets.git", Repo: "widgets", Ref: "refs/heads/main", After: "sha1", Actor: "alice"},
-			{Kind: "git", Provider: provForge, Org: "acme", Locator: "https://forge.hanzo.ai/acme/widgets.git", Repo: "widgets", Ref: "refs/heads/main", After: "sha1", Actor: "alice"},
+			{Kind: "git", Provider: provForge, Org: "acme", Locator: "https://factory.hanzo.ai/acme/widgets.git", Repo: "widgets", Ref: "refs/heads/main", After: "sha1", Actor: "alice"},
 		} {
 			if res, err := cloud.Sync(ctx, echo); err != nil || res.Ran != 0 {
 				t.Fatalf("echo %s at sha1 must be cursor no-op: res=%+v err=%v", echo.Provider, res, err)
@@ -272,7 +272,7 @@ func TestTridirectionalGitPushFanoutAndIdempotency(t *testing.T) {
 		// 4. Factory push at sha3 -> resolves BOTH git_gh and git_gl directly.
 		fgPush := cloud.SyncEvent{
 			Kind: "git", Provider: provForge, Org: "acme",
-			Locator: "https://forge.hanzo.ai/acme/widgets.git", Repo: "widgets",
+			Locator: "https://factory.hanzo.ai/acme/widgets.git", Repo: "widgets",
 			Ref: "refs/heads/main", After: "sha3", Actor: "carol",
 		}
 		if res, err := cloud.Sync(ctx, fgPush); err != nil || res.Ran != 2 {

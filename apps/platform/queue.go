@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/k8s"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
@@ -139,7 +139,7 @@ func runnerJobEvent(j *unstructured.Unstructured) (cloud.JobEvent, bool) {
 	if try < 0 {
 		return none, false
 	}
-	org, err := forge.Org(parts[1])
+	org, err := factory.Org(parts[1])
 	if err != nil || org != labels["hanzo.ai/org"] || org != annotations["hanzo.ai/billed-org"] {
 		return none, false
 	}
@@ -201,7 +201,7 @@ func (st *state) enqueueRetry(ev cloud.JobEvent) {
 	}
 }
 
-func runRetryLoop(ctx context.Context, s *cloud.Service[state], retries <-chan cloud.JobEvent, dial func(context.Context, forge.Secrets) (*forge.Client, error)) {
+func runRetryLoop(ctx context.Context, s *cloud.Service[state], retries <-chan cloud.JobEvent, dial func(context.Context, factory.Secrets) (*factory.Client, error)) {
 	if dial == nil {
 		return
 	}
@@ -219,7 +219,7 @@ func runRetryLoop(ctx context.Context, s *cloud.Service[state], retries <-chan c
 
 // recoverFactoryQueue performs a bounded one-shot sweep on queue leader acquisition
 // to re-admit any unclaimed queued Factory jobs missed during restarts, KV eviction, or prior outages.
-func recoverFactoryQueue(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, forge.Secrets) (*forge.Client, error)) {
+func recoverFactoryQueue(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, factory.Secrets) (*factory.Client, error)) {
 	if dial == nil {
 		return
 	}
@@ -240,7 +240,7 @@ func recoverFactoryQueue(ctx context.Context, s *cloud.Service[state], ns string
 	}
 }
 
-func recoverFactoryQueueOnce(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, forge.Secrets) (*forge.Client, error)) bool {
+func recoverFactoryQueueOnce(ctx context.Context, s *cloud.Service[state], ns string, dial func(context.Context, factory.Secrets) (*factory.Client, error)) bool {
 	rCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	client, err := dial(rCtx, s.KMS)
@@ -291,7 +291,7 @@ func recoverFactoryQueueOnce(ctx context.Context, s *cloud.Service[state], ns st
 		if _, err := runnerNode(j.Labels); err != nil {
 			continue
 		}
-		org, err := forge.Org(j.Owner)
+		org, err := factory.Org(j.Owner)
 		if err != nil {
 			continue
 		}
@@ -329,7 +329,7 @@ func recoverFactoryQueueOnce(ctx context.Context, s *cloud.Service[state], ns st
 // Read this assignment alone. The durable queue rechecks the claim mark and
 // the leader lease on enqueue and at admission. Leave uncertain jobs to the
 // original delivery receipt in Hanzo Factory.
-func retryUnclaimed(ctx context.Context, s *cloud.Service[state], ev cloud.JobEvent, dial func(context.Context, forge.Secrets) (*forge.Client, error)) error {
+func retryUnclaimed(ctx context.Context, s *cloud.Service[state], ev cloud.JobEvent, dial func(context.Context, factory.Secrets) (*factory.Client, error)) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	if done, err := forgeJobDone(s, ctx, ev); done || err != nil {
@@ -383,7 +383,7 @@ func runQueue(s *cloud.Service[state], ctx context.Context) {
 		}
 		dial := s.State.forgeDial
 		if dial == nil && s.KMS != nil {
-			dial = forge.Dial
+			dial = factory.Dial
 		}
 		retries := make(chan cloud.JobEvent, 64)
 		s.State.setRetrySink(retries)

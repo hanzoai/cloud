@@ -11,7 +11,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	providerpeer "hanzo.ai/cloud/client/provider"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -141,11 +141,11 @@ func invalidateForge(s *cloud.Service[state]) {
 // credential: its API answering 401, or git being refused at Hanzo Factory's own
 // host, which git words as a prompt it may not make.
 func forgeRefused(err error) bool {
-	if errors.Is(err, forge.ErrCredentialRejected) {
+	if errors.Is(err, factory.ErrCredentialRejected) {
 		return true
 	}
 	s := mounted.Load()
-	return s != nil && strings.Contains(err.Error(), "could not read Username for 'https://"+forge.Host(s.Domain)+"'")
+	return s != nil && strings.Contains(err.Error(), "could not read Username for 'https://"+factory.Host(s.Domain)+"'")
 }
 
 func (gitProvider) reconcile(ctx context.Context, sy Sync, ev Event) (bool, error) {

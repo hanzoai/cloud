@@ -5,7 +5,7 @@ package coding
 // A project whose code is in a workspace the platform made for its org
 // (workspace.go) is published the way a run works: in a sandbox, the one place
 // a tenant's code executes. Its build never reaches the estate's CI or a Factory
-// runner, and nothing in Hanzo Factory namespace is delivered to either (forge.Org).
+// runner, and nothing in Hanzo Factory namespace is delivered to either (factory.Org).
 //
 // Two ways in, one build:
 //

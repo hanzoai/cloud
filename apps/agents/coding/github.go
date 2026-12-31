@@ -262,7 +262,7 @@ func (h *hub) landed(ctx context.Context, _, _, branch string) (string, bool) {
 // holds no person's GitHub credential to borrow. The body names the person.
 //
 // A branch that already has an open pull request answers with that one, for
-// forge.Propose's reason: a retried run pushes the same branch again.
+// factory.Propose's reason: a retried run pushes the same branch again.
 func (h *hub) propose(ctx context.Context, base, head, title, body string, draft bool) (string, int64, error) {
 	if strings.TrimSpace(base) == "" {
 		var r struct {

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
@@ -28,26 +28,26 @@ const (
 	gateRunA = "https://git.hanzo.ai/hanzo-inc/cloud/actions/runs/7"
 )
 
-func ran(id, number, attempt int, event, status, conclusion string) forge.Run {
-	return forge.Run{
+func ran(id, number, attempt int, event, status, conclusion string) factory.Run {
+	return factory.Run{
 		ID: int64(id), Number: number, Attempt: attempt, Workflow: "cicd.yml", Event: event, SHA: gateHead,
 		Status: status, Conclusion: conclusion, URL: "https://git.hanzo.ai/hanzo-inc/cloud/actions/runs/" + string(rune('0'+id)),
 	}
 }
 
-func job(name, status, conclusion string) forge.Job {
-	return forge.Job{Name: name, Status: status, Conclusion: conclusion}
+func job(name, status, conclusion string) factory.Job {
+	return factory.Job{Name: name, Status: status, Conclusion: conclusion}
 }
 
 // ranJob is a job a runner ran to its conclusion: it has steps.
-func ranJob(name, conclusion string) forge.Job {
+func ranJob(name, conclusion string) factory.Job {
 	j := job(name, "completed", conclusion)
-	j.Steps = []forge.Step{{Number: 1, Name: "run", Status: "completed", Conclusion: conclusion}}
+	j.Steps = []factory.Step{{Number: 1, Name: "run", Status: "completed", Conclusion: conclusion}}
 	return j
 }
 
 // superseded is r as Hanzo Factory marks it when a newer run cancelled its queued jobs.
-func superseded(r forge.Run) forge.Run {
+func superseded(r factory.Run) factory.Run {
 	r.SupersededBy = 99
 	return r
 }
@@ -55,60 +55,60 @@ func superseded(r forge.Run) forge.Run {
 // What the runs on a commit say is a status, and green is proven: nothing ran,
 // everything skipped and a cancelled run are none of them success.
 func TestJudge(t *testing.T) {
-	win := []forge.Job{job("review", "completed", "success"), job("gate", "completed", "success")}
+	win := []factory.Job{job("review", "completed", "success"), job("gate", "completed", "success")}
 	for name, tc := range map[string]struct {
-		runs  []forge.Run
-		jobs  [][]forge.Job
+		runs  []factory.Run
+		jobs  [][]factory.Job
 		state string
 		text  string
 		url   string
 	}{
 		"no run is pending, not success": {nil, nil, gatePending, "waiting for Hanzo Factory to run this commit", ""},
-		"a queued job":                   {[]forge.Run{ran(7, 1, 1, "pull_request", "queued", "")}, [][]forge.Job{{job("review", "queued", "")}}, gatePending, "queued on Hanzo Factory", gateRunA},
-		"a running job":                  {[]forge.Run{ran(7, 1, 1, "pull_request", "in_progress", "")}, [][]forge.Job{{job("review", "in_progress", "")}}, gatePending, "running on Hanzo Factory", gateRunA},
-		"every job passed":               {[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success")}, [][]forge.Job{win}, gateSuccess, "passed on Hanzo Factory", gateRunA},
+		"a queued job":                   {[]factory.Run{ran(7, 1, 1, "pull_request", "queued", "")}, [][]factory.Job{{job("review", "queued", "")}}, gatePending, "queued on Hanzo Factory", gateRunA},
+		"a running job":                  {[]factory.Run{ran(7, 1, 1, "pull_request", "in_progress", "")}, [][]factory.Job{{job("review", "in_progress", "")}}, gatePending, "running on Hanzo Factory", gateRunA},
+		"every job passed":               {[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success")}, [][]factory.Job{win}, gateSuccess, "passed on Hanzo Factory", gateRunA},
 		"every job skipped is an error": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success")},
-			[][]forge.Job{{job("review", "completed", "skipped")}}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success")},
+			[][]factory.Job{{job("review", "completed", "skipped")}}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
 		},
 		"a skipped run is an error": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "skipped")}, [][]forge.Job{nil}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "skipped")}, [][]factory.Job{nil}, gateError, "Hanzo Factory ran none of this change's jobs", gateRunA,
 		},
 		"a failed job names itself": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "failure")},
-			[][]forge.Job{{job("review", "completed", "success"), job("gate", "completed", "failure")}}, gateFailure, "gate failure", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "failure")},
+			[][]factory.Job{{job("review", "completed", "success"), job("gate", "completed", "failure")}}, gateFailure, "gate failure", gateRunA,
 		},
 		"a failure shows while the run is still going": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "in_progress", "")},
-			[][]forge.Job{{job("vet", "completed", "failure"), job("gate", "in_progress", "")}}, gateFailure, "vet failure", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "in_progress", "")},
+			[][]factory.Job{{job("vet", "completed", "failure"), job("gate", "in_progress", "")}}, gateFailure, "vet failure", gateRunA,
 		},
 		"a cancelled run is an error": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "cancelled")},
-			[][]forge.Job{{job("gate", "completed", "cancelled")}}, gateError, "gate cancelled", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "cancelled")},
+			[][]factory.Job{{job("gate", "completed", "cancelled")}}, gateError, "gate cancelled", gateRunA,
 		},
 		"a superseded run's cancel is no error": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
+			[][]factory.Job{win, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
 		},
 		"a superseded run's job that ran and failed fails the commit": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, {ranJob("vet", "failure"), job("gate", "completed", "cancelled")}}, gateFailure, "vet failure", "https://git.hanzo.ai/hanzo-inc/cloud/actions/runs/8",
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
+			[][]factory.Job{win, {ranJob("vet", "failure"), job("gate", "completed", "cancelled")}}, gateFailure, "vet failure", "https://git.hanzo.ai/hanzo-inc/cloud/actions/runs/8",
 		},
 		"a superseded run alone, its passing jobs no proof, writes nothing": {
-			[]forge.Run{superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{{ranJob("review", "success"), job("gate", "completed", "cancelled")}}, "", "", "",
+			[]factory.Run{superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled"))},
+			[][]factory.Job{{ranJob("review", "success"), job("gate", "completed", "cancelled")}}, "", "", "",
 		},
 		"a pass beside two later superseded runs, the older a re-run, is unproven": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 2, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gatePending, "superseded runs on Hanzo Factory leave this commit unproven", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 2, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
+			[][]factory.Job{win, nil, {job("gate", "completed", "cancelled")}}, gatePending, "superseded runs on Hanzo Factory leave this commit unproven", gateRunA,
 		},
 		"a pass beside two later superseded runs that never started is success": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
-			[][]forge.Job{win, nil, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "success"), superseded(ran(8, 2, 1, "pull_request", "completed", "cancelled")), superseded(ran(9, 3, 1, "pull_request", "completed", "cancelled"))},
+			[][]factory.Job{win, nil, {job("gate", "completed", "cancelled")}}, gateSuccess, "passed on Hanzo Factory", gateRunA,
 		},
 		"a later attempt is the one that speaks": {
-			[]forge.Run{ran(7, 1, 1, "pull_request", "completed", "failure"), ran(7, 1, 2, "pull_request", "completed", "success")},
-			[][]forge.Job{{job("gate", "completed", "failure")}, win}, gateSuccess, "passed on Hanzo Factory (attempt 2)", gateRunA,
+			[]factory.Run{ran(7, 1, 1, "pull_request", "completed", "failure"), ran(7, 1, 2, "pull_request", "completed", "success")},
+			[][]factory.Job{{job("gate", "completed", "failure")}, win}, gateSuccess, "passed on Hanzo Factory (attempt 2)", gateRunA,
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -206,7 +206,7 @@ func newGateWorld(t *testing.T) *gateWorld {
 		w.mu.Lock()
 		defer w.mu.Unlock()
 		out := func(v any) { rw.Header().Set("Content-Type", "application/json"); _ = json.NewEncoder(rw).Encode(v) }
-		p := strings.TrimPrefix(r.URL.Path, forge.API)
+		p := strings.TrimPrefix(r.URL.Path, factory.API)
 		switch {
 		case r.Header.Get("Authorization") != "Bearer tok":
 			http.Error(rw, "no", http.StatusUnauthorized)
@@ -272,14 +272,14 @@ func newGateWorld(t *testing.T) *gateWorld {
 	}))
 	t.Cleanup(gh.Close)
 
-	fc, err := forge.New(fg.URL, "tok")
+	fc, err := factory.New(fg.URL, "tok")
 	if err != nil {
 		t.Fatal(err)
 	}
 	syncWG.Wait()
 	gateWG.Wait()
 	oldForge, oldToken, oldBase := gateForge, gateToken, githubAPIBase
-	gateForge = func(context.Context, *cloud.Service[state]) (*forge.Client, error) { return fc.Machine(), nil }
+	gateForge = func(context.Context, *cloud.Service[state]) (*factory.Client, error) { return fc.Machine(), nil }
 	gateToken = func(context.Context, string, string) (string, error) { return "ghs_install", nil }
 	githubAPIBase = gh.URL
 	t.Cleanup(func() {
@@ -401,11 +401,11 @@ func TestASupersededRunIsNotTheVerdict(t *testing.T) {
 	w.runs = w.runs[1:]
 	w.jobs8 = w.jobs8[1:]
 	w.mu.Unlock()
-	before := w.asks("GET " + forge.API + "/repos/hanzo-inc/cloud/actions/runs/8/jobs")
+	before := w.asks("GET " + factory.API + "/repos/hanzo-inc/cloud/actions/runs/8/jobs")
 	resp := forgePost(t, app, "s3cret", jobOfRun(t, "completed", 8))
 	resp.Body.Close()
 	w.wait(func() bool {
-		return w.askedLocked("GET "+forge.API+"/repos/hanzo-inc/cloud/actions/runs/8/jobs") > before
+		return w.askedLocked("GET "+factory.API+"/repos/hanzo-inc/cloud/actions/runs/8/jobs") > before
 	})
 	time.Sleep(150 * time.Millisecond)
 	if len(w.statuses) != 2 {
@@ -490,9 +490,9 @@ func TestTheForgeHoldsThePullRequestItWillRun(t *testing.T) {
 			case tc.status != "" && (len(w.statuses) != 1 || w.statuses[0]["state"] != tc.status || w.statuses[0]["sha"] != gateHead):
 				t.Fatalf("statuses = %v, want one %s on the head", w.statuses, tc.status)
 			}
-			if tc.fork && (w.asks("GET "+forge.API+"/repos/hanzo-inc/cloud/git/commits/agent-fix") != 0 ||
-				w.asks("GET "+forge.API+"/repos/hanzo-inc/cloud/pulls") != 0 ||
-				w.asks("POST "+forge.API+"/repos/hanzo-inc/cloud/pulls") != 0) {
+			if tc.fork && (w.asks("GET "+factory.API+"/repos/hanzo-inc/cloud/git/commits/agent-fix") != 0 ||
+				w.asks("GET "+factory.API+"/repos/hanzo-inc/cloud/pulls") != 0 ||
+				w.asks("POST "+factory.API+"/repos/hanzo-inc/cloud/pulls") != 0) {
 				t.Fatal("a fork's branch or proposal reached Hanzo Factory")
 			}
 		})

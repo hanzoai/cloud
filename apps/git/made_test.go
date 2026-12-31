@@ -15,7 +15,7 @@ import (
 	"sync"
 	"testing"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk/plane"
 )
@@ -29,14 +29,14 @@ type shelfForge struct {
 
 func (f *shelfForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	asked := url.URL{Path: strings.TrimPrefix(r.URL.Path, forge.API), RawQuery: r.URL.RawQuery, ForceQuery: true}
+	asked := url.URL{Path: strings.TrimPrefix(r.URL.Path, factory.API), RawQuery: r.URL.RawQuery, ForceQuery: true}
 	f.asked = append(f.asked, asked.String()+" as "+r.Header.Get("Sudo"))
 	f.mu.Unlock()
 	if r.Header.Get("Authorization") != "Bearer machine" || r.Header.Get("Sudo") != "" {
 		w.WriteHeader(http.StatusNotFound)
 		return
 	}
-	path, ref := strings.TrimPrefix(r.URL.Path, forge.API), r.URL.Query().Get("ref")
+	path, ref := strings.TrimPrefix(r.URL.Path, factory.API), r.URL.Query().Get("ref")
 	switch {
 	case path == "/repos/acme/site/contents-ext" && ref == "agent/abc":
 		_ = json.NewEncoder(w).Encode(map[string]any{"dir_contents": []map[string]any{
@@ -80,16 +80,16 @@ func servesShelf(t *testing.T) (*shelfForge, *[]string) {
 	var asked []string
 	var mu sync.Mutex
 	wasWS, wasSrc := madeWorkspace, madeSource
-	madeWorkspace = func(org string, _ bool) (forge.Workspace, error) {
+	madeWorkspace = func(org string, _ bool) (factory.Workspace, error) {
 		mu.Lock()
 		asked = append(asked, org)
 		mu.Unlock()
 		if org == "acme" {
-			return forge.Workspace{Owner: "acme", Made: true}, nil
+			return factory.Workspace{Owner: "acme", Made: true}, nil
 		}
-		return forge.Workspace{}, nil
+		return factory.Workspace{}, nil
 	}
-	madeSource = func(context.Context) (*forge.Client, error) { return forge.New(srv.URL, "machine") }
+	madeSource = func(context.Context) (*factory.Client, error) { return factory.New(srv.URL, "machine") }
 	t.Cleanup(func() { madeWorkspace, madeSource = wasWS, wasSrc })
 	return f, &asked
 }
@@ -273,7 +273,7 @@ func TestNoRecordIsNotFound(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 		was := madeWorkspace
-		madeWorkspace = func(string, bool) (forge.Workspace, error) { return forge.Workspace{}, plane.ErrNoPeer }
+		madeWorkspace = func(string, bool) (factory.Workspace, error) { return factory.Workspace{}, plane.ErrNoPeer }
 		t.Cleanup(func() { madeWorkspace = was })
 		if code, _ := do(t, app, http.MethodGet, "/v1/git/repos/site/tree", "acme", nil); code != http.StatusNotFound {
 			t.Fatalf("answered %d", code)
@@ -295,7 +295,7 @@ func TestConnectedGitHubNamespaceResolvesCanonicalAndLegacyRepos(t *testing.T) {
 				w.WriteHeader(http.StatusUnauthorized)
 				return
 			}
-			p := strings.TrimPrefix(r.URL.Path, forge.API)
+			p := strings.TrimPrefix(r.URL.Path, factory.API)
 			switch p {
 			case "/repos/cssprod/siteforge":
 				_ = json.NewEncoder(w).Encode(map[string]any{"name": "siteforge", "full_name": "cssprod/siteforge", "default_branch": "main"})
@@ -312,13 +312,13 @@ func TestConnectedGitHubNamespaceResolvesCanonicalAndLegacyRepos(t *testing.T) {
 		t.Cleanup(srv.Close)
 
 		wasWS, wasSrc, wasConn := madeWorkspace, madeSource, madeConnected
-		madeWorkspace = func(org string, _ bool) (forge.Workspace, error) {
+		madeWorkspace = func(org string, _ bool) (factory.Workspace, error) {
 			if org == "mvee85560" {
-				return forge.Workspace{Owner: "mvee85560", Made: true}, nil
+				return factory.Workspace{Owner: "mvee85560", Made: true}, nil
 			}
-			return forge.Workspace{}, nil
+			return factory.Workspace{}, nil
 		}
-		madeSource = func(context.Context) (*forge.Client, error) { return forge.New(srv.URL, "machine") }
+		madeSource = func(context.Context) (*factory.Client, error) { return factory.New(srv.URL, "machine") }
 		madeConnected = func(_ context.Context, org, account string) bool {
 			return org == "mvee85560" && strings.EqualFold(account, "cssprod")
 		}

@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
@@ -61,7 +61,7 @@ type fakeForge struct {
 
 func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	enc := json.NewEncoder(w)
-	p := strings.TrimPrefix(r.URL.Path, forge.API)
+	p := strings.TrimPrefix(r.URL.Path, factory.API)
 	q := r.URL.Query()
 	who := r.Header.Get("Sudo")
 	if strings.HasPrefix(p, "/admin/") {
@@ -176,7 +176,7 @@ func (f *fakeForge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // actionsApp mounts git with the fake forge behind it, read as each caller's
-// own login (the caller zip carries), the way forge.Client.Caller resolves it.
+// own login (the caller zip carries), the way factory.Client.Caller resolves it.
 func actionsApp(t *testing.T) (*zip.App, *fakeForge) {
 	t.Helper()
 	f := &fakeForge{t: t}
@@ -185,15 +185,15 @@ func actionsApp(t *testing.T) (*zip.App, *fakeForge) {
 	wasAs, wasSrc, wasWs, wasFleet := forgeAs, madeSource, madeWorkspace, fleetCache
 	fleetCache = &fleet{}
 	t.Cleanup(func() { forgeAs, madeSource, madeWorkspace, fleetCache = wasAs, wasSrc, wasWs, wasFleet })
-	forgeAs = func(ctx context.Context) (*forge.Client, error) {
-		c, err := forge.New(srv.URL, "machine")
+	forgeAs = func(ctx context.Context) (*factory.Client, error) {
+		c, err := factory.New(srv.URL, "machine")
 		if err != nil {
 			return nil, err
 		}
 		return c.As(zip.CallerOf(ctx).User), nil
 	}
-	madeSource = func(context.Context) (*forge.Client, error) { return forge.New(srv.URL, "machine") }
-	madeWorkspace = func(org string, _ bool) (forge.Workspace, error) { return forge.Workspace{}, nil }
+	madeSource = func(context.Context) (*factory.Client, error) { return factory.New(srv.URL, "machine") }
+	madeWorkspace = func(org string, _ bool) (factory.Workspace, error) { return factory.Workspace{}, nil }
 	return mountApp(t), f
 }
 
@@ -218,7 +218,7 @@ func TestRunsOfAForgeRefSayWhyItIsRed(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, f := actionsApp(t)
 		got := get[workflowRuns](t, app, "/v1/git/runs?repo=hanzo-inc/cloud&ref=v8.5.1131", "hanzo")
-		if got.Commit != tagSHA || got.State != forge.Failed || len(got.Data) != 1 {
+		if got.Commit != tagSHA || got.State != factory.Failed || len(got.Data) != 1 {
 			t.Fatalf("runs = %+v", got)
 		}
 		r := got.Data[0]
@@ -418,7 +418,7 @@ func TestRunnersShowADeadPool(t *testing.T) {
 func TestRunnersSayAForgeThatCannotBeRead(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app, _ := actionsApp(t)
-		madeSource = func(context.Context) (*forge.Client, error) { return nil, errors.New("forge down") }
+		madeSource = func(context.Context) (*factory.Client, error) { return nil, errors.New("forge down") }
 		got := get[runnerList](t, app, "/v1/git/runners", "hanzo")
 		if got.Fault != "Hanzo Factory's runners could not be read" || got.Data == nil || got.Pools == nil {
 			t.Fatalf("an org member's runners = %+v; want one sentence and the daemons", got)
@@ -438,7 +438,7 @@ func TestTheFleetIsWalkedOnceForEveryCaller(t *testing.T) {
 		actionsApp(t)
 		var walks atomic.Int64
 		release := make(chan struct{})
-		madeSource = func(context.Context) (*forge.Client, error) {
+		madeSource = func(context.Context) (*factory.Client, error) {
 			walks.Add(1)
 			<-release
 			return nil, errors.New("forge down")
@@ -526,7 +526,7 @@ func TestForgeRepositoriesByCoordinate(t *testing.T) {
 func TestForgeAsRefusedCredentialIsBadGateway(t *testing.T) {
 	was := madeSource
 	t.Cleanup(func() { madeSource = was })
-	madeSource = func(context.Context) (*forge.Client, error) {
+	madeSource = func(context.Context) (*factory.Client, error) {
 		return nil, errors.New("forge: native machine authority is not ready or does not match IAM")
 	}
 	_, err := forgeAs(context.Background())

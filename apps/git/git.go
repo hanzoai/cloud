@@ -188,9 +188,9 @@ func sshURL(r Repo) string {
 	return fmt.Sprintf("git@%s:%s/%s.git", strings.Split(host(k.CloneURL), ":")[0], k.Owner, k.Name)
 }
 
-// forgeHost is the deployment's own forge, the "git" sibling of its registrable
+// factoryHost is the deployment's own forge, the "git" sibling of its registrable
 // apex (api.hanzo.ai → git.hanzo.ai), else the Hanzo brand's.
-func forgeHost(domain string) string {
+func factoryHost(domain string) string {
 	if h := brand.Sibling(domain, "git"); h != "" {
 		return h
 	}
@@ -241,7 +241,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 		storage:  st,
 		dataDir:  cloud.DataDir(),
 		logs:     packBlobs(),
-		gitHost:  forgeHost(cloud.Domain()),
+		gitHost:  factoryHost(cloud.Domain()),
 		cache:    newCache(),
 		links:    newAnswers(),
 		activity: newActivityCache(readActivity),

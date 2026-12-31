@@ -14,7 +14,7 @@ import (
 	"strings"
 	"sync"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/outbound"
@@ -206,7 +206,7 @@ const mirrorInAllowHostsEnv = "GIT_MIRROR_IN_ALLOW_HOSTS"
 
 // credAuthHeader is the basic-auth credential one call presents: cred, over
 // https only — so a token can never ride an http URL — except to a host
-// [forge.Local] admits, which no machine outside the cluster can reach.
+// [factory.Local] admits, which no machine outside the cluster can reach.
 //
 // A zero cred presents nothing. The credential is an ARGUMENT, chosen where it is
 // known whose work this is: Hanzo Factory end carries the deployment's machine
@@ -221,9 +221,9 @@ func credAuthHeader(remoteURL string, cred gitCred) string {
 }
 
 // confidential reports whether a credential may be sent to this URL: https
-// anywhere, or plain http to a host [forge.Local] admits — loopback, or a
+// anywhere, or plain http to a host [factory.Local] admits — loopback, or a
 // cluster service, which is how Hanzo Factory's own pushes skip the public edge
-// ([forge.TransferEnv]). No machine outside the cluster can reach either.
+// ([factory.TransferEnv]). No machine outside the cluster can reach either.
 func confidential(raw string) bool {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil {
@@ -235,7 +235,7 @@ func confidential(raw string) bool {
 	if u.Scheme != "http" {
 		return false
 	}
-	return forge.Local(u.Hostname())
+	return factory.Local(u.Hostname())
 }
 
 // gitConfigEnv encodes "key=value" pairs as git's GIT_CONFIG_COUNT/KEY_n/VALUE_n

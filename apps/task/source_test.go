@@ -40,14 +40,14 @@ import (
 	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	"hanzo.ai/cloud/sdk/plane"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
 // kmsStub holds no secret. Hanzo Factory is reached as the deployment's IAM identity
-// (forgetest), never with a stored credential, so every read is an error and the
+// (factorytest), never with a stored credential, so every read is an error and the
 // host key pin is learned rather than configured.
 type kmsStub struct{}
 
@@ -110,12 +110,12 @@ func newForge(t *testing.T) *stubForge {
 		visible:          map[string][]string{},
 		repos:            map[string][]map[string]any{},
 		issues:           map[string][]map[string]any{},
-		token:            forgetest.Token,
+		token:            factorytest.Token,
 		bound:            map[string]string{},
 		comments:         map[string][]map[string]any{},
 		issueSearchCalls: map[string]int{},
 	}
-	f.Server = forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 
@@ -123,7 +123,7 @@ func newForge(t *testing.T) *stubForge {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
 		}
-		// The ownership lookup behind forge.LoginFor is a MACHINE call — no Sudo —
+		// The ownership lookup behind factory.LoginFor is a MACHINE call — no Sudo —
 		// so it is answered ahead of the sudo gate. Every stub user owns the
 		// address their login derives from; a test that needs the two to DISAGREE
 		// states its own row in `identity`.

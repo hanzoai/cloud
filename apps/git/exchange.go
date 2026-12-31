@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
@@ -24,8 +24,8 @@ import (
 // 8693) for one of the same subject that:
 //
 //   - is addressed to the audience Hanzo Factory publishes at /v1/identity-authority
-//     on its Factory host (forge.Host, the host the account client dials;
-//     forge.Discover), never one the caller states. The clone host serves git
+//     on its Factory host (factory.Host, the host the account client dials;
+//     factory.Discover), never one the caller states. The clone host serves git
 //     alone: its edge refuses /v1;
 //   - carries write:repository and no other scope, so a SuperAdmin's token is
 //     no wider than a git push needs;
@@ -61,9 +61,9 @@ func signedOf(ctx context.Context) (principal.Principal, bool) {
 	return principal.Principal{}, false
 }
 
-// forgeToken is the token a push to k goes up under: the caller's own, exchanged
+// factoryToken is the token a push to k goes up under: the caller's own, exchanged
 // at IAM for Hanzo Factory's audience (see above).
-func forgeToken(ctx context.Context, k *link) (string, error) {
+func factoryToken(ctx context.Context, k *link) (string, error) {
 	p, ok := signedOf(ctx)
 	bearer := bearerOf(ctx)
 	if !ok || bearer == "" {
@@ -74,8 +74,8 @@ func forgeToken(ctx context.Context, k *link) (string, error) {
 	if id == "" || secret == "" {
 		return "", zip.Errorf(http.StatusServiceUnavailable, "this deployment has no IAM client to push to %s with", host(k.CloneURL))
 	}
-	at := forge.Host(cloud.Domain())
-	a, err := forge.Discover(ctx, upstream(relayTimeout), at, iam.Issuer())
+	at := factory.Host(cloud.Domain())
+	a, err := factory.Discover(ctx, upstream(relayTimeout), at, iam.Issuer())
 	if err != nil {
 		return "", zip.Errorf(http.StatusBadGateway, "%s did not say which audience it answers to: %v", at, err)
 	}

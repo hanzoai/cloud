@@ -43,9 +43,9 @@ type DeliverableSpec struct {
 	TenantID       string    `json:"tenant_id"`
 	ProjectID      string    `json:"project_id"`
 	TaskID         string    `json:"task_id"`
-	ForgeOrigin    string    `json:"forge_origin"` // matches forge.Authority.Origin
-	IAMIssuer      string    `json:"iam_issuer"`   // matches forge.Authority.Issuer
-	IAMAudience    string    `json:"iam_audience"` // matches forge.Authority.Audience
+	ForgeOrigin    string    `json:"forge_origin"` // matches factory.Authority.Origin
+	IAMIssuer      string    `json:"iam_issuer"`   // matches factory.Authority.Issuer
+	IAMAudience    string    `json:"iam_audience"` // matches factory.Authority.Audience
 	StartedOn      time.Time `json:"started_on"`
 	FinishedOn     time.Time `json:"finished_on"`
 }
@@ -144,9 +144,9 @@ type TransparencyLogEntry struct {
 	LogID          string   `json:"logId"`          // sha256 hex of log public key
 	IntegratedTime int64    `json:"integratedTime"` // unix seconds
 	TreeSize       int64    `json:"treeSize"`
-	RootHash       string   `json:"rootHash"` // sha256 hex
-	LeafHash       string   `json:"leafHash"` // RFC 6962 0x00 || entry hash
-	Hashes         []string `json:"hashes"`   // sibling hashes bottom-up
+	RootHash       string   `json:"rootHash"`      // sha256 hex
+	LeafHash       string   `json:"leafHash"`      // RFC 6962 0x00 || entry hash
+	Hashes         []string `json:"hashes"`        // sibling hashes bottom-up
 	CheckpointSig  string   `json:"checkpointSig"` // base64 signature over root checkpoint
 }
 

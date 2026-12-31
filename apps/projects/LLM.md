@@ -76,7 +76,7 @@ Two consequences, both load-bearing:
 **Three transports, one trigger.** A push reaches `cloud.OnGitPush` — the
 single-registrant client, never a second CI — from the embedded git server
 (`apps/git/smart_http.go`), the GitHub App (`/v1/connector/github/webhook`), and
-the canonical forge (`POST /v1/platform/hook`, `apps/platform/hook.go`). The third
+Hanzo Factory (`POST /v1/platform/hook`, `apps/platform/hook.go`). The third
 exists because git.hanzo.ai is a SEPARATE process: its pushes never touch our
 receive-pack, so without that endpoint the host we call canonical builds nothing and
 only the mirror releases. It lives in **platform** because the builder does —
@@ -91,7 +91,7 @@ never handed to a caller. The trigger runs BEFORE the token mint and the mirror,
 because a build reads from GitHub and must not be lost to a sync outage.
 
 **One repository, two spellings.** `normRepo` drops the HOST on the mirrored pair
-— the upstream and this deployment's forge — so `github.com/hanzoai/cloud` and
+— the upstream and this deployment's Factory — so `github.com/hanzoai/cloud` and
 `git.hanzo.ai/hanzoai/cloud` are the same repository while the migration runs.
 Without it every Factory delivery matched no application, built nothing, and looked
 green. The path is compared WHOLE and never by its last two segments: the embedded
@@ -129,7 +129,7 @@ name first and drops any other apex host.
 
 A site published by a deployment serves in place (`<namespace>/<slug>/`), so a bad
 publish could only be undone by publishing again. Now, when a deployment of an estate
-org's site (`forge.Owner`: hanzo, lux, zoo, adnexus) goes live (`land`, `publishSite`),
+org's site (`factory.Owner`: hanzo, lux, zoo, adnexus) goes live (`land`, `publishSite`),
 `record.go` `keep` copies the live prefix into a release in the background: the same
 content-addressed value `promote` makes, at `<namespace>/.releases/<slug>/<id>/`, written
 LAST, with `deployments.release_id` linking the deployment to it. The copy keeps each

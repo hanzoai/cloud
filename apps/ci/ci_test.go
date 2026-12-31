@@ -213,7 +213,7 @@ type gitd struct {
 	asks atomic.Int64
 }
 
-func newForge(t *testing.T) *gitd {
+func newFactory(t *testing.T) *gitd {
 	t.Helper()
 	f := &gitd{}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -307,7 +307,7 @@ func runsFor(t *testing.T, s state, org string) []upstream.Execution {
 // changes nothing, because the value now lives once, in authz.
 func TestTheSuperAdminOrgIsTheOneTheSurfaceSeesTheFleetFor(t *testing.T) {
 	t.Setenv("CI_ADMIN_ORG", "hanzo")
-	f := newForge(t)
+	f := newFactory(t)
 	s := mount(t, f)
 	until(t, "acme's run", func() bool { return len(runsFor(t, s, authz.AdminOrg)) > 0 })
 
@@ -325,7 +325,7 @@ func TestTheSuperAdminOrgIsTheOneTheSurfaceSeesTheFleetFor(t *testing.T) {
 // worker with a cancellable context and zero background Forge pollers; Shutdown
 // cancels that context and leaves zero upstream traffic.
 func TestShutdownCancelsCleanly(t *testing.T) {
-	f := newForge(t)
+	f := newFactory(t)
 	mount(t, f)
 	if err := Shutdown(); err != nil {
 		t.Fatalf("shutdown: %v", err)

@@ -19,7 +19,7 @@ import (
 	"time"
 
 	upstream "hanzo.ai/ci"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/zt"
@@ -600,7 +600,7 @@ func TestHanzoVMJobDispatcherManifestAndFailClosedGuardrails(t *testing.T) {
 		t.Fatal("automountServiceAccountToken must be false")
 	}
 
-	// Verify Pure-PQ ZAP callback env and zero Forgejo runner RPC env.
+	// Verify Pure-PQ ZAP callback env and zero legacy runner RPC env.
 	containers, _, _ := unstructured.NestedSlice(job.Object, "spec", "template", "spec", "containers")
 	envList, _, _ := unstructured.NestedSlice(containers[0].(map[string]any), "env")
 	envMap := map[string]string{}
@@ -619,7 +619,7 @@ func TestHanzoVMJobDispatcherManifestAndFailClosedGuardrails(t *testing.T) {
 	}
 	for _, forbidden := range []string{"RUNNER_INSTANCE_URL", "RUNNER_JITCONFIG", "FORGEJO_TOKEN"} {
 		if _, exists := envMap[forbidden]; exists {
-			t.Fatalf("native hanzo-vm Job must never carry Forgejo runner RPC env %q", forbidden)
+			t.Fatalf("native hanzo-vm Job must never carry legacy runner RPC env %q", forbidden)
 		}
 	}
 
@@ -723,7 +723,7 @@ jobs:
 	}
 }
 
-func TestNativeEngineServesHTTPRunsWithoutDialingForgejoAndFallsBackDuringMigration(t *testing.T) {
+func TestNativeEngineServesHTTPRunsWithoutDialingFactoryAndFallsBackDuringMigration(t *testing.T) {
 	const yml = `
 name: Native HTTP CI
 on:
@@ -760,10 +760,10 @@ jobs:
 		t.Fatalf("HandleJobCallback: %v", err)
 	}
 
-	// dialForge fails loudly if anything tries to contact external Forgejo for a native run.
-	forgeCalls := 0
-	fc := newMockForgeAPI(t, func(w http.ResponseWriter, r *http.Request) {
-		forgeCalls++
+	// dialFactory fails loudly if anything tries to contact external Factory for a native run.
+	factoryCalls := 0
+	fc := newMockFactoryAPI(t, func(w http.ResponseWriter, r *http.Request) {
+		factoryCalls++
 		w.Header().Set("Content-Type", "application/json")
 		if r.URL.Path == "/v1/repos/hanzoai/legacy/actions/runs" {
 			_, _ = io.WriteString(w, `{"total_count":1,"workflow_runs":[{"id":777,"run_number":3,"path":"legacy.yml@refs/heads/main","event":"push","head_branch":"main","head_sha":"9999999999999999999999999999999999999999","status":"completed","conclusion":"success"}]}`)
@@ -776,12 +776,12 @@ jobs:
 	app := testCIApp(t, state{
 		now:    time.Now,
 		native: engine,
-		dialForge: func(context.Context) (*forge.Client, error) {
+		dialFactory: func(context.Context) (*factory.Client, error) {
 			return fc, nil
 		},
 	})
 
-	// 1. Native repo served directly without dialing Forgejo.
+	// 1. Native repo served directly without dialing Factory.
 	code, body := get(t, app, "/v1/ci/runs?org=hanzoai&repo=cloud&ref=main", headers)
 	if code != http.StatusOK {
 		t.Fatalf("GET /v1/ci/runs native = %d: %s", code, body)
@@ -793,8 +793,8 @@ jobs:
 	if len(out.Executions) != 1 || out.Executions[0].ID != runs[0].RunID || out.Executions[0].Conclusion != ConclusionFailure {
 		t.Fatalf("unexpected native runs response: %+v", out.Executions)
 	}
-	if forgeCalls != 0 {
-		t.Fatalf("expected 0 external Forgejo calls for native repo, got %d", forgeCalls)
+	if factoryCalls != 0 {
+		t.Fatalf("expected 0 external Factory calls for native repo, got %d", factoryCalls)
 	}
 
 	// 2. GET /v1/ci/runs/:id, /jobs, and /logs served directly from NativeEngine.
@@ -825,8 +825,8 @@ jobs:
 	if err := json.Unmarshal([]byte(body), &logsOut); err != nil || len(logsOut.Jobs) != 1 || !strings.Contains(logsOut.Jobs[0].Log, "TestNative") {
 		t.Fatalf("unexpected native RunLogs: %+v err=%v", logsOut, err)
 	}
-	if forgeCalls != 0 {
-		t.Fatalf("expected 0 Forgejo calls across all native detail/jobs/logs reads, got %d", forgeCalls)
+	if factoryCalls != 0 {
+		t.Fatalf("expected 0 Factory calls across all native detail/jobs/logs reads, got %d", factoryCalls)
 	}
 
 	// 3. Cross-tenant caller is refused 403.
@@ -835,7 +835,7 @@ jobs:
 		t.Fatalf("cross-tenant GET /v1/ci/runs = %d, want 403", code)
 	}
 
-	// 4. Migration fallback: repo with no native records falls back cleanly to Forgejo.
+	// 4. Migration fallback: repo with no native records falls back cleanly to Factory.
 	code, body = get(t, app, "/v1/ci/runs?org=hanzoai&repo=legacy&ref=main", headers)
 	if code != http.StatusOK {
 		t.Fatalf("GET /v1/ci/runs legacy fallback = %d: %s", code, body)
@@ -844,7 +844,7 @@ jobs:
 	if err := json.Unmarshal([]byte(body), &legacyOut); err != nil || len(legacyOut.Executions) != 1 || legacyOut.Executions[0].ID != 777 {
 		t.Fatalf("unexpected legacy fallback response: %+v err=%v", legacyOut, err)
 	}
-	if forgeCalls == 0 {
-		t.Fatal("expected migration fallback to query Forgejo when NativeEngine had no records for legacy repo")
+	if factoryCalls == 0 {
+		t.Fatal("expected migration fallback to query Factory when NativeEngine had no records for legacy repo")
 	}
 }

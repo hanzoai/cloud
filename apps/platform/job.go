@@ -324,7 +324,7 @@ func bindRunnerSecretOwner(ctx context.Context, k *k8sClient, ns, name string, j
 func registrationName(name string) string { return strings.ReplaceAll(mintid.ID(name), "_", "-") }
 
 // forgeURL is where a Factory runner registers: the Factory this deployment dials (forgeHost, from
-// forge.Host), never an address that came with a job.
+// factory.Host), never an address that came with a job.
 func forgeURL() (string, error) {
 	if forgeHost == "" || strings.Contains(forgeHost, "/") {
 		return "", fmt.Errorf("runner: no Factory host to register with")

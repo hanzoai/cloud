@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 )
 
 // collab_identity_test.go proves who the collab sync is on the platform's forge:
@@ -34,7 +34,7 @@ func (s *seen) list() []string {
 func forgeAPI(t *testing.T) (*httptest.Server, *seen) {
 	t.Helper()
 	rec := &seen{}
-	srv := forgetest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := factorytest.Serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.mu.Lock()
 		rec.reqs = append(rec.reqs, r.Header.Get("Authorization")+" "+r.URL.Path)
 		rec.mu.Unlock()
@@ -60,7 +60,7 @@ func TestForgeCollabCallsAsTheDeployment(t *testing.T) {
 	rec := platform(t)
 	ctx := context.Background()
 	for _, owner := range []string{forgeOwner, "hanzo-apps"} {
-		c, repo, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/" + owner + "/widgets"}, eventToken)
+		c, repo, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/" + owner + "/widgets"}, eventToken)
 		if err != nil {
 			t.Fatalf("%s: %v", owner, err)
 		}
@@ -81,7 +81,7 @@ func TestForgeCollabStaysInTheOrgsNamespaces(t *testing.T) {
 	rec := platform(t)
 	ctx := context.Background()
 	for _, owner := range []string{"zooai", "luxfi", "somebody", "hanzo-sync"} {
-		if _, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/" + owner + "/widgets"}, eventToken); err == nil {
+		if _, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/" + owner + "/widgets"}, eventToken); err == nil {
 			t.Errorf("%s/widgets: the sync of %s reached a namespace it does not own", owner, forgeOrg)
 		}
 	}
@@ -109,19 +109,19 @@ func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
 	rec := platform(t)
 	ctx := context.Background()
 	for _, loc := range []string{
-		"https://forge.hanzo.ai/hanzoai%2F..%2Fzooai/widgets",
-		"https://forge.hanzo.ai/zooai/../hanzoai/widgets",
-		"https://forge.hanzo.ai/hanzoai/../zooai/widgets",
+		"https://factory.hanzo.ai/hanzoai%2F..%2Fzooai/widgets",
+		"https://factory.hanzo.ai/zooai/../hanzoai/widgets",
+		"https://factory.hanzo.ai/hanzoai/../zooai/widgets",
 		"hanzoai/../zooai/widgets",
-		"https://forge.hanzo.ai./hanzoai/widgets",
+		"https://factory.hanzo.ai./hanzoai/widgets",
 		"https://evil.example/hanzoai/widgets",
-		"https://forge.hanzo.ai@evil.example/hanzoai/widgets",
-		"https://evil.example\\@forge.hanzo.ai/hanzoai/widgets",
+		"https://factory.hanzo.ai@evil.example/hanzoai/widgets",
+		"https://evil.example\\@factory.hanzo.ai/hanzoai/widgets",
 		"https://xn--forge-.hanzo.ai/hanzoai/widgets",
 		"https://git.hanzo.ai/hanzoai/..",
-		"https://forge.hanzo.ai/hanzoai/.",
-		"https://forge.hanzo.ai/hanzoai/..git",
-		"https://forge.hanzo.ai/./widgets",
+		"https://factory.hanzo.ai/hanzoai/.",
+		"https://factory.hanzo.ai/hanzoai/..git",
+		"https://factory.hanzo.ai/./widgets",
 		"hanzoai/.",
 		"hanzoai/..",
 		"./widgets",
@@ -136,7 +136,7 @@ func TestForgeCollabRefusesLocatorEdges(t *testing.T) {
 	}
 
 	// The org's own namespace in another case is the same namespace.
-	c, repo, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/HANZOAI/widgets"}, eventToken)
+	c, repo, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/HANZOAI/widgets"}, eventToken)
 	if err != nil {
 		t.Fatalf("HANZOAI/widgets: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 		t.Helper()
 		sy := Sync{
 			ID: id, Org: forgeOrg, Kind: kindCollab, Direction: dirPull, Trigger: "manual",
-			Source:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzoai/widgets"},
+			Source:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/hanzoai/widgets"},
 			Target:    Endpoint{Provider: provForge, Locator: target},
 			CreatedAt: now, UpdatedAt: now, Refused: refused,
 		}
@@ -185,7 +185,7 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 		return got
 	}
 
-	foreign := run(put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""))
+	foreign := run(put("sync_foreign", "https://factory.hanzo.ai/zooai/widgets", ""))
 	if want := "target: Hanzo Factory namespace is not the org's"; foreign.Refused != want {
 		t.Fatalf("refused = %q, want %q", foreign.Refused, want)
 	}
@@ -200,10 +200,10 @@ func TestForgeCollabRefusalIsOnTheSyncRow(t *testing.T) {
 	}
 
 	// A re-declaration does not clear it; only a reconcile that reaches both does.
-	if again := put("sync_foreign", "https://forge.hanzo.ai/zooai/widgets", ""); again.Refused != foreign.Refused {
+	if again := put("sync_foreign", "https://factory.hanzo.ai/zooai/widgets", ""); again.Refused != foreign.Refused {
 		t.Fatalf("re-declaring cleared the refusal: %q", again.Refused)
 	}
-	if ok := run(put("sync_own", "https://forge.hanzo.ai/hanzo-apps/widgets", "stale")); ok.Refused != "" {
+	if ok := run(put("sync_own", "https://factory.hanzo.ai/hanzo-apps/widgets", "stale")); ok.Refused != "" {
 		t.Fatalf("refused = %q after a reconcile that reached both endpoints", ok.Refused)
 	}
 }
@@ -214,10 +214,10 @@ func TestForgeCollabRefusalIsAFixedSentence(t *testing.T) {
 	platform(t)
 	ctx := context.Background()
 	for loc, want := range map[string]string{
-		"https://forge.hanzo.ai/zooai/widgets": "Hanzo Factory namespace is not the org's",
-		"https://evil.example/hanzoai/widgets": "the locator names a host other than this deployment's forge",
-		"hanzoai/..":                           "the locator's owner or repository is not one path segment",
-		"widgets":                              "the locator is not owner/repo or an https URL of one",
+		"https://factory.hanzo.ai/zooai/widgets": "Hanzo Factory namespace is not the org's",
+		"https://evil.example/hanzoai/widgets":   "the locator names a host other than this deployment's forge",
+		"hanzoai/..":                             "the locator's owner or repository is not one path segment",
+		"widgets":                                "the locator is not owner/repo or an https URL of one",
 	} {
 		_, _, err := defaultCollabClient(ctx, forgeOrg, Endpoint{Provider: provForge, Locator: loc}, eventToken)
 		if err == nil {
@@ -250,8 +250,8 @@ func TestForgeCollabRefusalKeepsTheDeploymentsInternals(t *testing.T) {
 	now := time.Now().Unix()
 	sy := Sync{
 		ID: "sync_down", Org: forgeOrg, Kind: kindCollab, Direction: dirPull, Trigger: "manual",
-		Source:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzoai/widgets"},
-		Target:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/hanzo-apps/widgets"},
+		Source:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/hanzoai/widgets"},
+		Target:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/hanzo-apps/widgets"},
 		CreatedAt: now, UpdatedAt: now,
 	}
 	if err := st.Upsert(ctx, sy); err != nil {

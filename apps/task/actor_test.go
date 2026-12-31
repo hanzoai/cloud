@@ -10,7 +10,7 @@ package task
 // username is separately chosen. On the shared signup org those collide BY
 // CHOICE — pick the username `z` and Hanzo Factory answers as whoever holds z@… —
 // so the resolution is now the same proved one the coding path uses
-// (forge.Client.Caller): subject → confirmed address → the login Hanzo Factory
+// (factory.Client.Caller): subject → confirmed address → the login Hanzo Factory
 // agrees is theirs.
 
 import (

@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"hanzo.ai/cloud/apps/tools"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
@@ -100,7 +100,7 @@ type state struct {
 	// forge is the SOURCE OF TRUTH for the board (source.go). The reads below are
 	// reads OF Hanzo Factory; nothing here caches or mirrors its rows, because a
 	// second copy of a work item is a second answer to what its state is.
-	forge *forge.Source
+	forge *factory.Source
 
 	// createFlights serializes concurrent in-process retries sharing one
 	// Idempotency-Key so Hanzo Factory is called at most once.
@@ -159,7 +159,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	b := cloud.NewBase(deps, "task")
 	s := &cloud.Service[state]{Base: b, State: state{
 		stores:        cloud.NewOrgStore(b, store, openStore),
-		forge:         &forge.Source{},
+		forge:         &factory.Source{},
 		createFlights: newCreateFlightGroup(),
 	}}
 	mounted = s

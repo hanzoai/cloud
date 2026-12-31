@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 // git_provider_test.go proves the git provider's resolve decision in isolation (no
@@ -206,15 +206,15 @@ func TestAPushOnTheForgeRunsTheSyncsThatSend(t *testing.T) {
 
 func TestForgeRefused(t *testing.T) {
 	mountSync(t)
-	host := forge.Host(mounted.Load().Domain)
+	host := factory.Host(mounted.Load().Domain)
 	cases := []struct {
 		err  error
 		want bool
 	}{
-		{fmt.Errorf("import: %w: POST /orgs/o/repos: refused (401)", forge.ErrCredentialRejected), true},
+		{fmt.Errorf("import: %w: POST /orgs/o/repos: refused (401)", factory.ErrCredentialRejected), true},
 		{errors.New("mirror out: read Hanzo Factory's refs: ls-remote: exit status 128: fatal: could not read Username for 'https://" + host + "': terminal prompts disabled"), true},
 		{errors.New("import: read the source's refs: ls-remote: fatal: could not read Username for 'https://github.com': terminal prompts disabled"), false},
-		{fmt.Errorf("%w: POST /orgs/o/repos", forge.ErrRefused), false},
+		{fmt.Errorf("%w: POST /orgs/o/repos", factory.ErrRefused), false},
 		{errors.New("sync: Hanzo Factory holds no ref"), false},
 	}
 	for _, c := range cases {

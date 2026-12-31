@@ -11,7 +11,7 @@ import (
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"
 	"hanzo.ai/cloud/client/task"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
@@ -70,8 +70,8 @@ func NewDispatcher(log func(msg string, kv ...any)) Dispatcher {
 		// apiserver instead of a CLI that is not installed — and over the plane, so
 		// there is no HTTP hop to port.
 		Runner:     sandboxRunner{},
-		CloneURL:   forgeCloneURL,
-		VerifyRef:  forgeVerifyRef,
+		CloneURL:   factoryCloneURL,
+		VerifyRef:  factoryVerifyRef,
 		Log:        log,
 		Route:      planeRoute,
 		TargetGate: planeTargetGate,
@@ -220,7 +220,7 @@ func (planeSessions) Tag(ctx context.Context, org, sessionID string, t Tag) erro
 // binds both per run, the way it binds Watch.
 type planePR struct {
 	home *hub
-	ws   forge.Workspace
+	ws   factory.Workspace
 }
 
 func (p planePR) Open(ctx context.Context, in PRInput) (PRRef, error) {
@@ -277,7 +277,7 @@ func (p planePR) Open(ctx context.Context, in PRInput) (PRRef, error) {
 		}
 		ws := p.ws
 		if ws.Owner == "" {
-			ws.Owner, _ = forge.Owner(in.Org)
+			ws.Owner, _ = factory.Owner(in.Org)
 		}
 		url, perr = propose(ctx, ws, in.Actor, in.Repo, in.Base, in.Head, title, in.Body)
 	}
@@ -288,7 +288,7 @@ func (p planePR) Open(ctx context.Context, in PRInput) (PRRef, error) {
 	return ref, nil
 }
 
-// forgeCloneURL is the HTTPS address of a repository, for a ROUTED run — one
+// factoryCloneURL is the HTTPS address of a repository, for a ROUTED run — one
 // executing on a machine the customer owns, which authenticates git with its own
 // already-held credentials. The sandbox path does not come through here: it
 // clones the SSH remote its grant names, which is the only address its key
@@ -301,13 +301,13 @@ func (p planePR) Open(ctx context.Context, in PRInput) (PRRef, error) {
 //
 // An error is an EMPTY url, which the dispatcher already reads as "git is not
 // available" and refuses the run on, so no caller learns a new failure mode.
-func forgeCloneURL(ctx context.Context, org, actor, repo string) string {
+func factoryCloneURL(ctx context.Context, org, actor, repo string) string {
 	ctx, cancel := bounded(ctx)
 	defer cancel()
 	return remote(ctx, org, actor, repo)
 }
 
-// forgeVerifyRef is the integrity gate: Hanzo Factory is asked what the branch
+// factoryVerifyRef is the integrity gate: Hanzo Factory is asked what the branch
 // points at. An unreachable forge is an UNVERIFIABLE ref, which is treated as
 // absent — the run fails closed and files no PR, rather than trusting the
 // sandbox's claim to have pushed one.
@@ -315,8 +315,8 @@ func forgeCloneURL(ctx context.Context, org, actor, repo string) string {
 // This is the Dispatcher's default, read in the estate's namespace — the one a
 // routed run's completion can be in. A sandbox run binds [verifyIn] for its own
 // workspace instead (start.go).
-func forgeVerifyRef(ctx context.Context, org, repo, branch string) (string, bool) {
-	owner, _ := forge.Owner(org)
+func factoryVerifyRef(ctx context.Context, org, repo, branch string) (string, bool) {
+	owner, _ := factory.Owner(org)
 	return verifyIn(owner)(ctx, org, repo, branch)
 }
 

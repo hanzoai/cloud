@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 // RED (cloud#315). Hanzo Factory host New refuses (a non-loopback http origin) has no
@@ -18,7 +18,7 @@ func TestRedBuildTokenIsAlwaysBoundToTheForge(t *testing.T) {
 	t.Setenv("CLOUD_FACTORY_HOST", "http://forge.internal:3000")
 	was := forgeHost
 	t.Cleanup(func() { forgeHost = was })
-	forgeHost = forge.Host("api.hanzo.ai")
+	forgeHost = factory.Host("api.hanzo.ai")
 	forgetAudience(t)
 
 	k := fakeK8s()

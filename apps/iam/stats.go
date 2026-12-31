@@ -26,7 +26,7 @@ type PublicStats struct {
 }
 
 // ResponseHeaders advertises public 5-minute edge caching with 1-hour
-// stale-while-revalidate so callers (such as forge.hanzo.ai and public
+// stale-while-revalidate so callers (such as factory.hanzo.ai and public
 // dashboards) share a single cached copy at the edge.
 func (*PublicStats) ResponseHeaders() map[string]string {
 	return map[string]string{

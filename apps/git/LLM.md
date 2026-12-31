@@ -3,7 +3,7 @@
 ## The coding orchestrator no longer comes here
 
 A run's push credential, its clone URL, its ref check and its pull request are
-now Hanzo Factory's (git.hanzo.ai, `forge/`), not this app's. What that removed:
+now Hanzo Factory's (git.hanzo.ai, `factory/`), not this app's. What that removed:
 
 - `grant.go` and the `hgg_` credential class. It was the one bearer in the whole
   binary that resolved to no principal, honoured in exactly one place
@@ -21,7 +21,7 @@ link to a branch page nobody can approve. Hanzo Factory has native pull requests
 that question has one answer now.
 
 **Two controls bound that credential, and both are enforced.** The ORG picks the
-namespace through a CLOSED table (`forge.Owner`) — an unmapped IAM org is
+namespace through a CLOSED table (`factory.Owner`) — an unmapped IAM org is
 refused, never turned into Hanzo Factory namespace by being spelled one. The ACTOR
 picks the repository, as a SUDOED read, so Hanzo Factory's own ACL applied to the
 human is the answer; a run with no Factory login is refused rather than falling
@@ -34,14 +34,14 @@ themselves.
 
 **Confinement is Hanzo Factory's, not the orchestrator's.** A run pushes SSH
 straight to Hanzo Factory, which never sees our refspec, so the branch rules live in
-`forge/protect.go`: repositories this code creates are born with their default
+`factory/protect.go`: repositories this code creates are born with their default
 branch refusing every direct and force push, and an EXISTING repository that
 does not already refuse a deploy key is refused a grant rather than silently
 re-policied. The predicate is the fork's own
 (`routers/private/hook_pre_receive.go:270-285`), and it covers the default
 branch plus the conventional release lines.
 
-Two residuals, both named in `forge/protect.go`. TAGS are uncovered and are the
+Two residuals, both named in `factory/protect.go`. TAGS are uncovered and are the
 bigger of the two: this fork publishes no tag-protection API, and Actions reads
 workflow files from the pushed commit, so `on:push:tags` fires — a movable tag
 is a supply-chain primitive, not a mislabelled commit. Closing it needs a change
@@ -50,7 +50,7 @@ the smaller one; what bounds both is that a run reaches only repositories its
 actor could already write.
 
 **A run's credential is a write DEPLOY KEY** minted per run on the one repository
-and deleted at run end (`forge/grant.go`). It is a deploy key and not a token
+and deleted at run end (`factory/grant.go`). It is a deploy key and not a token
 because Hanzo Factory's token scopes are categories rather than repositories
 (`models/auth/access_token_scope.go`), and because minting a token at all needs
 the target's PASSWORD (`POST /users/{u}/tokens` is behind
@@ -371,7 +371,7 @@ where there is none, so it can never widen an authenticated caller.
 It lives in the process that judges it and dies with it: no key to manage, no
 signature to verify, nothing at rest to leak, and a restart fails an outstanding
 push **closed**. That makes it process-local, which is right for Hanzo Factory serving
-bare repos off one RWO volume; a replicated forge would simply not know a grant
+bare repos off one RWO volume; a replicated Factory would simply not know a grant
 minted elsewhere, which degrades to a refusal and never to an admission.
 
 Minting is `POST /git/grant` on the plane (org from `cloud.Who`, never an
@@ -583,7 +583,7 @@ use, as a create is; refused 409 when the repository holds refs here, since a
 link would hide them), and `POST /v1/git/link {owner}` (org admins) links every row with no
 refs here and no link to `github.com/<owner>/<name>` where GitHub lets the caller
 read it, listing the rest with GitHub's answer and the rows holding history.
-`owner` defaults to `forge.Owner(org)` (the estate's table). Neither fetches.
+`owner` defaults to `factory.Owner(org)` (the estate's table). Neither fetches.
 `POST /repos/:name/mirror` is gone: a mirror was a permanent copy.
 
 **Reads** (smart-HTTP info/refs and upload-pack, browse
@@ -656,17 +656,17 @@ not reported until it is linked under the current name.
 **Hanzo Factory is the one home of a repository no other host holds** (owner's
 call, 2026-10-08). A link to `git.hanzo.ai` is provider `forge`, read and written
 through the same cache and relay as GitHub's: Hanzo Factory's ACL decides, asked as
-the person (`forgeAs`: their Factory login from `forge.Client.Caller`, then
+the person (`forgeAs`: their Factory login from `factory.Client.Caller`, then
 `As`), and the org itself (no person) reads only its own namespace there
-(`forgeHome`: the estate's table, else its made workspace). Hanzo Factory requires a
+(`factoryHome`: the estate's table, else its made workspace). Hanzo Factory requires a
 sign-in even to read, so a fill always carries the deployment's credential
-(`forge.Client.Basic`), asked for only after that decision. A push goes as the
+(`factory.Client.Basic`), asked for only after that decision. A push goes as the
 pusher: Hanzo Factory takes a Hanzo IAM token as a git credential for the account
 their Hanzo sign-in linked (hanzoai/git `services/auth/iam.go`, `basic.go`), so
 cloud relays the caller's own bearer, exchanged at IAM (`exchange.go`
 `forgeToken`, RFC 8693, client `IAM_GIT_CLIENT_ID`/`_SECRET`) for one of the same
-subject addressed to the audience Hanzo Factory publishes (`forge.Discover`, asked
-at its Factory host `forge.Host`, the host the account client dials; the clone
+subject addressed to the audience Hanzo Factory publishes (`factory.Discover`, asked
+at its Factory host `factory.Host`, the host the account client dials; the clone
 host's edge refuses `/v1`),
 `write:repository` only, living at most `relayTimeout`, and only for a
 `principal.Signed` caller; IAM's answer must name that subject and audience and
@@ -680,12 +680,12 @@ an API key is no person's sign-in and is refused before anything is sent. On
 that 401 `relay` takes the subject from `principal.Signed` only (a person's
 own token; an as() token, a key or an unattested request makes nothing) and makes
 the account bound to it (`enlist` →
-`forge.Client.Provision`, never an account bound to another sign-in) with the
+`factory.Client.Provision`, never an account bound to another sign-in) with the
 address IAM holds verified (`verified`; none is 403, and no other address is
-written), confines it (`forge.Client.confine`: restricted, `max_repo_creation`
+written), confines it (`factory.Client.confine`: restricted, `max_repo_creation`
 0, no organization of its own; a found account only when it is already
 restricted and no site administrator), links it to the subject at Hanzo Factory
-(`forge.Client.link`: `PUT /admin/users/{login}/iam`, which never moves a link;
+(`factory.Client.link`: `PUT /admin/users/{login}/iam`, which never moves a link;
 Hanzo Factory without the route resolves by `login_name`), seats it in no team, and
 sends once more. Org membership grants
 nothing on Hanzo Factory — every self sign-up is a member of hanzo
@@ -695,23 +695,23 @@ repository's owners placed the person in
 `TestAnUnverifiedAddressMakesNoForgeAccount`,
 `TestOnlyAPersonsOwnTokenMakesAForgeAccount`).
 `POST /v1/git/repos/:name/home` (org admins) moves a repository whose history is
-here to Hanzo Factory: `forge.Client.Receive` makes it empty in the org's namespace,
+here to Hanzo Factory: `factory.Client.Receive` makes it empty in the org's namespace,
 every branch and tag is pushed while nothing protects it, Hanzo Factory's refs are
 read back and must equal these, then it is sealed (private, Actions off, the
 default branch protected) and the row is linked to it. Hanzo Factory repository of
 that name is never overwritten. Hanzo Factory's push webhook (`apps/provider
-forge_webhook.go forgePush`, the system webhook's Push trigger) tells git as
-GitHub's does, for namespaces `forge.Org` maps.
+factory_webhook.go forgePush`, the system webhook's Push trigger) tells git as
+GitHub's does, for namespaces `factory.Org` maps.
 
 **Lapse** (`lapse.go`): every 15 minutes, on the process holding the `git:lapse`
-lease. First, an account the sweep barred (`forge.Client.Lapsed`: login_name
+lease. First, an account the sweep barred (`factory.Client.Lapsed`: login_name
 `lapsed:<subject>`) whose subject IAM holds again is reinstated
-(`forge.Client.Reinstate`); a bar an administrator placed is never lifted. Then
-Hanzo Factory's signing-in accounts (`forge.Client.Signers`: not admin, not barred,
+(`factory.Client.Reinstate`); a bar an administrator placed is never lifted. Then
+Hanzo Factory's signing-in accounts (`factory.Client.Signers`: not admin, not barred,
 keyed on the subject linked to them via `GET /admin/iam`, else a UUID login_name)
 are checked against IAM's directory. Each account the directory leaves out or
 lists as forbidden is confirmed with one `iam_subject` read before it is barred
-(`forge.Client.Bar`). A forbidden subject is barred whatever the count. An absent
+(`factory.Client.Bar`). A forbidden subject is barred whatever the count. An absent
 one (IAM deletes outright, and a wrong or re-keyed store reads the same for
 everyone) is barred only while a pass finds at most max(5, a tenth of the
 signers); past it no absent subject is barred. A pass that holds absent subjects,

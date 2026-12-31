@@ -15,7 +15,7 @@ import (
 	"unicode"
 
 	iampeer "hanzo.ai/cloud/client/iam"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 )
 
 // Author is a person as a commit names them. The zero value names nobody.
@@ -48,7 +48,7 @@ func author(ctx context.Context) Author {
 // in a workspace the platform made; the zero Author — the agent is author and
 // committer — for every other run, the estate's and GitHub's, whose commits are
 // authored exactly as they were before a person was ever named.
-func authorIn(ctx context.Context, ws forge.Workspace, onForge bool) Author {
+func authorIn(ctx context.Context, ws factory.Workspace, onForge bool) Author {
 	if !ws.Made || !onForge {
 		return Author{}
 	}

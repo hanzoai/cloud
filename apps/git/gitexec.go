@@ -124,8 +124,10 @@ func packConfigArgs(service string) []string {
 	// not speak this.
 	if service == svcUploadPack {
 		args = append(args,
+			"-c", "protocol.version=2",
 			"-c", "uploadpack.allowFilter=true",
 			"-c", "uploadpack.allowAnySHA1InWant=true",
+			"-c", "uploadpack.allowRefInWant=true",
 		)
 	}
 	if service == svcReceivePack {
@@ -150,8 +152,7 @@ func receiveMaxInputSize() string {
 func packSubcommand(service string) string { return strings.TrimPrefix(service, "git-") }
 
 // packetWrite pkt-line-encodes str: a 4-hex-digit length prefix (counting the 4
-// prefix bytes) then the payload. Ported verbatim from the upstream forge
-// (routers/web/repo/githttp.go) — the smart-HTTP "# service=…\n" info/refs
+// prefix bytes) then the payload — the smart-HTTP "# service=…\n" info/refs
 // framing contract the git client requires before the advertisement body.
 func packetWrite(str string) []byte {
 	s := strconv.FormatInt(int64(len(str)+4), 16)
@@ -181,8 +182,7 @@ func gitProtocolEnv(protocol string) []string {
 
 // baseGitEnv is the hardened, MINIMAL environment EVERY git subprocess runs
 // under. It inherits NONE of the server's environment (no KMS keys, no
-// GIT_MIRROR_TOKEN leaking to a child) — only PATH plus the isolation knobs
-// the upstream forge's git module uses:
+// GIT_MIRROR_TOKEN leaking to a child) — only PATH plus strict git isolation knobs:
 //   - GIT_CONFIG_NOSYSTEM + GIT_CONFIG_GLOBAL=/dev/null: ignore /etc/gitconfig
 //     and any ~/.gitconfig — no operator config, no credential helper, no LFS
 //     smudge/clean filters (git >= 2.32, satisfied by the alpine 3.22 git).

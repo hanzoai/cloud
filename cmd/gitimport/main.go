@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"hanzo.ai/cloud/apps/git/forgeimport"
+	"hanzo.ai/cloud/apps/git/factoryimport"
 	"hanzo.ai/cloud/apps/git/objects"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	_ "hanzo.ai/cloud/internal/driver/postgres"
 	_ "hanzo.ai/cloud/internal/driver/s3"
 	"hanzo.ai/cloud/sdk/egress"
@@ -60,7 +60,7 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 	if err != nil {
 		return err
 	}
-	reg, err := forgeimport.OpenRegistry(ctx, regdb)
+	reg, err := factoryimport.OpenRegistry(ctx, regdb)
 	if err != nil {
 		return err
 	}
@@ -83,7 +83,7 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 	if !strings.Contains(base, "://") {
 		base = "https://" + base
 	}
-	im, err := forgeimport.New(forgeimport.Config{
+	im, err := factoryimport.New(factoryimport.Config{
 		Registry: reg,
 		Stores: func(org string) (*objects.Store, error) {
 			mu.Lock()
@@ -110,13 +110,13 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 		// hanzo's); a namespace it does not name is its own org, which asserts nothing
 		// about tenancy: this only copies.
 		Org: func(owner string) string {
-			if o, err := forge.Org(owner); err == nil {
+			if o, err := factory.Org(owner); err == nil {
 				return o
 			}
-			return forgeimport.DefaultOrg(owner)
+			return factoryimport.DefaultOrg(owner)
 		},
-		Remote: func(owner, repo string) *forgeimport.Remote {
-			r := &forgeimport.Remote{URL: base + "/" + owner + "/" + repo + ".git", Throttle: throttle}
+		Remote: func(owner, repo string) *factoryimport.Remote {
+			r := &factoryimport.Remote{URL: base + "/" + owner + "/" + repo + ".git", Throttle: throttle}
 			if token != "" {
 				r.User, r.Password = "hanzo", token
 			}
@@ -129,16 +129,16 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 		Workers: workers,
 		MaxPack: maxPack,
 		Resync:  resync,
-		Verify:  forgeimport.Verify{NoClone: noClone, Sample: sample},
+		Verify:  factoryimport.Verify{NoClone: noClone, Sample: sample},
 		Holder:  holder(),
 		Log:     log,
 	})
 	if err != nil {
 		return err
 	}
-	throttle = forgeimport.NewThrottle(rate)
+	throttle = factoryimport.NewThrottle(rate)
 
-	var items []forgeimport.Item
+	var items []factoryimport.Item
 	switch {
 	case repos != "":
 		for _, r := range strings.Split(repos, ",") {
@@ -146,10 +146,10 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 			if !ok {
 				return fmt.Errorf("-repos wants owner/name, got %q", r)
 			}
-			items = append(items, forgeimport.Item{Owner: owner, Repo: strings.TrimSuffix(name, ".git")})
+			items = append(items, factoryimport.Item{Owner: owner, Repo: strings.TrimSuffix(name, ".git")})
 		}
 	case list:
-		if items, err = forgeimport.Discover(ctx, nil, base, token); err != nil {
+		if items, err = factoryimport.Discover(ctx, nil, base, token); err != nil {
 			return err
 		}
 		log.Info("listed", "repositories", len(items))
@@ -163,7 +163,7 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 			return err
 		}
 		for _, x := range all {
-			if x.State == forgeimport.Failed {
+			if x.State == factoryimport.Failed {
 				_ = reg.Reset(ctx, x.Owner, x.Repo)
 			}
 		}
@@ -179,14 +179,14 @@ func run(ctx context.Context, log *slog.Logger, host string, list bool, repos st
 }
 
 // throttle is shared by every remote the config builds; it is set before the first run.
-var throttle *forgeimport.Throttle
+var throttle *factoryimport.Throttle
 
 func holder() string {
 	h, _ := os.Hostname()
 	return fmt.Sprintf("%s/%d", h, os.Getpid())
 }
 
-func report(ctx context.Context, reg *forgeimport.Registry) error {
+func report(ctx context.Context, reg *factoryimport.Registry) error {
 	all, err := reg.All(ctx)
 	if err != nil {
 		return err
@@ -196,11 +196,11 @@ func report(ctx context.Context, reg *forgeimport.Registry) error {
 	for _, x := range all {
 		by[x.State]++
 		bytes += x.Bytes
-		if x.State == forgeimport.Failed {
+		if x.State == factoryimport.Failed {
 			fmt.Printf("failed  %s/%s (attempt %d): %s\n", x.Owner, x.Repo, x.Attempts, x.Error)
 		}
 	}
 	fmt.Printf("repositories %d: pending %d, running %d, done %d, failed %d; %d bytes stored\n",
-		len(all), by[forgeimport.Pending], by[forgeimport.Running], by[forgeimport.Done], by[forgeimport.Failed], bytes)
+		len(all), by[factoryimport.Pending], by[factoryimport.Running], by[factoryimport.Done], by[factoryimport.Failed], bytes)
 	return nil
 }

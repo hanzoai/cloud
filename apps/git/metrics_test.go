@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
 	"zap-proto.io/zip"
 )
@@ -151,10 +151,10 @@ func TestRepoViewsCarryTheirGitHubUpstream(t *testing.T) {
 				t.Errorf("toView origin %q: upstream %q, want %q", c.origin, v.Upstream, c.want)
 			}
 		}
-		if v := forgeView("acme", forge.Repo{Name: "node", Mirror: true, Origin: "https://github.com/luxfi/node"}, nil); v.Upstream != "github.com/luxfi/node" {
+		if v := factoryView("acme", factory.Repo{Name: "node", Mirror: true, Origin: "https://github.com/luxfi/node"}, nil); v.Upstream != "github.com/luxfi/node" {
 			t.Errorf("mirror upstream = %q", v.Upstream)
 		}
-		if v := forgeView("acme", forge.Repo{Name: "node", Origin: "https://github.com/luxfi/node"}, nil); v.Upstream != "" {
+		if v := factoryView("acme", factory.Repo{Name: "node", Origin: "https://github.com/luxfi/node"}, nil); v.Upstream != "" {
 			t.Errorf("a repository that is not a mirror named an upstream: %q", v.Upstream)
 		}
 	})

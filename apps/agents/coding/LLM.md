@@ -15,7 +15,7 @@ Guidance for apps/coding. Moved from the root LLM.md; cross-cutting rules stay i
 | `universe` | GitHub `hanzo-inc/universe` | live |
 | `github.com/<owner>/<name>` | that GitHub repository, admitted by GitHub | live |
 | `hanzoai/cloud`, `git.hanzo.ai/hanzoai/cloud` | Hanzo Factory namespace `hanzoai` — never mapped: hanzoai/cloud is the open-source edition | see below |
-| any other bare name (`docs`, `mcp`) | forge `hanzoai/<name>`; a pull mirror clones GitHub's origin | live when mirrored |
+| any other bare name (`docs`, `mcp`) | factory `hanzoai/<name>`; a pull mirror clones GitHub's origin | live when mirrored |
 
 `homes` maps only a bare name or one under the org's exact name. A run never reads `/v1/git` (Hanzo
 Git, S3-backed), a separate store. Hanzo Factory's `hanzoai/cloud` held one README ("created for a Hanzo
@@ -284,8 +284,8 @@ twice, real money, whenever a retry landed on another pod or after a deploy.
 
 ## Hanzo Factory credential
 
-The deployment reaches its forge as its own Hanzo IAM identity and nothing else; the contract, and
-what IAM and Hanzo Factory must grant it, is `forge/LLM.md`.
+The deployment reaches Hanzo Factory as its own Hanzo IAM identity and nothing else; the contract, and
+what IAM and Hanzo Factory must grant it, is `factory/LLM.md`.
 
 ## A run's pull request: draft, assignees, reviewers, and its title (2026-11-16)
 
@@ -334,7 +334,7 @@ The read token is written on stdin to `/tmp/hanzo-run/read` at the start of each
 `arm`; the clone names a credential helper for github.com that reads it (`readHelper`). `gitAs` resets that
 helper, so a push is never offered it. It is blinded in every stream and revoked with the run's own.
 With one, the clone is `--filter=tree:0` with no depth (`treeless`), so `git fetch origin main` and a merge
-have a merge base, and the agent is told so (`partialLine`). Any other run (forge, ssh, a public repository) is
+have a merge base, and the agent is told so (`partialLine`). Any other run (factory, ssh, a public repository) is
 the depth-1 clone (`shallowLine`). Tests: `reader_test.go`.
 
 ## One issue, one branch (#820)

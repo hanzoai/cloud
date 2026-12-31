@@ -8,7 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -22,7 +22,7 @@ type state struct {
 	// credential from KMS on its own schedule so a rotation is live without a
 	// restart. It is per-PROCESS state, not per-request: a client is an HTTP
 	// client and a token, and the thing worth not repeating is the KMS read.
-	forge *forge.Source
+	forge *factory.Source
 	// refreshCtx bounds on-demand refresh=true reconciles and cancels on Shutdown.
 	refreshCtx    context.Context
 	refreshCancel context.CancelFunc
@@ -69,7 +69,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	rctx, rcancel := context.WithCancel(context.Background())
 	s := &cloud.Service[state]{Base: b, State: state{
 		stores:        cloud.NewOrgStore(b, "sync", openStore),
-		forge:         &forge.Source{},
+		forge:         &factory.Source{},
 		refreshCtx:    rctx,
 		refreshCancel: rcancel,
 	}}

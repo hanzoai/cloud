@@ -48,10 +48,10 @@ func postHook(t *testing.T, app *zip.App, headers map[string]string, body []byte
 	return resp.StatusCode, string(out)
 }
 
-// forgePayload is one real push delivery, shaped as git.hanzo.ai sends it. Kept
+// factoryPayload is one real push delivery, shaped as git.hanzo.ai sends it. Kept
 // so the refusal is proven against the exact body that used to be accepted, not
 // against a stub the handler could never have mistaken for real.
-func forgePayload(owner, name, ref, after, pusher string) []byte {
+func factoryPayload(owner, name, ref, after, pusher string) []byte {
 	b, _ := json.Marshal(map[string]any{
 		"ref":   ref,
 		"after": after,
@@ -74,7 +74,7 @@ func TestWebhookIsGoneForEveryDelivery(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 		const after = "c3501b317c97458289cf102055c4bdf732031063"
-		push := forgePayload("hanzoai", "cloud", "refs/heads/main", after, "z")
+		push := factoryPayload("hanzoai", "cloud", "refs/heads/main", after, "z")
 
 		cases := []struct {
 			name    string
@@ -84,7 +84,7 @@ func TestWebhookIsGoneForEveryDelivery(t *testing.T) {
 			{"a real push delivery", map[string]string{"X-Git-Event": "push"}, push},
 			{"a push with event type header", map[string]string{"X-Git-Event-Type": "push"}, push},
 			{"a tag push", map[string]string{"X-Git-Event": "push"},
-				forgePayload("hanzoai", "cloud", "refs/tags/v1.2.3", after, "z")},
+				factoryPayload("hanzoai", "cloud", "refs/tags/v1.2.3", after, "z")},
 			{"no event header at all", nil, push},
 			{"a non-push event", map[string]string{"X-Git-Event": "issues"}, push},
 			{"an empty body", map[string]string{"X-Git-Event": "push"}, nil},
@@ -110,7 +110,7 @@ func TestWebhookIsGoneForEveryDelivery(t *testing.T) {
 func TestWebhookRefusalSaysWherePushToDeployLives(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
-		body := forgePayload("hanzoai", "cloud", "refs/heads/main", "c3501b3", "z")
+		body := factoryPayload("hanzoai", "cloud", "refs/heads/main", "c3501b3", "z")
 		code, out := postHook(t, app, map[string]string{"X-Git-Event": "push"}, body)
 		if code != http.StatusGone {
 			t.Fatalf("want 410, got %d", code)
@@ -138,7 +138,7 @@ func TestWebhookDispatchesNothing(t *testing.T) {
 		t.Cleanup(func() { cloud.RegisterPushBuilder(nil) })
 
 		app := mountApp(t)
-		body := forgePayload("hanzoai", "cloud", "refs/heads/main", "c3501b3", "z")
+		body := factoryPayload("hanzoai", "cloud", "refs/heads/main", "c3501b3", "z")
 		if code, out := postHook(t, app, map[string]string{"X-Git-Event": "push"}, body); code != http.StatusGone {
 			t.Fatalf("want 410, got %d (%s)", code, out)
 		}

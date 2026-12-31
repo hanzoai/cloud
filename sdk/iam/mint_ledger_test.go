@@ -65,7 +65,7 @@ func TestEveryMachineMintIsTheOneConstruction(t *testing.T) {
 		bearerGrant: filepath.Join("secret", "secret.go"),
 	}
 	// The test stand plays IAM and reads the grant it is sent; it mints nothing.
-	stand := filepath.Join("sdk", "forgetest", "forgetest.go")
+	stand := filepath.Join("sdk", "factorytest", "factorytest.go")
 
 	dirs := map[string][]string{}
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {

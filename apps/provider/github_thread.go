@@ -29,7 +29,7 @@ import (
 	"hanzo.ai/cloud/client"
 	agentspeer "hanzo.ai/cloud/client/agent"
 	toolpeer "hanzo.ai/cloud/client/tool"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/plane"
@@ -142,9 +142,9 @@ func hand(s *cloud.Service[state], org string, ev githubIssueEvent, room string)
 // reaches it through Hanzo Factory, where it is mirrored under the bare name, as it
 // always has. Every other org names it by GitHub's own address: a bare
 // `owner/name` spelled like the org's workspace on Hanzo Factory is the workspace's
-// (forge.GitHub), and the issue is on GitHub whatever the workspace holds.
+// (factory.GitHub), and the issue is on GitHub whatever the workspace holds.
 func issueRepo(org, full string) string {
-	if _, err := forge.Owner(org); err == nil {
+	if _, err := factory.Owner(org); err == nil {
 		return full
 	}
 	return "github.com/" + full

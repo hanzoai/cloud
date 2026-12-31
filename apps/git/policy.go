@@ -22,7 +22,7 @@ import (
 	"hanzo.ai/account"
 	"hanzo.ai/cloud/client"
 	commercepeer "hanzo.ai/cloud/client/commerce"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/principal"
@@ -100,7 +100,7 @@ func isEstateStaff(ctx context.Context, org string, admin bool) bool {
 	if !admin {
 		return false
 	}
-	_, err := forge.Owner(org)
+	_, err := factory.Owner(org)
 	return err == nil
 }
 

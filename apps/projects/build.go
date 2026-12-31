@@ -29,7 +29,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	agentpeer "hanzo.ai/cloud/client/agent"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"zap-proto.io/zip"
@@ -347,7 +347,7 @@ func planeSiteBuilds(ctx context.Context, in *client.SiteBuildsIn) (*client.Site
 // record and never from the row: a project whose repository was pointed at
 // another namespace, on Hanzo Factory or any other, has no sandbox build.
 func source(s *cloud.Service[state], ctx context.Context, org string, p Project) (owner, repo string, err error) {
-	if _, err := forge.Owner(org); err == nil {
+	if _, err := factory.Owner(org); err == nil {
 		return "", "", zip.ErrForbidden("projects: this organization's sites are built by its own CI")
 	}
 	ns, err := s.State.store.book().Read(ctx, org)
@@ -382,18 +382,18 @@ const githubHost = "github.com"
 //
 // An import records the project with the repository's GitHub address (adopt
 // links it before the copy exists) and lands the code at
-// forge.Imported(account, name) in the org's namespace. The builder publishes
+// factory.Imported(account, name) in the org's namespace. The builder publishes
 // that copy, so a project that names GitHub is built from it. Nothing outside
 // the namespace this org's record names is ever read: the name is derived, the
 // namespace is the record's, and the copy must already be there. A repository
 // that was never imported builds nothing.
-func imported(ctx context.Context, m *forge.Client, ns, slug, account, name string) (owner, repo string, err error) {
-	repo = forge.Imported(account, name)
+func imported(ctx context.Context, m *factory.Client, ns, slug, account, name string) (owner, repo string, err error) {
+	repo = factory.Imported(account, name)
 	if !slugPart(repo) {
 		return "", "", zip.ErrConflict("projects: " + slug + "'s source is not in this organization's code workspace")
 	}
 	if _, err := m.Repo(ctx, ns, repo); err != nil {
-		if errors.Is(err, forge.ErrNotFound) || errors.Is(err, forge.ErrUnknownActor) {
+		if errors.Is(err, factory.ErrNotFound) || errors.Is(err, factory.ErrUnknownActor) {
 			return "", "", zip.ErrConflict("projects: " + slug + " is linked to github.com/" + account + "/" + name +
 				", which has not been imported into this organization's code workspace yet; import it, then publish")
 		}

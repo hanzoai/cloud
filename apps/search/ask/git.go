@@ -26,7 +26,7 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -39,26 +39,26 @@ const activeWindow = 30 * 24 * time.Hour
 // inventory is the one call this domain makes, held in a variable so a test can
 // drive the rollup without a KMS and a Factory behind it. Never reassigned in
 // production.
-var inventory = forgeRepos
+var inventory = factoryRepos
 
-// forgeRepos lists the repositories of the caller's org that the CALLER can see.
+// factoryRepos lists the repositories of the caller's org that the CALLER can see.
 //
 // Tenancy is two independent controls, neither backing up the other: the org is
 // the caller's own plane identity and reaches Hanzo Factory namespace only through
-// forge.Owner's CLOSED table, and the read is sudoed to the caller's own forge
+// factory.Owner's CLOSED table, and the read is sudoed to the caller's own forge
 // login so Hanzo Factory's ACL decides what comes back.
-func forgeRepos(ctx context.Context) ([]forge.Repo, error) {
+func factoryRepos(ctx context.Context) ([]factory.Repo, error) {
 	org := cloud.Who(ctx).Org
 	if org == "" {
 		return nil, fmt.Errorf("git figures: org required")
 	}
 	// The namespace is resolved BEFORE the credential: a tenant with no namespace
 	// on Hanzo Factory is refused without spending a KMS read on it.
-	owner, err := forge.Owner(org)
+	owner, err := factory.Owner(org)
 	if err != nil {
 		return nil, err
 	}
-	c, err := forge.Dial(ctx, cloud.KMSPeer{})
+	c, err := factory.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
 		return nil, err
 	}

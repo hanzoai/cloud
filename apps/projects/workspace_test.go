@@ -23,13 +23,13 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
-	"hanzo.ai/cloud/internal/runs"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/runs"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/coord/coordtest"
-	"hanzo.ai/cloud/sdk/forgetest"
+	"hanzo.ai/cloud/sdk/factorytest"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -61,8 +61,8 @@ type runKey struct {
 
 func newWorkshop(t *testing.T) *workshop {
 	t.Helper()
-	w := &workshop{token: forgetest.Token, orgs: map[string]string{}, repos: map[string]*shed{}}
-	w.Server = forgetest.Serve(t, http.HandlerFunc(w.serve))
+	w := &workshop{token: factorytest.Token, orgs: map[string]string{}, repos: map[string]*shed{}}
+	w.Server = factorytest.Serve(t, http.HandlerFunc(w.serve))
 	t.Cleanup(w.Server.Close)
 	return w
 }
@@ -72,7 +72,7 @@ func (w *workshop) serve(rw http.ResponseWriter, r *http.Request) {
 		rw.WriteHeader(http.StatusUnauthorized)
 		return
 	}
-	path := strings.TrimPrefix(r.URL.Path, forge.API)
+	path := strings.TrimPrefix(r.URL.Path, factory.API)
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if r.Method != http.MethodGet {
@@ -494,7 +494,7 @@ func TestTheBookKeepsOneNamespacePerOrg(t *testing.T) {
 		if got, err := b.Write(ctx, "acme", "acme-2"); err != nil || got != "acme" {
 			t.Fatalf("a second write for acme = %q, %v; the first must stand", got, err)
 		}
-		if _, err := b.Write(ctx, "globex", "acme"); !errors.Is(err, forge.ErrExists) {
+		if _, err := b.Write(ctx, "globex", "acme"); !errors.Is(err, factory.ErrExists) {
 			t.Fatalf("globex took acme's namespace: %v", err)
 		}
 		if got, err := b.Read(ctx, "globex"); err != nil || got != "" {

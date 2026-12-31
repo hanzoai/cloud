@@ -13,7 +13,7 @@ import (
 
 	"hanzo.ai/cloud/apps/agents"
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
 )
@@ -114,7 +114,7 @@ func isDifferentRepo(earlierRepo, wsOwner, directOwner, directName, name string)
 // project's own address — what the builder previews — shows it. A run homed on
 // GitHub, a plan or a setup, a run on no project, and every run in the estate,
 // whose sites build in their own CI, publish nothing.
-func siteOf(ws forge.Workspace, github bool, mode, project, repo string) Site {
+func siteOf(ws factory.Workspace, github bool, mode, project, repo string) Site {
 	if !ws.Made || github || answers(mode) || project == "" {
 		return Site{}
 	}

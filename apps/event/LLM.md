@@ -145,7 +145,7 @@ Every rung is an existing surface. Nothing here is new machinery.
 | open a **draft** PR | `todo.CreateAgentPR` (`Kind:"pr"`, `Source:"agent"`) | automatic, bar met, our repos only |
 | **enqueue for review** | `POST /v1/o11y/reviews/:id/items` | **← the human stands here** |
 | reply to the customer | `apps/help` ticket thread | human first time, automatic on recurrence |
-| merge | forge | **human, always** |
+| merge | factory | **human, always** |
 
 **The review queue is already the right shape and already accepts the right
 object.** `apps/o11y/annotation_queues.go` has `PENDING`/`COMPLETED`, an

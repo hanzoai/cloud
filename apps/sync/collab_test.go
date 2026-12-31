@@ -461,7 +461,7 @@ func (m *mockForgeServer) seedPR(title, body, head, base, sha, author string) in
 		Head:      ghPRRef{Ref: head, SHA: sha},
 		Base:      ghPRRef{Ref: base},
 		User:      factoryUser{Login: author},
-		HTMLURL:   fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/pulls/%d", n),
+		HTMLURL:   fmt.Sprintf("https://factory.hanzo.ai/acme/widgets/pulls/%d", n),
 		UpdatedAt: time.Now().UTC(),
 	}
 	return n
@@ -524,7 +524,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		n := m.nextNum
 		it := &factoryIssue{
 			Number: n, Title: in.Title, Body: in.Body, State: "open",
-			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/issues/%d", n),
+			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://factory.hanzo.ai/acme/widgets/issues/%d", n),
 			UpdatedAt: time.Now().UTC(),
 		}
 		m.issues[n] = it
@@ -571,7 +571,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		m.nextCommentID++
 		cm := &factoryComment{
 			ID: m.nextCommentID, Body: in.Body, User: factoryUser{Login: "sync-bot"},
-			HTMLURL:   fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/issues/%d#issuecomment-%d", n, m.nextCommentID),
+			HTMLURL:   fmt.Sprintf("https://factory.hanzo.ai/acme/widgets/issues/%d#issuecomment-%d", n, m.nextCommentID),
 			CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC(),
 		}
 		m.comments[n] = append(m.comments[n], cm)
@@ -618,7 +618,7 @@ func (m *mockForgeServer) serve(w http.ResponseWriter, r *http.Request) {
 		pr := &factoryPR{
 			Number: n, Title: in.Title, Body: in.Body, State: "open",
 			Head: ghPRRef{Ref: in.Head}, Base: ghPRRef{Ref: in.Base},
-			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://forge.hanzo.ai/acme/widgets/pulls/%d", n),
+			User: factoryUser{Login: "sync-bot"}, HTMLURL: fmt.Sprintf("https://factory.hanzo.ai/acme/widgets/pulls/%d", n),
 			UpdatedAt: time.Now().UTC(),
 		}
 		m.prs[n] = pr
@@ -1119,7 +1119,7 @@ func setupThreeWay(t *testing.T, kind string) *threeWayHarness {
 		Trigger:   trigWebhook,
 		Actor:     "hanzo-sync",
 		Source:    Endpoint{Provider: provGitHub, Locator: "https://github.com/acme/widgets"},
-		Target:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/acme/widgets"},
+		Target:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/acme/widgets"},
 	})
 	syFL := seed(t, st, Sync{
 		ID:        "sync_fl",
@@ -1128,7 +1128,7 @@ func setupThreeWay(t *testing.T, kind string) *threeWayHarness {
 		Trigger:   trigWebhook,
 		Actor:     "hanzo-sync",
 		Source:    Endpoint{Provider: provGitLab, Locator: "https://gitlab.com/acme/widgets"},
-		Target:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/acme/widgets"},
+		Target:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/acme/widgets"},
 	})
 
 	return &threeWayHarness{gh: gh, forge: fg, gl: gl, st: st, syGF: syGF, syFL: syFL}
@@ -1230,7 +1230,7 @@ func TestCollab3WayPRReviewThreadsAndLifecycle(t *testing.T) {
 	h.forge.seedPR("Add OIDC PKCE", "Implements PKCE S256.", "feat/pkce", "main", "sha111111", "forge_dev")
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCollab, Provider: provForge, Org: "acme",
-		Locator: "https://forge.hanzo.ai/acme/widgets", Actor: "forge_dev",
+		Locator: "https://factory.hanzo.ai/acme/widgets", Actor: "forge_dev",
 	}); err != nil {
 		t.Fatalf("sync forge PR: %v", err)
 	}
@@ -1293,7 +1293,7 @@ func TestCollab3WayPRReviewThreadsAndLifecycle(t *testing.T) {
 
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCollab, Provider: provForge, Org: "acme",
-		Locator: "https://forge.hanzo.ai/acme/widgets", Actor: "forge_dev",
+		Locator: "https://factory.hanzo.ai/acme/widgets", Actor: "forge_dev",
 	}); err != nil {
 		t.Fatalf("sync forge merge: %v", err)
 	}
@@ -1352,14 +1352,14 @@ func TestCollab3WayCICommitStatusSyncZeroLoop(t *testing.T) {
 	const sha = "deadbeef0123456789abcdef"
 
 	// 1. Forge CI emits pending -> synced to GitHub & GitLab.
-	h.forge.seedStatus(sha, "hanzo/ci", "pending", "Building", "https://forge.hanzo.ai/acme/widgets/actions/runs/1")
+	h.forge.seedStatus(sha, "hanzo/ci", "pending", "Building", "https://factory.hanzo.ai/acme/widgets/actions/runs/1")
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCollab, Provider: provForge, Org: "acme",
-		Locator: "https://forge.hanzo.ai/acme/widgets", Ref: "status", After: sha, Actor: "forge-ci",
+		Locator: "https://factory.hanzo.ai/acme/widgets", Ref: "status", After: sha, Actor: "forge-ci",
 	}); err != nil {
 		t.Fatalf("sync forge pending status: %v", err)
 	}
-	if got := h.gh.statuses[sha]["hanzo/ci [sync:forge]"]; got.State != "pending" || got.TargetURL != "https://forge.hanzo.ai/acme/widgets/actions/runs/1" {
+	if got := h.gh.statuses[sha]["hanzo/ci [sync:forge]"]; got.State != "pending" || got.TargetURL != "https://factory.hanzo.ai/acme/widgets/actions/runs/1" {
 		t.Fatalf("github missing forge pending status: %+v", got)
 	}
 	if got := h.gl.latestStatuses(sha)["hanzo/ci [sync:forge]"]; got.Status != "pending" {
@@ -1367,10 +1367,10 @@ func TestCollab3WayCICommitStatusSyncZeroLoop(t *testing.T) {
 	}
 
 	// 2. Forge CI transitions pending -> success on the SAME SHA (must NOT be dropped by cursor!).
-	h.forge.seedStatus(sha, "hanzo/ci", "success", "All checks passed", "https://forge.hanzo.ai/acme/widgets/actions/runs/1")
+	h.forge.seedStatus(sha, "hanzo/ci", "success", "All checks passed", "https://factory.hanzo.ai/acme/widgets/actions/runs/1")
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCollab, Provider: provForge, Org: "acme",
-		Locator: "https://forge.hanzo.ai/acme/widgets", Ref: "status", After: sha, Actor: "forge-ci",
+		Locator: "https://factory.hanzo.ai/acme/widgets", Ref: "status", After: sha, Actor: "forge-ci",
 	}); err != nil {
 		t.Fatalf("sync forge success status: %v", err)
 	}
@@ -1479,7 +1479,7 @@ func TestCIProviderStandaloneStatusSync(t *testing.T) {
 	ctx := context.Background()
 	const sha = "cafebabe12345678"
 
-	h.forge.seedStatus(sha, "hanzo/build", "success", "Built", "https://forge.hanzo.ai/builds/1")
+	h.forge.seedStatus(sha, "hanzo/build", "success", "Built", "https://factory.hanzo.ai/builds/1")
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCI, Provider: provForge, Org: "acme", After: sha, Actor: "ci",
 	}); err != nil {
@@ -1631,7 +1631,7 @@ func TestCollabSyncAPICRUDAndValidation(t *testing.T) {
 		}},
 		{"forge without target", map[string]any{
 			"kind":   "collab",
-			"source": map[string]any{"provider": "forge", "locator": "https://forge.hanzo.ai/acme/widgets"},
+			"source": map[string]any{"provider": "forge", "locator": "https://factory.hanzo.ai/acme/widgets"},
 		}},
 		{"http url rejected", map[string]any{
 			"kind":   "collab",
@@ -1654,7 +1654,7 @@ func TestCollabStoreLinkIdempotency(t *testing.T) {
 		sy := Sync{
 			ID: "sync_c1", Org: "acme", Kind: kindCollab, Direction: dirBoth, Trigger: trigWebhook,
 			Source:    Endpoint{Provider: provGitHub, Locator: "https://github.com/acme/widgets"},
-			Target:    Endpoint{Provider: provForge, Locator: "https://forge.hanzo.ai/acme/widgets"},
+			Target:    Endpoint{Provider: provForge, Locator: "https://factory.hanzo.ai/acme/widgets"},
 			CreatedAt: 100, UpdatedAt: 100,
 		}
 		if err := st.Upsert(ctx, sy); err != nil {
@@ -1709,7 +1709,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 	h.forge.seedPR("Add CI summary comment", "Tracks checks across forges.", "feat/ci-summary", "main", sha, "forge_dev")
 	if _, err := cloud.Sync(ctx, cloud.SyncEvent{
 		Kind: kindCollab, Provider: provForge, Org: "acme",
-		Locator: "https://forge.hanzo.ai/acme/widgets", Actor: "forge_dev",
+		Locator: "https://factory.hanzo.ai/acme/widgets", Actor: "forge_dev",
 	}); err != nil {
 		t.Fatalf("sync PR: %v", err)
 	}
@@ -1723,7 +1723,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 	}
 
 	// 2. Emit CI statuses from ALL THREE forges on the open PR head SHA.
-	h.forge.seedStatus(sha, "hanzo/ci", "pending", "Building binary", "https://forge.hanzo.ai/acme/widgets/actions/runs/42")
+	h.forge.seedStatus(sha, "hanzo/ci", "pending", "Building binary", "https://factory.hanzo.ai/acme/widgets/actions/runs/42")
 	h.gh.seedStatus(sha, "github/unit", "failure", "2 tests failed", "https://github.com/acme/widgets/actions/runs/99")
 	h.gl.seedStatus(sha, "gitlab-ci/lint", "running", "Running golangci-lint", "https://gitlab.com/acme/widgets/-/pipelines/77")
 
@@ -1760,7 +1760,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 
 	commonInitial := []string{
 		"### CI/CD Status (`abc987654321`)",
-		"| `hanzo/ci` | Hanzo Factory | ⏳ pending | Building binary | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `hanzo/ci` | Hanzo Factory | ⏳ pending | Building binary | [logs](https://factory.hanzo.ai/acme/widgets/actions/runs/42) |",
 		"| `github/unit` | GitHub | ❌ failure | 2 tests failed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
 		"[logs](https://gitlab.com/acme/widgets/-/pipelines/77)",
 		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",
@@ -1770,7 +1770,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 	checkSummary("GitLab", h.gl.discussions[1][0].Notes[0].Body, append(commonInitial, "⏳ running | Running golangci-lint")...)
 
 	// 3. Transition all 3 CI checks to success -> MUST update the SAME single comment IN PLACE on all 3 forges!
-	h.forge.seedStatus(sha, "hanzo/ci", "success", "Build green", "https://forge.hanzo.ai/acme/widgets/actions/runs/42")
+	h.forge.seedStatus(sha, "hanzo/ci", "success", "Build green", "https://factory.hanzo.ai/acme/widgets/actions/runs/42")
 	h.gh.seedStatus(sha, "github/unit", "success", "All 142 tests passed", "https://github.com/acme/widgets/actions/runs/99")
 	h.gl.seedStatus(sha, "gitlab-ci/lint", "success", "Zero lint issues", "https://gitlab.com/acme/widgets/-/pipelines/77")
 
@@ -1797,7 +1797,7 @@ func TestCollab3WayPRCISummaryCommentsZeroLoop(t *testing.T) {
 	}
 
 	commonGreen := []string{
-		"| `hanzo/ci` | Hanzo Factory | ✅ success | Build green | [logs](https://forge.hanzo.ai/acme/widgets/actions/runs/42) |",
+		"| `hanzo/ci` | Hanzo Factory | ✅ success | Build green | [logs](https://factory.hanzo.ai/acme/widgets/actions/runs/42) |",
 		"| `github/unit` | GitHub | ✅ success | All 142 tests passed | [logs](https://github.com/acme/widgets/actions/runs/99) |",
 		"| `gitlab-ci/lint` | GitLab | ✅ success | Zero lint issues | [logs](https://gitlab.com/acme/widgets/-/pipelines/77) |",
 		"<!-- hanzo-sync:ci-summary:acme/widgets#1 -->",

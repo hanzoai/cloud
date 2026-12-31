@@ -35,11 +35,11 @@ exact where marked `=`, planner estimates where marked `~`.
 | 667 | `GET /v1/repos/{o}/{r}/actions/runs` | cloud (platform, CI board) |
 | 65 / 63 / 40 / 38 / 36 / 20 | healthz / `orgs/hanzo-community/repos` / `admin/actions/jobs` / run jobs / `admin/actions/runners` / runners registration-token | cloud |
 | 45 | git smart HTTP (23 upload-pack, 6 receive-pack, 16 info/refs) at `/{owner}/{repo}.git/…` | developers, mirrors, CI checkouts |
-| ~20 | `GET /v1/users/z`, `/v1/repos/…`, `/v1/repos/search`, `git/commits/main`, `/v1/identity-authority` | cloud, `forge/` client |
+| ~20 | `GET /v1/users/z`, `/v1/repos/…`, `/v1/repos/search`, `git/commits/main`, `/v1/identity-authority` | cloud, `factory/` client |
 | few | `POST /v1/runner/{register,task}`, `/v1/internal/hook/{pre,post}-receive` | runners, Hanzo Factory's own git hooks |
 | 3 lines | SSH | SSH has its own listener (22 → 2222) and is not in this log |
 
-Cloud's `forge/` client calls these forge routes: repos (get, create via org,
+Cloud's `factory/` client calls these forge routes: repos (get, create via org,
 migrate, mirror-sync, search, delete, branches, compare, contents-ext, archive,
 git refs/tags/commits), orgs (create, delete, repos, teams), users (read, admin
 create/delete), team membership, branch protections, deploy keys (create, list,
@@ -54,7 +54,7 @@ this file. `missing` = nothing answers it.
 
 | capability | forge evidence | apps/git | note |
 |---|---|---|---|
-| git fetch / clone over HTTP | 45 req / 3 h, every repo | **served** at `/v1/git/{org}/[{project}/]{repo}.git` (objects store: S3 packs, hanzo-sql index) | **missing**: Hanzo Factory's address `/{owner}/{repo}.git` on host git.hanzo.ai (the root-host routes were deleted on purpose) and the owner → org/project map (`forge.Owner`) |
+| git fetch / clone over HTTP | 45 req / 3 h, every repo | **served** at `/v1/git/{org}/[{project}/]{repo}.git` (objects store: S3 packs, hanzo-sql index) | **missing**: Hanzo Factory's address `/{owner}/{repo}.git` on host git.hanzo.ai (the root-host routes were deleted on purpose) and the owner → org/project map (`factory.Owner`) |
 | git push over HTTP | 6 req / 3 h | **served**, same address; ref policy, journal, build trigger, usage metering | same address gap |
 | git over SSH (`ssh.hanzo.ai` 22 → 2222) | 4 user keys; every coding run pushes by deploy key | **new**: listener (`GIT_SSH_ADDR`, host key `GIT_SSH_HOST_KEY` from KMS), keys in hanzo-sql (`POST|GET|DELETE /v1/git/keys`, user and per-repository deploy keys, read-only option), fetch and push over the objects store, same ref policy and push effects as HTTP | tested with the real git CLI on both engines; objects-store repositories only (a linked one is refused with the host's address); `sshUrl` on repo views still empty until the listener is deployed; scp-style `git@host:org/repo` works, protocol v2 is answered as v1 |
 | Actions runner protocol | all 668 runners; `register`, `declare`, `task`, `state`, `log` | **served**: `/v1/runner/*`, same wire module as Hanzo Factory (`modules/actions/runner`), pools declared, join secret per pool | runners only change `GIT_RUNNER_URL`; the Ping probe is 404 on both |
@@ -75,14 +75,14 @@ this file. `missing` = nothing answers it.
 | container registry (`/v2`) | 5 images, 9 GB | **missing** | `oci.hanzo.ai` already exists beside it; decision |
 | LFS, wikis | 0 | not needed | |
 | web UI | ~8,000 req / 3 h, 80 % of all traffic | **partial**: minimal pages under `/v1/git` (`ui.go`) | decision: a UI at git.hanzo.ai or redirect to the console |
-| forge REST API (`/v1/repos/…`, `/v1/orgs/…`, `/v1/admin/…`) | the `forge/` client, ~1,000 req / 3 h | **missing** by design | the client is replaced by calling the store in-process; each call site is a change |
-| internal pre/post-receive hooks | forge's own | **not needed**: receive runs in-process (`receive`, `fireBranchBuilds`) | |
+| forge REST API (`/v1/repos/…`, `/v1/orgs/…`, `/v1/admin/…`) | the `factory/` client, ~1,000 req / 3 h | **missing** by design | the client is replaced by calling the store in-process; each call site is a change |
+| internal pre/post-receive hooks | Factory's own | **not needed**: receive runs in-process (`receive`, `fireBranchBuilds`) | |
 
 ## Order of work
 
 1. Commit statuses — merged (#701).
-2. SSH: key registry, deploy keys, listener over the objects store — this PR. Left: the run engine mints a deploy key per run (replacing `forge/grant.go`), and the SSH Service/LoadBalancer in universe.
+2. SSH: key registry, deploy keys, listener over the objects store — this PR. Left: the run engine mints a deploy key per run (replacing `factory/grant.go`), and the SSH Service/LoadBalancer in universe.
 3. Root-host smart HTTP address and the owner map, after the importer fixes the owner namespace.
 4. Scheduled and tag-create triggers; artifacts; secrets from KMS.
-5. Replace `forge/` calls with in-process store calls, route by route.
+5. Replace `factory/` calls with in-process store calls, route by route.
 6. Scheduled link refresh for the 4,148 mirrors.

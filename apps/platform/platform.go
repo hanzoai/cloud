@@ -21,7 +21,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
@@ -87,8 +87,8 @@ type state struct {
 	queueWake     chan struct{}      // event-driven wake for runQueue (queue.go)
 	retryMu       sync.Mutex
 	retryCh       chan<- cloud.JobEvent // active leader's unclaimed runner retry channel
-	// forgeDial overrides forge.Dial in tests; nil dials production Factory when KMS is set.
-	forgeDial func(context.Context, forge.Secrets) (*forge.Client, error)
+	// forgeDial overrides factory.Dial in tests; nil dials production Factory when KMS is set.
+	forgeDial func(context.Context, factory.Secrets) (*factory.Client, error)
 	// credential signs a job's runner credential (broker.go); nil ⇒ IAM
 	credential func(ctx context.Context, in *client.RunnerIn) (*client.RunnerOut, error)
 }
@@ -199,7 +199,7 @@ func use(app cloud.Router, deps cloud.Deps, mountCapabilities bool) error {
 	// Hanzo Factory, by the same reasoning and from the ONE derivation of it. It is
 	// what makes an application's github.com RepoURL and a delivery's git.hanzo.ai
 	// clone URL the same repository while the migration runs (normRepo).
-	forgeHost = forge.Host(cloud.Domain())
+	forgeHost = factory.Host(cloud.Domain())
 
 	// git-push-to-deploy: a push landed on the embedded git server (clients/git)
 	// triggers a build for every app tracking that repo+branch. Inverted so git

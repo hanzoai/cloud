@@ -13,7 +13,7 @@ import (
 	upstream "hanzo.ai/ci"
 	"hanzo.ai/cloud/client"
 	cdpeer "hanzo.ai/cloud/client/cd"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
@@ -337,17 +337,17 @@ func (o ops) getRun(ctx context.Context, in *RunRef) (*RunDetail, error) {
 			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
 		}
 	}
-	fc, err := o.forgeClient(ctx)
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	r, err := fc.Machine().Run(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	jobs, err := fc.Machine().Jobs(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	detail := buildRunDetail(owner, repoName, r, jobs)
 	return &detail, nil
@@ -379,17 +379,17 @@ func (o ops) runJobs(ctx context.Context, in *RunRef) (*RunJobs, error) {
 			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
 		}
 	}
-	fc, err := o.forgeClient(ctx)
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	r, err := fc.Machine().Run(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	jobs, err := fc.Machine().Jobs(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	outJobs := make([]JobDetail, 0, len(jobs))
 	for _, j := range jobs {
@@ -399,7 +399,7 @@ func (o ops) runJobs(ctx context.Context, in *RunRef) (*RunJobs, error) {
 		RunID:   runID,
 		Org:     owner,
 		Repo:    repoName,
-		Verdict: forge.Verdict([]forge.Run{r}, [][]forge.Job{jobs}),
+		Verdict: factory.Verdict([]factory.Run{r}, [][]factory.Job{jobs}),
 		Total:   len(outJobs),
 		Jobs:    outJobs,
 	}, nil
@@ -438,20 +438,20 @@ func (o ops) runLogs(ctx context.Context, in *RunLogsRef) (*RunLogs, error) {
 			return nil, zip.Errorf(http.StatusInternalServerError, "ci native store: %v", nerr)
 		}
 	}
-	fc, err := o.forgeClient(ctx)
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	jobs, err := fc.Machine().Jobs(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	if len(jobs) == 0 {
 		return nil, zip.ErrNotFound("run has no jobs with available logs")
 	}
 
 	want := strings.TrimSpace(in.Job)
-	var selected []forge.Job
+	var selected []factory.Job
 	if want != "" {
 		for _, j := range jobs {
 			if j.Name == want || strconv.FormatInt(j.ID, 10) == want {
@@ -508,7 +508,7 @@ func (o ops) runLogs(ctx context.Context, in *RunLogsRef) (*RunLogs, error) {
 		out.Jobs = append(out.Jobs, jl)
 	}
 	if okCount == 0 && firstErr != nil {
-		return nil, forgeUpstreamErr(firstErr)
+		return nil, factoryUpstreamErr(firstErr)
 	}
 	return out, nil
 }
@@ -528,17 +528,17 @@ func (o ops) runArtifacts(ctx context.Context, in *RunRef) (*RunArtifacts, error
 	if err != nil {
 		return nil, err
 	}
-	fc, err := o.forgeClient(ctx)
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	r, err := fc.Machine().Run(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	arts, err := fc.Machine().Artifacts(ctx, owner, repoName, runID)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	items := make([]ArtifactDetail, 0, len(arts))
 	for _, a := range arts {
@@ -598,13 +598,13 @@ func (o ops) runners(ctx context.Context, in *RunnersQuery) (*RunnersResponse, e
 	if in == nil {
 		in = &RunnersQuery{}
 	}
-	fc, err := o.forgeClient(ctx)
+	fc, err := o.factoryClient(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	all, err := fc.Machine().Runners(ctx)
 	if err != nil {
-		return nil, forgeUpstreamErr(err)
+		return nil, factoryUpstreamErr(err)
 	}
 	wantLabel := strings.TrimSpace(in.Label)
 	wantStatus := strings.ToLower(strings.TrimSpace(in.Status))
@@ -719,18 +719,18 @@ func (o ops) now() time.Time {
 	return time.Now()
 }
 
-func (o ops) forgeClient(ctx context.Context) (*forge.Client, error) {
-	if o.s != nil && o.s.State.dialForge != nil {
-		return o.s.State.dialForge(ctx)
+func (o ops) factoryClient(ctx context.Context) (*factory.Client, error) {
+	if o.s != nil && o.s.State.dialFactory != nil {
+		return o.s.State.dialFactory(ctx)
 	}
-	var kms forge.Secrets
+	var kms factory.Secrets
 	if o.s != nil {
 		kms = o.s.State.kms
 	}
 	if kms == nil {
 		kms = cloud.KMSPeer{}
 	}
-	return forge.Dial(ctx, kms)
+	return factory.Dial(ctx, kms)
 }
 
 func (o ops) resolveRunTarget(ctx context.Context, viewerOrg string, in *RunRef) (int64, string, string, error) {
@@ -805,17 +805,17 @@ func lookupOrgs(viewerOrg string) []string {
 	return []string{viewerOrg}
 }
 
-func forgeUpstreamErr(err error) error {
+func factoryUpstreamErr(err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, forge.ErrBadName):
+	case errors.Is(err, factory.ErrBadName):
 		return zip.ErrBadRequest(err.Error())
-	case errors.Is(err, forge.ErrNotFound):
+	case errors.Is(err, factory.ErrNotFound):
 		return zip.ErrNotFound(err.Error())
-	case errors.Is(err, forge.ErrNoToken):
+	case errors.Is(err, factory.ErrNoToken):
 		return zip.Errorf(http.StatusServiceUnavailable, "forge not configured: %v", err)
-	case errors.Is(err, forge.ErrCredentialRejected), errors.Is(err, forge.ErrRefused):
+	case errors.Is(err, factory.ErrCredentialRejected), errors.Is(err, factory.ErrRefused):
 		return zip.Errorf(http.StatusBadGateway, "upstream forge rejected credential: %v", err)
 	default:
 		low := strings.ToLower(err.Error())
@@ -854,7 +854,7 @@ func isHex(s string) bool {
 	return len(s) > 0
 }
 
-func executionFromForge(owner, repo string, r forge.Run) upstream.Execution {
+func executionFromFactory(owner, repo string, r factory.Run) upstream.Execution {
 	return upstream.Execution{
 		ID:         r.ID,
 		Org:        owner,
@@ -874,7 +874,7 @@ func executionFromForge(owner, repo string, r forge.Run) upstream.Execution {
 	}
 }
 
-func buildRunDetail(owner, repo string, r forge.Run, jobs []forge.Job) RunDetail {
+func buildRunDetail(owner, repo string, r factory.Run, jobs []factory.Job) RunDetail {
 	outJobs := make([]JobDetail, 0, len(jobs))
 	for _, j := range jobs {
 		outJobs = append(outJobs, toJobDetail(j))
@@ -901,13 +901,13 @@ func buildRunDetail(owner, repo string, r forge.Run, jobs []forge.Job) RunDetail
 		StartedAt:  r.StartedAt,
 		EndedAt:    r.EndedAt,
 		DurationMs: durationMs(r.StartedAt, r.EndedAt),
-		Verdict:    forge.Verdict([]forge.Run{r}, [][]forge.Job{jobs}),
+		Verdict:    factory.Verdict([]factory.Run{r}, [][]factory.Job{jobs}),
 		JobsCount:  len(outJobs),
 		Jobs:       outJobs,
 	}
 }
 
-func toJobDetail(j forge.Job) JobDetail {
+func toJobDetail(j factory.Job) JobDetail {
 	steps := make([]StepDetail, 0, len(j.Steps))
 	for _, s := range j.Steps {
 		steps = append(steps, StepDetail{
@@ -958,7 +958,7 @@ func classifyArtifact(name string) (kind, contentType string) {
 	}
 }
 
-func runnerStatus(r forge.Runner) string {
+func runnerStatus(r factory.Runner) string {
 	switch {
 	case r.Disabled:
 		return "disabled"

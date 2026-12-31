@@ -13,7 +13,7 @@ import (
 	"hanzo.ai/cloud/client"
 	projectpeer "hanzo.ai/cloud/client/project"
 	providerpeer "hanzo.ai/cloud/client/provider"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/text"
@@ -53,7 +53,7 @@ import (
 // own credential — the GitHub App installation token minted for this event or
 // for this org (valid for an hour) — or, absent one, anonymously. The FORGE,
 // which this deployment addresses itself, is reached with the deployment's own
-// IAM identity, minted per [forge.Source]'s refresh window.
+// IAM identity, minted per [factory.Source]'s refresh window.
 // Both ride an env-injected http.extraHeader and neither is ever written down —
 // which is also why the forge's own push-mirror feature is not used here: it
 // would require handing the forge a long-lived credential for the upstream to
@@ -92,8 +92,8 @@ type repo struct{ account, name string }
 //
 // # Why it folds into the name rather than the namespace
 //
-// The forge namespace is FLAT — Forgejo addresses owner/repo and holds nothing
-// deeper — and the owner is not ours to choose ([forge.Owner] is a closed
+// The Factory namespace is FLAT — Hanzo Factory addresses owner/repo and holds nothing
+// deeper — and the owner is not ours to choose ([factory.Owner] is a closed
 // table). So the account rides in the repository name, and the fold is
 // INJECTIVE: the account may not contain the separator and a name may not begin
 // with it, so the FIRST `_` is exactly where the two come apart, and no two
@@ -130,13 +130,13 @@ func newRepo(account, name string) (repo, error) {
 // `_name` — which no (account, name) with an account can spell, because a name
 // never begins with the separator. So "nowhere in particular" is a coordinate of
 // its own rather than a collision with everything.
-func (r repo) flat() string { return forge.Imported(r.account, r.name) }
+func (r repo) flat() string { return factory.Imported(r.account, r.name) }
 
 // target resolves the canonical 1:1 forge (owner, repo) coordinate for r under
 // org — always <account>/<repo>, never a flattened <owner>/<account>_<repo>
 // duplicate. Refuses cross-tenant writes into another org's estate namespace.
 func (r repo) target(org, workspaceOwner string) (owner, name string, canonical bool, err error) {
-	return forge.SyncTarget(org, workspaceOwner, r.account, r.name)
+	return factory.SyncTarget(org, workspaceOwner, r.account, r.name)
 }
 
 // importer is the registered cloud.GitImporter. It carries no state: every
@@ -151,8 +151,8 @@ type mirrorControl struct{}
 
 // forgeAt resolves the forge client and the namespace THIS org owns on it.
 //
-// The estate's orgs answer from [forge.Owner], a closed table. Every other org
-// keeps its code in the namespace the platform made for it ([forge.Workspace]),
+// The estate's orgs answer from [factory.Owner], a closed table. Every other org
+// keeps its code in the namespace the platform made for it ([factory.Workspace]),
 // which the project store records under the validated org — so an org still
 // never selects a namespace by being spelled a certain way, and no argument
 // reaching this file can select one either.
@@ -160,7 +160,7 @@ type mirrorControl struct{}
 // create says a namespace the org does not have yet is made now: an import is
 // the org's first need of one. A read leaves it unmade and answers
 // [errNoWorkspace].
-func forgeAt(ctx context.Context, s *cloud.Service[state], org string, create bool) (*forge.Client, string, error) {
+func forgeAt(ctx context.Context, s *cloud.Service[state], org string, create bool) (*factory.Client, string, error) {
 	owner, err := workspaceOf(ctx, org, create)
 	if err != nil {
 		return nil, "", err
@@ -194,9 +194,9 @@ func asOrg(ctx context.Context, org string) (context.Context, func()) {
 //
 // The store answers for the org the call states on its own context, never for a
 // request's caller, and its answer crosses a process, so it is checked again
-// here ([forge.Answered]): a plain name the estate neither holds nor keeps.
+// here ([factory.Answered]): a plain name the estate neither holds nor keeps.
 func workspaceOf(ctx context.Context, org string, create bool) (string, error) {
-	if owner, err := forge.Owner(org); err == nil {
+	if owner, err := factory.Owner(org); err == nil {
 		return owner, nil
 	}
 	call, done := asOrg(ctx, org)
@@ -208,7 +208,7 @@ func workspaceOf(ctx context.Context, org string, create bool) (string, error) {
 	if out == nil || out.Owner == "" {
 		return "", errNoWorkspace
 	}
-	ws, err := forge.Answered(out.Owner, out.Made)
+	ws, err := factory.Answered(out.Owner, out.Made)
 	if err != nil {
 		return "", fmt.Errorf("sync: %w", err)
 	}
@@ -222,7 +222,7 @@ func workspaceOf(ctx context.Context, org string, create bool) (string, error) {
 const canonical = ""
 
 // forgeRemote is the forge end of an advance for one repository.
-func forgeRemote(c *forge.Client, owner, name string) (remote, error) {
+func forgeRemote(c *factory.Client, owner, name string) (remote, error) {
 	r, err := c.Remote(owner, name)
 	if err != nil {
 		return remote{}, err
@@ -298,11 +298,11 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 		return err
 	}
 	existing, rerr := c.Machine().Repo(ctx, targetOwner, targetRepo)
-	if rerr != nil && !errors.Is(rerr, forge.ErrNotFound) {
+	if rerr != nil && !errors.Is(rerr, factory.ErrNotFound) {
 		return fmt.Errorf("read forge repository %s/%s: %w", targetOwner, targetRepo, rerr)
 	}
 	if rerr == nil && existing.Mirror {
-		// Pull mirrors on the forge follow their upstream origin directly; Forgejo
+		// Pull mirrors on Hanzo Factory follow their upstream origin directly; Factory
 		// rejects pushes and branch edits on mirrors with 403. Ask the forge to
 		// refresh the mirror instead of duplicating or pushing into it.
 		if err := c.Sync(ctx, targetOwner, targetRepo); err != nil {
@@ -318,8 +318,8 @@ func (importer) ImportRepo(ctx context.Context, req cloud.GitImportReq) error {
 		}
 		return nil
 	}
-	if !canonicalEstate || errors.Is(rerr, forge.ErrNotFound) {
-		if errors.Is(rerr, forge.ErrNotFound) && !canonicalEstate && targetOwner != owner {
+	if !canonicalEstate || errors.Is(rerr, factory.ErrNotFound) {
+		if errors.Is(rerr, factory.ErrNotFound) && !canonicalEstate && targetOwner != owner {
 			if err := c.Machine().EnsurePrivateOrg(ctx, targetOwner); err != nil {
 				return err
 			}
@@ -547,7 +547,7 @@ func (importer) InboundSync(ctx context.Context, req cloud.GitInboundReq) (cloud
 	}
 	existing, err := c.Machine().Repo(ctx, targetOwner, targetRepo)
 	if err != nil {
-		if errors.Is(err, forge.ErrNotFound) {
+		if errors.Is(err, factory.ErrNotFound) {
 			return cloud.GitSyncResult{NoOp: true, Detail: "repo not imported"}, nil
 		}
 		return cloud.GitSyncResult{}, err
@@ -662,12 +662,12 @@ func (importer) RepoStatus(ctx context.Context, org, account string, names []str
 	if err != nil {
 		return nil, err
 	}
-	targetOwner, _, _, err := forge.SyncTarget(org, owner, account, "x")
+	targetOwner, _, _, err := factory.SyncTarget(org, owner, account, "x")
 	if err != nil {
 		return nil, err
 	}
 	repos, err := c.Machine().Repos(ctx, targetOwner)
-	if err != nil && !errors.Is(err, forge.ErrNotFound) {
+	if err != nil && !errors.Is(err, factory.ErrNotFound) {
 		return nil, err
 	}
 	held := make(map[string]bool, len(repos))
@@ -795,7 +795,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 	type repoKey struct{ owner, name string }
 	var (
 		mu           sync.Mutex
-		heldByRepo   = map[repoKey]forge.Repo{}
+		heldByRepo   = map[repoKey]factory.Repo{}
 		failedByRepo = map[repoKey]bool{}
 		failedOwner  = map[string]bool{}
 	)
@@ -820,7 +820,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 						}
 						fr, err := mc.Repo(fctx, ns, name)
 						if err != nil {
-							if errors.Is(err, forge.ErrNotFound) {
+							if errors.Is(err, factory.ErrNotFound) {
 								return
 							}
 							s.Log.Warn("sync: read Hanzo Factory repository", "org", org, "owner", ns, "repo", name, "err", err)
@@ -850,7 +850,7 @@ func natives(ctx context.Context, s *cloud.Service[state], org string, st *store
 				}
 				repos, err := mc.Repos(fctx, ns)
 				if err != nil {
-					if errors.Is(err, forge.ErrNotFound) {
+					if errors.Is(err, factory.ErrNotFound) {
 						return
 					}
 					s.Log.Warn("sync: read Hanzo Factory's repositories", "org", org, "owner", ns, "err", err)

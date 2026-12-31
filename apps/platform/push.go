@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/internal/remote"
 	"hanzo.ai/cloud/sdk"
 )
@@ -122,7 +122,7 @@ func pushLane(org, repoURL string) lane {
 // https address on a host that carries the estate's repositories (mirrored:
 // github.com, or this deployment's forge), with no credentials or port, whose
 // path is exactly owner/name and whose owner Hanzo Factory's closed tables name or
-// keep (forge.Reserved). Anything else — another host, a longer path such as the
+// keep (factory.Reserved). Anything else — another host, a longer path such as the
 // embedded git server's /v1/git/<org>/..., an owner outside the tables — is not.
 func estateSource(repoURL string) bool {
 	u, err := url.Parse(strings.TrimSpace(repoURL))
@@ -135,7 +135,7 @@ func estateSource(repoURL string) bool {
 	if !ok || owner == "" || name == "" || strings.Contains(name, "/") {
 		return false
 	}
-	return forge.Reserved(owner)
+	return factory.Reserved(owner)
 }
 
 // sameRepo reports whether two URLs name the same repository. An empty one
@@ -149,7 +149,7 @@ func sameRepo(a, b string) bool {
 const upstream = "github.com"
 
 // forgeHost is this deployment's own forge, resolved once at Mount from the ONE
-// derivation of it (forge.Host), beside selfGitHost and for the same reason.
+// derivation of it (factory.Host), beside selfGitHost and for the same reason.
 // Empty in a deployment that names no Factory, which simply leaves Hanzo Factory
 // spelling unrecognised — fewer matches, never more.
 var forgeHost string

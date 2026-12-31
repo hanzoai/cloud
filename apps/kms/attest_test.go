@@ -54,7 +54,7 @@ func TestAdmitScopesEveryReadByWhoTheKernelSaysIsCalling(t *testing.T) {
 	forbidden(t, admit("orgs/acme/db", "zeta", keeper, Read), "the custodian acting for zeta reading acme's")
 	// The platform's own material is no exception: a read made for a member of
 	// another org is refused it, and a subsystem that holds a platform
-	// credential reads it acting for the platform (forge.Source.Client).
+	// credential reads it acting for the platform (factory.Source.Client).
 	forbidden(t, admit("orgs/hanzo/deploy/FORGE_WEBHOOK_SECRET@prod", "webby-ai", keeper, Read), "the custodian acting for webby-ai reading the platform's")
 	if err := admit("orgs/hanzo/deploy/FORGE_WEBHOOK_SECRET@prod", "hanzo", keeper, Read); err != nil {
 		t.Fatalf("the custodian acting for the platform reads the platform's: %v", err)

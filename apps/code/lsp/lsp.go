@@ -9,7 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
 	"zap-proto.io/zip"
@@ -381,8 +381,8 @@ func decided(err error) bool {
 // and runs only when the daemon says it holds no root. Folding them into one
 // would drag a monorepo across the wire to answer a hover.
 var (
-	resolveRev = forgeRev
-	readTree   = forgeTree
+	resolveRev = factoryRev
+	readTree   = factoryTree
 )
 
 // reader is Hanzo Factory, scoped to the CALLER and pointed at their own namespace.
@@ -393,19 +393,19 @@ var (
 // namespace to any member of the org, including the private ones that member
 // cannot open themselves. Sudo makes Hanzo Factory's own ACL the answer.
 //
-// The namespace comes from forge.Owner's CLOSED table applied to the validated
+// The namespace comes from factory.Owner's CLOSED table applied to the validated
 // principal's org, so no caller-supplied value decides which org is read, and it
 // is resolved BEFORE the credential — a tenant with no namespace on Hanzo Factory is
 // refused without spending a KMS read on it.
 //
 // Fail closed at every step: a caller with no proved forge identity is refused
 // rather than served under the deployment's.
-func reader(ctx context.Context, org string) (*forge.Client, string, error) {
-	owner, err := forge.Owner(org)
+func reader(ctx context.Context, org string) (*factory.Client, string, error) {
+	owner, err := factory.Owner(org)
 	if err != nil {
 		return nil, "", err
 	}
-	c, err := forge.Dial(ctx, cloud.KMSPeer{})
+	c, err := factory.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
 		return nil, "", err
 	}
@@ -416,8 +416,8 @@ func reader(ctx context.Context, org string) (*forge.Client, string, error) {
 	return c.As(login), owner, nil
 }
 
-// forgeRev resolves a branch, tag or sha to the commit it names.
-func forgeRev(ctx context.Context, org, repo, ref string) (string, error) {
+// factoryRev resolves a branch, tag or sha to the commit it names.
+func factoryRev(ctx context.Context, org, repo, ref string) (string, error) {
 	c, owner, err := reader(ctx, org)
 	if err != nil {
 		return "", err
@@ -425,12 +425,12 @@ func forgeRev(ctx context.Context, org, repo, ref string) (string, error) {
 	return c.Resolve(ctx, owner, repo, ref)
 }
 
-// forgeTree reads the whole repository at one commit — the empty prefix is the
+// factoryTree reads the whole repository at one commit — the empty prefix is the
 // tree's root, so this selects every file beneath it.
-func forgeTree(ctx context.Context, org, repo, sha string) (forge.Tree, error) {
+func factoryTree(ctx context.Context, org, repo, sha string) (factory.Tree, error) {
 	c, owner, err := reader(ctx, org)
 	if err != nil {
-		return forge.Tree{}, err
+		return factory.Tree{}, err
 	}
 	return c.Files(ctx, owner, repo, sha, "")
 }
@@ -441,7 +441,7 @@ func forgeTree(ctx context.Context, org, repo, sha string) (forge.Tree, error) {
 // It is on the HOT PATH: every op resolves before it asks the daemon anything,
 // because the daemon keys a root by an immutable sha and refuses anything else.
 // The read is one small GET (the commit's diff and signature are asked off — see
-// forge.Client.Resolve), and it is deliberately not cached: a branch moves, and
+// factory.Client.Resolve), and it is deliberately not cached: a branch moves, and
 // a remembered branch→commit would serve an answer about a tree nobody has.
 func (s *state) rev(ctx context.Context, c *zip.Ctx, org, repo, want string) (string, error) {
 	sha, err := resolveRev(as(ctx, c, org), org, repo, want)

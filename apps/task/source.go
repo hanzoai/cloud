@@ -33,7 +33,7 @@ package task
 // is the same rule typed.go states for In fields.
 //
 // Control two is Hanzo Factory's own ACL: every call is made with Sudo as the
-// requesting user (forge.Client.As), which DROPS PRIVILEGE to that user. So the
+// requesting user (factory.Client.As), which DROPS PRIVILEGE to that user. So the
 // deployment's machine token cannot read an org the user could not read anyway,
 // and a bug in control one cannot leak a private repo on its own. The two are
 // independent, and neither is trusted to be sufficient — which matters here
@@ -56,7 +56,7 @@ import (
 
 	"hanzo.ai/cloud/client"
 	projectpeer "hanzo.ai/cloud/client/project"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/once"
 	"hanzo.ai/cloud/sdk/plane"
@@ -73,7 +73,7 @@ import (
 // An org with no Factory namespace is REFUSED, which reads to a caller as 403
 // rather than as an empty board — an org that has no Factory is a fact about the
 // deployment, not about the user's work.
-func forgeOwner(org string) (string, error) { return forge.Owner(org) }
+func forgeOwner(org string) (string, error) { return factory.Owner(org) }
 
 // workspaceCall bounds the read of an org's workspace record.
 const workspaceCall = 10 * time.Second
@@ -84,22 +84,22 @@ const workspaceCall = 10 * time.Second
 //
 // The record is asked AS org on a context of its own, because the store answers
 // for the org a call states, and its answer crosses a process, so it is checked
-// again here (forge.Answered).
-var boardWorkspace = func(ctx context.Context, org string) (forge.Workspace, error) {
-	if owner, err := forge.Owner(org); err == nil {
-		return forge.Workspace{Owner: owner}, nil
+// again here (factory.Answered).
+var boardWorkspace = func(ctx context.Context, org string) (factory.Workspace, error) {
+	if owner, err := factory.Owner(org); err == nil {
+		return factory.Workspace{Owner: owner}, nil
 	}
 	call, cancel := context.WithTimeout(plane.For(context.Background(), org), workspaceCall)
 	defer cancel()
 	defer context.AfterFunc(ctx, cancel)()
 	out, err := projectpeer.ProjectsWorkspace(call, &client.WorkspaceIn{})
 	if err != nil {
-		return forge.Workspace{}, err
+		return factory.Workspace{}, err
 	}
 	if out == nil {
-		return forge.Workspace{}, nil
+		return factory.Workspace{}, nil
 	}
-	return forge.Answered(out.Owner, out.Made)
+	return factory.Answered(out.Owner, out.Made)
 }
 
 // person is the IAM subject of an access token a person holds themselves, as the
@@ -152,7 +152,7 @@ var budget = 30 * time.Second
 // written in terms of this for the same reason every Factory call is written in
 // terms of do() — a control that each call site has to remember is a control
 // that one of them will eventually be written without.
-func onForge[T any](o ops, ctx context.Context, act bool, fn func(context.Context, *forge.Client, string) (T, error)) (T, error) {
+func onForge[T any](o ops, ctx context.Context, act bool, fn func(context.Context, *factory.Client, string) (T, error)) (T, error) {
 	var zero T
 	// The anti-CSRF control, ahead of everything — before a credential is read,
 	// before the deadline starts, and before Hanzo Factory hears anything. It is
@@ -183,7 +183,7 @@ func onForge[T any](o ops, ctx context.Context, act bool, fn func(context.Contex
 // Both come from the validated principal and neither can be supplied by the
 // caller. A request with no validated org, or with no PROVED forge identity,
 // gets 403 — never a client carrying the bare machine identity.
-func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
+func (o ops) scopeForge(ctx context.Context) (*factory.Client, string, error) {
 	if _, ok := cloud.Request(ctx); !ok {
 		// Off the HTTP path (a CLI LocalInvoke) there is no attested tenant and no
 		// attested actor, so there is nothing to scope by. Same 403 as an
@@ -220,7 +220,7 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 		return nil, "", zip.ErrForbidden("this deployment's Hanzo Factory instance does not serve that brand's principals")
 	}
 	// The machine credential is the platform's, read as the platform whoever
-	// asked (forge.Source.Client). Who Hanzo Factory answers as, and which org it
+	// asked (factory.Source.Client). Who Hanzo Factory answers as, and which org it
 	// is asked about, are the caller's alone and are settled below.
 	cl, err := o.s.State.forge.Client(ctx, o.s.KMS, o.s.Domain)
 	if err != nil {
@@ -233,7 +233,7 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 	ws, werr := boardWorkspace(ctx, org)
 	switch {
 	case errors.Is(werr, plane.ErrNoPeer):
-		ws = forge.Workspace{}
+		ws = factory.Workspace{}
 	case werr != nil:
 		if errors.Is(werr, context.DeadlineExceeded) || errors.Is(werr, context.Canceled) {
 			return nil, "", o.answer(werr)
@@ -258,7 +258,7 @@ func (o ops) scopeForge(ctx context.Context) (*forge.Client, string, error) {
 		}
 		return cl.As(login), ws.Owner, nil
 	}
-	// WHO Hanzo Factory answers as, resolved and PROVED — see forge.Client.Caller.
+	// WHO Hanzo Factory answers as, resolved and PROVED — see factory.Client.Caller.
 	//
 	// This used to be the IAM username, handed straight to Sudo. The two are
 	// different namespaces: Hanzo Factory login is the local part of a confirmed
@@ -308,30 +308,30 @@ func (o ops) answer(err error) error {
 		// with; logging it as one would bury the real failures above in noise.
 		o.s.Log.Debug("Factory read abandoned by the caller")
 		return zip.Errorf(http.StatusGatewayTimeout, "request abandoned")
-	case errors.Is(err, forge.ErrBadName):
+	case errors.Is(err, factory.ErrBadName):
 		// The CALLER's own key, refused before a request was built. 400, because
 		// nothing upstream was asked and nothing upstream is wrong — this used to
 		// answer "502 Factory read failed", which is the same shape of lie the
 		// milestone rollup told when it declined to make a read it could have made.
 		return zip.ErrBadRequest("that is not a valid board key")
-	case errors.Is(err, forge.ErrUnknownActor):
+	case errors.Is(err, factory.ErrUnknownActor):
 		return zip.ErrForbidden("no Factory identity for this principal")
-	case errors.Is(err, forge.ErrNoActor), errors.Is(err, forge.ErrNoToken):
+	case errors.Is(err, factory.ErrNoActor), errors.Is(err, factory.ErrNoToken):
 		o.s.Log.Error("Factory call made unscoped or uncredentialed", "err", err)
 		return zip.Errorf(http.StatusServiceUnavailable, "Factory unavailable")
-	case errors.Is(err, forge.ErrRefused):
+	case errors.Is(err, factory.ErrRefused):
 		// Hanzo Factory refused the ACTOR, not us. 403 to the caller, and nothing is
 		// invalidated — this used to be folded in with a rejected credential and
 		// cost every tenant the cached client.
 		return zip.ErrForbidden("Hanzo Factory refused this account")
-	case errors.Is(err, forge.ErrUnanswered):
+	case errors.Is(err, factory.ErrUnanswered):
 		// A 2xx that names nothing made. Not success — the card would be number 0
 		// with no address — and not a refusal either: the issue may or may not be
 		// on the board, so the caller is told to look before filing it again.
 		o.s.Log.Error("Factory answered a create without what it made", "err", err)
 		return zip.Errorf(http.StatusBadGateway, "Hanzo Factory answered without the issue it opened; check the board before filing it again")
 	default:
-		if errors.Is(err, forge.ErrCredentialRejected) {
+		if errors.Is(err, factory.ErrCredentialRejected) {
 			o.s.State.forge.Invalidate()
 			// CARRY THE ERROR. Hanzo Factory answers 401 and 403 to different problems
 			// and the client folds both into this one string, so the status code in
@@ -356,7 +356,7 @@ func (o ops) answer(err error) error {
 // the key: it is already unique within the org and already the thing every URL,
 // clone and issue reference addresses, so deriving a separate short key would
 // invent a second name for one object.
-func repoProject(org string, r forge.Repo) boardView {
+func repoProject(org string, r factory.Repo) boardView {
 	return boardView{
 		ID:   r.FullName,
 		Org:  org,
@@ -449,7 +449,7 @@ func boardKeys(ctx context.Context, st *Store, org string) (map[string]string, e
 // it: a label that means "in_progress" is the column, so leaving it in the
 // generic label list would render it twice — once as the card's column and once
 // as a chip on the card.
-func forgeIssue(i forge.Issue) issueView {
+func forgeIssue(i factory.Issue) issueView {
 	repo := ""
 	if i.Repository != nil {
 		repo = i.Repository.Name
@@ -517,7 +517,7 @@ func forgeIssue(i forge.Issue) issueView {
 // everything else. The first label matching each closed set wins; a repo that
 // carries two status labels is mis-labelled on Hanzo Factory, and picking the first
 // deterministically is better than refusing to render the card.
-func classify(labels []forge.Label) (status, priority string, rest []string) {
+func classify(labels []factory.Label) (status, priority string, rest []string) {
 	status, priority = "", ""
 	rest = []string{}
 	for _, l := range labels {
@@ -580,10 +580,10 @@ func (o ops) forgeProjects(ctx context.Context, _ *cloud.Unit) (*boardList, erro
 	if localTaskEnabled() {
 		return o.localListProjects(ctx)
 	}
-	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, owner string) (*boardList, error) {
+	return onForge(o, ctx, reads, func(ctx context.Context, cl *factory.Client, owner string) (*boardList, error) {
 		// The board list is assembled from ISSUES, not from the org's repository
 		// inventory, and cached per (actor, org) with stale-while-revalidate
-		// (forge.Client.IssueRepos). On a cold miss, Issues fans out pages
+		// (factory.Client.IssueRepos). On a cold miss, Issues fans out pages
 		// concurrently using X-Total-Count instead of walking them serially.
 		repos, err := cl.IssueRepos(ctx, owner)
 		if err != nil {
@@ -636,7 +636,7 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 	if localTaskEnabled() {
 		return o.localGetProject(ctx, in)
 	}
-	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, owner string) (*boardView, error) {
+	return onForge(o, ctx, reads, func(ctx context.Context, cl *factory.Client, owner string) (*boardView, error) {
 		// ONE repository, read directly. Scanning the org's inventory to find a
 		// board whose name we already have is what made this page cost twenty
 		// seconds on a large org; Hanzo Factory will simply hand it over for ~1s.
@@ -662,7 +662,7 @@ func (o ops) forgeProject(ctx context.Context, in *projectRef) (*boardView, erro
 		// answer — which also declines to tell a caller that a private board is
 		// there. Hanzo Factory that FAILED, rather than declined, is still reported as
 		// the failure it was.
-		if err != nil && !errors.Is(err, forge.ErrUnknownActor) {
+		if err != nil && !errors.Is(err, factory.ErrUnknownActor) {
 			return nil, o.answer(err)
 		}
 		return nil, zip.ErrNotFound("no such project")
@@ -714,14 +714,14 @@ func (o ops) forgeIssues(ctx context.Context, in *issueQuery) (*issueList, error
 		}
 		return &out, nil
 	}
-	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*issueList, error) {
+	return onForge(o, ctx, reads, func(ctx context.Context, cl *factory.Client, org string) (*issueList, error) {
 		if in.Status != "" && !statuses[in.Status] {
 			return nil, zip.ErrBadRequest("unknown status")
 		}
 		if in.Kind != "" && !kinds[in.Kind] {
 			return nil, zip.ErrBadRequest("unknown kind")
 		}
-		f := forge.IssueFilter{State: "all"}
+		f := factory.IssueFilter{State: "all"}
 		switch in.Kind {
 		case "pr":
 			f.Type = "pulls"
@@ -836,10 +836,10 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 	if localTaskEnabled() {
 		return o.localGetIssue(ctx, in)
 	}
-	v, err := onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
+	v, err := onForge(o, ctx, reads, func(ctx context.Context, cl *factory.Client, org string) (*issueView, error) {
 		iamOrg, _ := principal.Acting(ctx)
 		r, err := cl.Issue(ctx, org, in.Key, in.Num)
-		if err != nil && (errors.Is(err, forge.ErrUnknownActor) || errors.Is(err, forge.ErrNotFound)) {
+		if err != nil && (errors.Is(err, factory.ErrUnknownActor) || errors.Is(err, factory.ErrNotFound)) {
 			if resolved, _, rerr := resolveForgeRepo(ctx, cl, org, iamOrg, in.Key); rerr == nil && !strings.EqualFold(resolved, in.Key) {
 				if r2, err2 := cl.Issue(ctx, org, resolved, in.Num); err2 == nil {
 					r, err = r2, nil
@@ -879,7 +879,7 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 		// Hanzo Factory that FAILED, rather than declined, is reported as the failure it
 		// was; "no such issue" and "not yours to see" are one answer, which is what
 		// declines to tell a caller that a private row is there.
-		if !errors.Is(err, forge.ErrUnknownActor) {
+		if !errors.Is(err, factory.ErrUnknownActor) {
 			return nil, o.answer(err)
 		}
 		return nil, zip.ErrNotFound("no such issue")
@@ -902,7 +902,7 @@ func (o ops) forgeIssue(ctx context.Context, in *issueRef) (*issueView, error) {
 // Example: {"key": "site", "num": 1}
 // Response: {"data": [{"id": 5, "body": "on it", "author": "ann", "createdAt": "2026-10-04T10:00:00Z"}]}
 func (o ops) forgeComments(ctx context.Context, in *issueRef) (*commentList, error) {
-	return onForge(o, ctx, reads, func(ctx context.Context, cl *forge.Client, org string) (*commentList, error) {
+	return onForge(o, ctx, reads, func(ctx context.Context, cl *factory.Client, org string) (*commentList, error) {
 		if in.Num <= 0 {
 			return nil, zip.ErrBadRequest("bad issue number")
 		}
@@ -915,7 +915,7 @@ func (o ops) forgeComments(ctx context.Context, in *issueRef) (*commentList, err
 		}
 		notes, err := cl.Comments(ctx, org, p.repo, in.Num)
 		if err != nil {
-			if errors.Is(err, forge.ErrUnknownActor) {
+			if errors.Is(err, factory.ErrUnknownActor) {
 				return nil, zip.ErrNotFound("no such issue")
 			}
 			return nil, o.answer(err)
@@ -1063,7 +1063,7 @@ func (o ops) forgeCreateIssue(ctx context.Context, in *newIssue) (*issueView, er
 	if localTaskEnabled() {
 		return o.localCreateIssue(ctx, in)
 	}
-	return onForge(o, ctx, changes, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
+	return onForge(o, ctx, changes, func(ctx context.Context, cl *factory.Client, org string) (*issueView, error) {
 		// THE TITLE IS REQUIRED HERE, AND ONLY HERE. A blank or whitespace title
 		// is refused with 400 before Hanzo Factory hears of it
 		// (TestCreateIssue_ATitleIsRequired). It is not a `validate:"required"`
@@ -1127,7 +1127,7 @@ func (o ops) forgeCreateIssue(ctx context.Context, in *newIssue) (*issueView, er
 					assignees = []string{rawAssignee}
 				}
 			}
-			got, err := cl.CreateIssue(ctx, org, p.repo, forge.NewIssue{
+			got, err := cl.CreateIssue(ctx, org, p.repo, factory.NewIssue{
 				Title: in.Title, Body: in.Description, Labels: labels, Assignees: assignees,
 			})
 			if err != nil {
@@ -1263,7 +1263,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 	if localTaskEnabled() {
 		return o.localPatchIssue(ctx, in)
 	}
-	return onForge(o, ctx, changes, func(ctx context.Context, cl *forge.Client, org string) (*issueView, error) {
+	return onForge(o, ctx, changes, func(ctx context.Context, cl *factory.Client, org string) (*issueView, error) {
 		if in.Num <= 0 {
 			return nil, zip.ErrBadRequest("bad issue number")
 		}
@@ -1290,7 +1290,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 			mine := cl.Actor()
 			in.Assignee = &mine
 		}
-		var patch forge.IssuePatch
+		var patch factory.IssuePatch
 		if in.Title != "" {
 			patch.Title = &in.Title
 		}
@@ -1384,7 +1384,7 @@ func (o ops) forgePatchIssue(ctx context.Context, in *issueEdit) (*issueView, er
 		// rule above forbids.
 		r, err := cl.Issue(ctx, org, in.Key, in.Num)
 		if err != nil {
-			if errors.Is(err, forge.ErrUnknownActor) {
+			if errors.Is(err, factory.ErrUnknownActor) {
 				return nil, zip.ErrNotFound("no such issue")
 			}
 			return nil, o.answer(err)

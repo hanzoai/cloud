@@ -144,7 +144,7 @@ func mount(t *testing.T) (*zip.App, *cloud.Service[state], *fakeCommerce, *fakeG
 		State: state{
 			store:         store,
 			commerce:      fc,
-			forge:         fg,
+			gitHost:       fg,
 			badgeBase:     "https://hanzo.app",
 			maintainerOrg: "hanzo",
 		},

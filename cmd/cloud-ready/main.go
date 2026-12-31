@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk/readiness"
 )
 
@@ -24,7 +24,7 @@ func probeReady(ctx context.Context, canary bool) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	tr := forge.NewZAPProbeTransport()
+	tr := factory.NewZAPProbeTransport()
 	defer tr.Close()
 	return checkReady(ctx, tr, canary)
 }

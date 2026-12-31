@@ -1,0 +1,82 @@
+// Package factorytest stands Hanzo Factory up for a test the way production reaches one:
+// through this process's own IAM workload identity, with no stored credential.
+//
+// One server plays both parts. It answers IAM's workload grant (RFC 7523) at
+// /v1/iam/oauth/token, granting the scope asked, and Hanzo Factory's anonymous
+// /v1/identity-authority naming its own URL as the issuer and an audience. Like
+// the Factory instance it plays, it accepts only a token minted for that audience: IAM mints
+// [Token] when the grant names it as the resource and [Misaddressed] otherwise,
+// and every request carrying [Misaddressed] is refused 401. Every other request
+// reaches the test's handler, which sees the Factory calls alone.
+package factorytest
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// Token is the JWT the stand's IAM mints for this process when it asks for Hanzo Factory's
+// audience: the credential every Factory call presents.
+const Token = "eyForge.e30.workload"
+
+// Bearer is the Authorization header every Factory call carries.
+const Bearer = "Bearer " + Token
+
+// Misaddressed is the JWT the stand's IAM mints for any other resource, none
+// included. Hanzo Factory refuses it.
+const Misaddressed = "eyElsewhere.e30.workload"
+
+const assertion = "projected.assertion"
+
+// Serve starts h as Hanzo Factory, advertising its own URL as its audience, and points
+// this process's workload identity at it for the test (HANZO_SA_TOKEN,
+// HANZO_IAM_URL, HANZO_IAM_ISSUER). Which Factory instance a client dials is still the
+// test's to say: CLOUD_FACTORY_HOST or a Source's Host.
+func Serve(t testing.TB, h http.Handler) *httptest.Server {
+	t.Helper()
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		aud := srv.URL
+		switch r.URL.Path {
+		case "/v1/iam/oauth/token":
+			_ = r.ParseForm()
+			if r.Form.Get("grant_type") != "urn:ietf:params:oauth:grant-type:jwt-bearer" || r.Form.Get("assertion") != assertion {
+				http.Error(w, `{"error":"invalid_grant"}`, http.StatusBadRequest)
+				return
+			}
+			token := Misaddressed
+			if r.Form.Get("resource") == aud {
+				token = Token
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"access_token": token, "token_type": "Bearer", "expires_in": 3600, "scope": r.Form.Get("scope"),
+			})
+		case "/v1/identity-authority":
+			if r.Header.Get("Authorization") != "" {
+				http.Error(w, `{"message":"discovery is asked before any token exists"}`, http.StatusBadRequest)
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]string{"authority": "hanzo-iam", "issuer": srv.URL, "audience": aud})
+		default:
+			if r.Header.Get("Authorization") == "Bearer "+Misaddressed {
+				http.Error(w, `{"message":"token audience is not this Factory instance"}`, http.StatusUnauthorized)
+				return
+			}
+			h.ServeHTTP(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	file := filepath.Join(t.TempDir(), "assertion")
+	if err := os.WriteFile(file, []byte(assertion), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HANZO_SA_TOKEN", file)
+	t.Setenv("HANZO_IAM_URL", srv.URL)
+	t.Setenv("HANZO_IAM_ISSUER", srv.URL)
+	return srv
+}

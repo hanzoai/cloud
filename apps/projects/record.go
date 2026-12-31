@@ -18,7 +18,7 @@ package projects
 // claimed and the edge purged. The next deployment takes the pointer back, as a
 // deployment always has.
 //
-// WHICH SITES. An estate org's (forge.Owner: the platform's own orgs, whose sites
+// WHICH SITES. An estate org's (factory.Owner: the platform's own orgs, whose sites
 // their CI publishes). A customer's site is billed for what its org stores, and a
 // kept copy of every publish would multiply that bill without being asked for; a
 // customer keeps the releases it promotes itself.
@@ -41,7 +41,7 @@ import (
 	"zap-proto.io/zip"
 
 	"hanzo.ai/cloud/client"
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/object"
 )
@@ -65,7 +65,7 @@ const (
 // keepsReleases reports whether org's sites are kept as releases when they go
 // live: the estate's orgs, whose sites the platform publishes from its own CI.
 func keepsReleases(org string) bool {
-	_, err := forge.Owner(org)
+	_, err := factory.Owner(org)
 	return err == nil
 }
 

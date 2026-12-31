@@ -33,15 +33,15 @@ import (
 
 	"zap-proto.io/zip"
 
-	"hanzo.ai/cloud/forge"
+	"hanzo.ai/cloud/factory"
 	"hanzo.ai/cloud/sdk"
 )
 
 // releaseForge is Hanzo Factory as the request's caller: their own login, proved by
-// forge.Client.Caller, so Hanzo Factory's ACL decides what they may read. A test
+// factory.Client.Caller, so Hanzo Factory's ACL decides what they may read. A test
 // stands in for it.
-var releaseForge = func(ctx context.Context) (*forge.Client, error) {
-	c, err := forge.Dial(ctx, cloud.KMSPeer{})
+var releaseForge = func(ctx context.Context) (*factory.Client, error) {
+	c, err := factory.Dial(ctx, cloud.KMSPeer{})
 	if err != nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "Hanzo Factory is not configured: %v", err)
 	}
@@ -114,7 +114,7 @@ type Built struct {
 	Commit string `json:"commit"`
 	// State answers "is this commit green?": passed, failed, running, queued or
 	// none, over the latest attempt of each workflow on it. A superseded attempt
-	// counts only for a job of it that ran and did not pass (forge.Speaks): it
+	// counts only for a job of it that ran and did not pass (factory.Speaks): it
 	// can fail the commit, never pass it.
 	State string `json:"state"`
 	// Run is the newest run on the commit, by its id on Hanzo Factory, as `hanzo git
@@ -191,7 +191,7 @@ func (o ops) release(ctx context.Context, in *releaseQuery) (*Release, error) {
 	if err != nil {
 		return nil, err
 	}
-	if o, err := forge.Org(owner); !sc.superAdmin && (err != nil || !strings.EqualFold(o, sc.org)) {
+	if o, err := factory.Org(owner); !sc.superAdmin && (err != nil || !strings.EqualFold(o, sc.org)) {
 		return nil, zip.ErrForbidden(owner + " is not Hanzo Factory namespace of your org")
 	}
 	fc, err := releaseForge(ctx)
@@ -201,7 +201,7 @@ func (o ops) release(ctx context.Context, in *releaseQuery) (*Release, error) {
 
 	out := &Release{Service: row.Name, Repo: owner + "/" + name, Pinned: row.Declared, Live: running,
 		Sync: row.Sync, Health: row.Health, Drift: row.Drift, Versions: []Version{}}
-	var tags, smoked []forge.Ref
+	var tags, smoked []factory.Ref
 	g, gctx := errgroup.WithContext(ctx)
 	g.Go(func() (err error) { out.Head.Commit, err = fc.Resolve(gctx, owner, name, ""); return err })
 	g.Go(func() (err error) { tags, err = fc.Refs(gctx, owner, name, "tags/v"); return err })
@@ -309,12 +309,12 @@ func sourceOf(named string, running *Image) (owner, name string, err error) {
 // kept is one version chosen to read, and the reference that claims it.
 type kept struct {
 	v   Version
-	ref forge.Ref
+	ref factory.Ref
 }
 
 // versions are the newest n claimed versions, and the pinned and live ones,
 // newest first, chosen by their names alone: nothing is read to choose them.
-func versions(tags []forge.Ref, pinned, live *Image, n int) []kept {
+func versions(tags []factory.Ref, pinned, live *Image, n int) []kept {
 	type tagged struct {
 		kept
 		key [3]int
@@ -346,24 +346,24 @@ func versions(tags []forge.Ref, pinned, live *Image, n int) []kept {
 }
 
 // built reads what the pipeline did with one commit: every run on it, the
-// verdict over the runs it is judged by (forge.Counted), the newest run, and the
+// verdict over the runs it is judged by (factory.Counted), the newest run, and the
 // jobs that failed in those runs — with their failing lines while logs, the
 // request's one budget of log reads, lasts. Jobs are read for the counted runs
 // only, so a commit with a thousand runs costs a read per workflow.
-func built(ctx context.Context, fc *forge.Client, owner, name, sha string, logs *atomic.Int32) (Built, error) {
-	out := Built{Commit: sha, State: forge.None, Failed: []FailedJob{}}
-	runs, err := fc.Runs(ctx, owner, name, forge.RunQuery{SHA: sha})
+func built(ctx context.Context, fc *factory.Client, owner, name, sha string, logs *atomic.Int32) (Built, error) {
+	out := Built{Commit: sha, State: factory.None, Failed: []FailedJob{}}
+	runs, err := fc.Runs(ctx, owner, name, factory.RunQuery{SHA: sha})
 	if err != nil || len(runs) == 0 {
 		return out, err
 	}
-	counted := forge.Counted(runs)
-	jobs := make([][]forge.Job, len(runs))
+	counted := factory.Counted(runs)
+	jobs := make([][]factory.Job, len(runs))
 	for _, i := range counted {
 		if jobs[i], err = fc.Jobs(ctx, owner, name, runs[i].ID); err != nil {
 			return out, err
 		}
 	}
-	out.State = forge.Verdict(runs, jobs)
+	out.State = factory.Verdict(runs, jobs)
 	out.Run, out.Number, out.URL = runs[0].ID, runs[0].Number, runs[0].URL
 	for _, i := range counted {
 		for _, j := range jobs[i] {
@@ -413,7 +413,7 @@ func stuck(r *Release) string {
 
 // said is what a commit's runs said, in a clause.
 func said(b Built) string {
-	if b.State == forge.None {
+	if b.State == factory.None {
 		return "no run on it says whether it passed"
 	}
 	names := make([]string, 0, len(b.Failed))
@@ -433,11 +433,11 @@ func short(sha string) string { return sha[:min(len(sha), 10)] }
 // forgeRead says whose fault a failed forge read was.
 func forgeRead(err error) error {
 	switch {
-	case errors.Is(err, forge.ErrBadName):
+	case errors.Is(err, factory.ErrBadName):
 		return zip.ErrBadRequest(err.Error())
-	case errors.Is(err, forge.ErrNotFound), errors.Is(err, forge.ErrUnknownActor):
+	case errors.Is(err, factory.ErrNotFound), errors.Is(err, factory.ErrUnknownActor):
 		return zip.ErrNotFound("no such repository on Hanzo Factory, or not one you can read")
-	case errors.Is(err, forge.ErrRefused):
+	case errors.Is(err, factory.ErrRefused):
 		return zip.ErrForbidden("Hanzo Factory refused this read for you")
 	}
 	var he *zip.HTTPError
