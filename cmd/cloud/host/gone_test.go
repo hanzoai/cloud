@@ -1,4 +1,4 @@
-package main
+package host
 
 import (
 	"net/http"
@@ -18,7 +18,7 @@ func TestPortOnlyAppIsGone(t *testing.T) {
 	}
 	t.Setenv("CLOUD_RESP_ADDR", "127.0.0.1:1")
 	app := zip.New(endpointConfig())
-	app.Use(zip.H(gone))
+	app.Use(zip.H(manifest.Retire))
 	if err := mount(app, a, false); err != nil {
 		t.Fatal(err)
 	}

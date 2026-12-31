@@ -243,6 +243,9 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// for running handlers and not for the streams clients hold open.
 	app.Use(zip.H(inflight.Count))
 
+	// A retired address answers 410 in a child too.
+	app.Use(zip.H(manifest.Retire))
+
 	// When running as a host-managed child plugin, pin streaming requests
 	// (SSE/WebSocket/ZAP streams) on the host runtime for the full handler
 	// lifetime so idle or memory-pressure eviction never interrupts active work.

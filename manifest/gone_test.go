@@ -15,6 +15,11 @@ func TestGone(t *testing.T) {
 			}
 		}
 	}
+	for _, a := range Apps {
+		if a.Wire != 0 && len(a.Prefixes) == 0 && !Gone("/v1/"+a.Name) {
+			t.Errorf("%s is port-only and /v1/%s is not gone", a.Name, a.Name)
+		}
+	}
 	if Gone("/v1/responses") {
 		t.Error("a live address is gone")
 	}

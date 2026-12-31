@@ -440,7 +440,7 @@ func run(addr, zapAddr string) (runErr error) {
 	app.Use(zip.H(inflight.Count))
 
 	// A retired address answers 410, ahead of every mount and gate.
-	app.Use(zip.H(gone))
+	app.Use(zip.H(manifest.Retire))
 
 	// THE CANONICAL SPELLING, before anything reads the path.
 	//
@@ -1068,7 +1068,7 @@ func mountWithRegistry(app *zip.App, a manifest.App, pinned bool, reg *childRegi
 	prefixes := a.Prefixes
 	if len(prefixes) == 0 && a.Wire != 0 {
 		// app.Start needs the plugin loaded and zip.Load needs an address. This
-		// one is retired, so gone answers it and HTTP never reaches the child.
+		// one is retired, so Retire answers it and HTTP never reaches the child.
 		prefixes = []string{"/v1/" + a.Name}
 	}
 	leaf, err := zip.Load(p, prefixes...)
@@ -1731,12 +1731,4 @@ func rewriteGitSmartHTTPPath(p string) (string, bool) {
 	default:
 		return "", false
 	}
-}
-
-// gone answers 410 on a retired address and passes every other request on.
-func gone(c *zip.Ctx) error {
-	if manifest.Gone(c.Path()) {
-		return c.JSON(http.StatusGone, map[string]string{"code": "gone", "why": "this address is retired"})
-	}
-	return c.Next()
 }

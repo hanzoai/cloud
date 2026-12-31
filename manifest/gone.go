@@ -1,6 +1,11 @@
 package manifest
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+
+	"zap-proto.io/zip"
+)
 
 // dead are the addresses that answer 410.
 var dead = []string{
@@ -16,4 +21,12 @@ func Gone(path string) bool {
 		}
 	}
 	return false
+}
+
+// Retire answers 410 on a retired address and passes every other request on.
+func Retire(c *zip.Ctx) error {
+	if Gone(c.Path()) {
+		return c.JSON(http.StatusGone, map[string]string{"code": "gone", "why": "this address is retired"})
+	}
+	return c.Next()
 }
