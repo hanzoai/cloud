@@ -29,14 +29,17 @@ var bareVersion = regexp.MustCompile(`^/v[0-9]+$`)
 //	      /v1 request, claims the ones whose model is a zen SKU, and calls
 //	      c.Next() for the rest. It cannot enumerate paths because it dispatches
 //	      on a BODY field, not a path.
-//	ai  — the catch-all the zen contract falls through to. Its router registers
-//	      ~41 top-level namespaces; enumerating them here is the right end state
-//	      but a single omission silently 404s a customer-facing route, which is
-//	      exactly the outage this file now guards against.
+//	ai       — the catch-all the zen contract falls through to. Its router registers
+//	           ~41 top-level namespaces; enumerating them here is the right end state
+//	           but a single omission silently 404s a customer-facing route, which is
+//	           exactly the outage this file now guards against.
+//	registry — the embedded OCI Distribution Spec v1.1 registry (hanzo.ai/oci),
+//	           which mandates /v2/ and /v2/<name>/(manifests|blobs|tags)/... at the
+//	           /v2 root.
 //
 // The set is asserted CLOSED below: adding a third app here is a decision someone
 // has to make on purpose, in a test diff, not a prefix someone shortens by habit.
-var bareVersionExempt = map[string]bool{"ai": true}
+var bareVersionExempt = map[string]bool{"ai": true, "registry": true}
 
 // TestNoBareVersionPrefix keeps a version root from being claimed wholesale.
 //
@@ -67,7 +70,7 @@ func TestNoBareVersionPrefix(t *testing.T) {
 // a routing decision and it should be visible as one — not arrive as a quiet
 // shortcut in someone's app row.
 func TestBareVersionExemptionIsClosed(t *testing.T) {
-	want := map[string]bool{"ai": true}
+	want := map[string]bool{"ai": true, "registry": true}
 	if _, ok := Named("zen"); ok {
 		bareVersionExempt["zen"] = true
 		want["zen"] = true

@@ -171,7 +171,7 @@ func TestRegistryUseMountsOCIWhenEnabled(t *testing.T) {
 
 	// Default on with OCI_V2_ENABLED unset when configured: /v2/* serves hanzo.ai/oci Handler.
 	t.Setenv("OCI_V2_ENABLED", "")
-	appOn := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
+	appOn := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true, ReadBufferSize: 16 << 10})
 	compose(appOn)
 	if err := Use(appOn, cloud.Deps{}); err != nil {
 		t.Fatalf("Use(on): %v", err)
@@ -380,7 +380,7 @@ func TestRegistryUseMountsPkgWhenEnabled(t *testing.T) {
 	}
 
 	t.Setenv("PKG_ENABLED", "")
-	appOn := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
+	appOn := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true, ReadBufferSize: 16 << 10})
 	compose(appOn)
 	if err := Use(appOn, cloud.Deps{}); err != nil {
 		t.Fatalf("Use(default on): %v", err)
@@ -468,6 +468,215 @@ func TestPkgIAMVerifierFromEnvTrustsCloudIssuerAndDefaultIAM(t *testing.T) {
 		claims, err := v.Verify(context.Background(), tok)
 		if err != nil || claims.Owner != "hanzo" {
 			t.Fatalf("Verify(issuer=%q) = %+v, err=%v", iss, claims, err)
+		}
+	}
+}
+
+func TestRegistryPackagesAliasAndLazyHostDispatch(t *testing.T) {
+	t.Setenv("OCI_V2_ENABLED", "")
+	t.Setenv("PKG_ENABLED", "")
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+
+	prevOCI := OCIFactory
+	prevPkg := PkgFactory
+	t.Cleanup(func() {
+		OCIFactory = prevOCI
+		PkgFactory = prevPkg
+	})
+
+	ociHandler, ociPriv := newTestOCIPlugin(t)
+	pkgHandler, pkgPriv := newTestPkgPlugin(t)
+	OCIFactory = func(cloud.Deps) (*oci.Handler, error) { return ociHandler, nil }
+	PkgFactory = func(cloud.Deps) (http.Handler, error) { return pkgHandler, nil }
+
+	// Seed a Go module and a generic artifact through the embedded pkg handler,
+	// then prove lazy host boot via cloud.UseAllWithStats (Lazy: true) wakes
+	// registry on the VERY FIRST cold /v2/ or /v1/packages/<org>/go/... request
+	// and passes held(def, prefixes) with the full manifest prefix set.
+	prefixes := []string{"/v1/registry", "/v2", "/v1/pkg", "/v1/packages", "/-", "/go", "/cargo", "/pypi", "/generic"}
+	hostApp := zip.New(zip.Config{
+		AppName:               "lazy-registry-host",
+		Logger:                luxlog.New("reglazy"),
+		DisableStartupMessage: true,
+		ReadBufferSize:        16 << 10,
+		MCP:                   zip.MCPConfig{Disabled: true},
+		OpenAPI:               zip.OpenAPIConfig{Disabled: true},
+	})
+	spec := cloud.Plugin{
+		Name:     "registry",
+		Price:    cloud.Free,
+		Lazy:     true,
+		Prefixes: prefixes,
+		Use:      Use,
+	}
+	stats, err := cloud.UseAllWithStats(hostApp, []cloud.Plugin{spec}, &cloud.Config{Enable: []string{"registry"}}, cloud.Deps{})
+	if err != nil {
+		t.Fatalf("UseAllWithStats(lazy registry): %v", err)
+	}
+	if stats.Lazy != 1 {
+		t.Fatalf("stats.Lazy = %d, want 1", stats.Lazy)
+	}
+	if err := hostApp.Build(); err != nil {
+		t.Fatalf("hostApp.Build: %v", err)
+	}
+
+	// 1. Cold first request to /v2/ wakes lazy registry and returns OCI 401 Bearer challenge.
+	resp, err := hostApp.Test(httptest.NewRequest(http.MethodGet, "/v2/", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("cold GET /v2/: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("cold GET /v2/ = %d, want 401", resp.StatusCode)
+	}
+	if got := resp.Header.Get(oci.APIVersionHeader); got != oci.APIVersionValue {
+		t.Fatalf("cold GET /v2/ %s = %q, want %q", oci.APIVersionHeader, got, oci.APIVersionValue)
+	}
+	if wa := resp.Header.Get("WWW-Authenticate"); !strings.Contains(wa, oci.DefaultAuthRealm) {
+		t.Fatalf("cold GET /v2/ WWW-Authenticate = %q, want realm %q", wa, oci.DefaultAuthRealm)
+	}
+
+	// Authenticated /v2/ ping succeeds through the woken lazy slot.
+	ociTok := signTestOCIToken(t, ociPriv, oci.DefaultIAMIssuer, "hanzoai")
+	req := httptest.NewRequest(http.MethodGet, "/v2/", nil)
+	req.Header.Set("Authorization", "Bearer "+ociTok)
+	resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("authed GET /v2/: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("authed GET /v2/ = %d, want 200", resp.StatusCode)
+	}
+
+	// 2. /v1/packages/* health, npm ping, cargo config, generic artifact, and org-scoped Go proxy.
+	for _, p := range []string{"/v1/packages/healthz", "/v1/packages/hanzoai/npm/-/ping", "/v1/packages/hanzoai/cargo/config.json"} {
+		resp, err := hostApp.Test(httptest.NewRequest(http.MethodGet, p, nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s: %v", p, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", p, resp.StatusCode)
+		}
+	}
+
+	// Generic artifact PUT + GET via org-scoped /v1/packages/<org>/generic/...
+	pkgTok := signTestPkgToken(t, pkgPriv, pkg.DefaultIAMIssuer, "hanzoai")
+	payload := []byte("hanzo-packages-alias-artifact")
+	req = httptest.NewRequest(http.MethodPut, "/v1/packages/hanzoai/generic/cli/2.0.0/hanzo.tar.gz", bytes.NewReader(payload))
+	req.Header.Set("Authorization", "Bearer "+pkgTok)
+	resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("PUT /v1/packages/hanzoai/generic/...: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PUT /v1/packages/hanzoai/generic/... = %d, want 201", resp.StatusCode)
+	}
+
+	for _, p := range []string{
+		"/v1/packages/hanzoai/generic/cli/2.0.0/hanzo.tar.gz",
+		"/v1/packages/generic/hanzoai/cli/2.0.0/hanzo.tar.gz",
+		"/v1/pkg/generic/hanzoai/cli/2.0.0/hanzo.tar.gz",
+		"/generic/hanzoai/cli/2.0.0/hanzo.tar.gz",
+	} {
+		req = httptest.NewRequest(http.MethodGet, p, nil)
+		req.Header.Set("Authorization", "Bearer "+pkgTok)
+		resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s: %v", p, err)
+		}
+		got, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(got, payload) {
+			t.Fatalf("GET %s = %d body=%q, want 200 %q", p, resp.StatusCode, string(got), string(payload))
+		}
+	}
+
+	// Org-scoped Go proxy /v1/packages/hanzoai/go/... reaches handleGo:
+	// unauthenticated returns 401 WWW-Authenticate, cross-tenant returns 403,
+	// and authorized org returns 404 (module not found, not 400/500).
+	resp, err = hostApp.Test(httptest.NewRequest(http.MethodGet, "/v1/packages/hanzoai/go/hanzo.ai/cloud/@v/list", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("unauthed GET /v1/packages/hanzoai/go/...: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("unauthed GET /v1/packages/hanzoai/go/... = %d, want 401", resp.StatusCode)
+	}
+
+	// hanzo.ai/cloud belongs to org "hanzo" (OrgForGoModule); token for "hanzoai" is 403, token for "hanzo" is 404.
+	req = httptest.NewRequest(http.MethodGet, "/v1/packages/hanzoai/go/hanzo.ai/cloud/@v/list", nil)
+	req.Header.Set("Authorization", "Bearer "+pkgTok)
+	resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("cross-org GET /v1/packages/hanzoai/go/hanzo.ai/cloud/...: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-org GET /v1/packages/hanzoai/go/hanzo.ai/cloud/... = %d, want 403", resp.StatusCode)
+	}
+
+	hanzoTok := signTestPkgToken(t, pkgPriv, pkg.DefaultIAMIssuer, "hanzo")
+	req = httptest.NewRequest(http.MethodGet, "/v1/packages/hanzoai/go/hanzo.ai/cloud/@v/list", nil)
+	req.Header.Set("Authorization", "Bearer "+hanzoTok)
+	resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("authed GET /v1/packages/hanzoai/go/hanzo.ai/cloud/...: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("authed GET /v1/packages/hanzoai/go/hanzo.ai/cloud/... (missing module) = %d, want 404", resp.StatusCode)
+	}
+
+	// github.com/hanzoai/runner belongs to org "hanzoai": token for "hanzoai" reaches handleGo (404).
+	req = httptest.NewRequest(http.MethodGet, "/v1/packages/hanzoai/go/github.com/hanzoai/runner/@v/list", nil)
+	req.Header.Set("Authorization", "Bearer "+pkgTok)
+	resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("authed GET /v1/packages/hanzoai/go/github.com/hanzoai/runner/...: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("authed GET /v1/packages/hanzoai/go/github.com/hanzoai/runner/... = %d, want 404", resp.StatusCode)
+	}
+
+	// Traversal and percent-encoded slash attempts inside routing segments under
+	// /v1/packages must be rejected upfront with 400.
+	for _, bad := range []string{
+		"/v1/packages/hanzoai/go/%2e%2e/secret",
+		"/v1/packages/hanzoai/go/.%2e/secret",
+		"/v1/packages/hanzoai/go/%2e./secret",
+		"/v1/packages/hanzoai/go/%252e./secret",
+		"/v1/packages/acme/generic%2fevil/x",
+		"/v1/packages/acme%2fevil/go/x",
+	} {
+		resp, err = hostApp.Test(httptest.NewRequest(http.MethodGet, bad, nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s: %v", bad, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("GET %s = %d, want 400", bad, resp.StatusCode)
+		}
+	}
+
+	// Scoped npm packages keep %2f intact in tail and direct @scope%2fpkg paths
+	// (401 unauthed or 404 authed, never 400 bad path).
+	for _, scoped := range []string{
+		"/v1/packages/hanzoai/npm/@hanzoai%2fui",
+		"/v1/packages/@hanzoai%2fui",
+	} {
+		req = httptest.NewRequest(http.MethodGet, scoped, nil)
+		req.Header.Set("Authorization", "Bearer "+pkgTok)
+		resp, err = hostApp.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s: %v", scoped, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s (missing scoped npm pkg) = %d, want 404", scoped, resp.StatusCode)
 		}
 	}
 }

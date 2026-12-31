@@ -141,9 +141,10 @@ var plugins = []cloud.Plugin{
 		Shutdown: entitlement.Shutdown,
 	},
 	{
-		Name:  "registry",
-		Price: cloud.Free,
-		Use:   registry.Use,
+		Name:     "registry",
+		Price:    cloud.Free,
+		Prefixes: manifest.PrefixesFor("registry"),
+		Use:      registry.Use,
 	},
 	{
 		Name:       "reward",

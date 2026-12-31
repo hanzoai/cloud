@@ -79,9 +79,11 @@ func UseOCI(app cloud.Router, cfg oci.Config) (*oci.Handler, error) {
 	return h, nil
 }
 
-// MountPkg mounts an embedded hanzo.ai/pkg Handler at /v1/pkg/* and the
-// native package ecosystem prefixes (/-, /go, /cargo, /pypi, /generic) for
-// pkg.hanzo.ai without altering the 100%-typed /v1/registry/* control plane.
+// MountPkg mounts an embedded hanzo.ai/pkg Handler at /v1/pkg/*, the
+// Factory-compatible /v1/packages/* alias (including org-scoped
+// /v1/packages/<org>/{go,cargo,pypi,generic,npm}/*), and the native package
+// ecosystem prefixes (/-, /go, /cargo, /pypi, /generic) for pkg.hanzo.ai
+// without altering the 100%-typed /v1/registry/* control plane.
 func MountPkg(app cloud.Router, h http.Handler) {
 	if app == nil || h == nil {
 		return
@@ -92,6 +94,124 @@ func MountPkg(app cloud.Router, h http.Handler) {
 		g.Raw(zip.MethodAll, "", adapted)
 		g.Raw(zip.MethodAll, "/*", adapted)
 	}
+	pkgAlias := zip.AdaptNetHTTP(packagesAliasHandler(h))
+	g := app.Group("/v1/packages")
+	g.Raw(zip.MethodAll, "", pkgAlias)
+	g.Raw(zip.MethodAll, "/*", pkgAlias)
+}
+
+// packagesAliasHandler rewrites /v1/packages/* requests into the /v1/pkg/*
+// paths served by hanzo.ai/pkg so existing Factory/Go/CI callers
+// (for example GOPROXY=https://pkg.hanzo.ai/v1/packages/hanzoai/go) work
+// without client changes.
+func packagesAliasHandler(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rewrittenPath, rewrittenRaw, ok := rewritePackagesPath(r.URL.Path, r.URL.EscapedPath())
+		if !ok {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"error":"invalid path"}` + "\n"))
+			return
+		}
+		r2 := r.Clone(r.Context())
+		u := *r.URL
+		u.Path = rewrittenPath
+		if rewrittenRaw != "" && rewrittenRaw != rewrittenPath {
+			u.RawPath = rewrittenRaw
+		} else {
+			u.RawPath = ""
+		}
+		r2.URL = &u
+		h.ServeHTTP(w, r2)
+	})
+}
+
+func rewritePackagesPath(reqPath, rawPath string) (string, string, bool) {
+	if hasPackagesTraversal(reqPath) || hasPackagesTraversal(rawPath) {
+		return "", "", false
+	}
+	if reqPath == "/v1/packages" || reqPath == "/v1/packages/" {
+		return "/v1/pkg", "", true
+	}
+	if !strings.HasPrefix(reqPath, "/v1/packages/") {
+		return reqPath, rawPath, true
+	}
+	rest := strings.TrimPrefix(reqPath, "/v1/packages/")
+	rawRest := strings.TrimPrefix(rawPath, "/v1/packages/")
+
+	// Direct ecosystem or probe paths under /v1/packages:
+	//   /v1/packages/healthz, /v1/packages/readyz,
+	//   /v1/packages/{go,cargo,pypi,generic,-}/...
+	// Reject percent-encoded slashes inside the first/eco routing segments so
+	// Path and RawPath can never desync on malformed segments, while still
+	// preserving scoped npm packages like /v1/packages/@scope%2fpkg or
+	// /v1/packages/<org>/npm/@scope%2fpkg.
+	first, afterFirst, hasSlash := strings.Cut(rest, "/")
+	rawFirst, rawAfterFirst, _ := strings.Cut(rawRest, "/")
+	if strings.Contains(strings.ToLower(rawFirst), "%2f") && !strings.HasPrefix(rawFirst, "@") {
+		return "", "", false
+	}
+	switch first {
+	case "healthz", "readyz", "go", "cargo", "pypi", "generic", "-":
+		return "/v1/pkg/" + rest, "/v1/pkg/" + rawRest, true
+	}
+
+	// Org-scoped Factory/Gitea-compatible paths:
+	//   /v1/packages/<org>/go/...      -> /v1/pkg/go/...
+	//   /v1/packages/<org>/cargo/...   -> /v1/pkg/cargo/...
+	//   /v1/packages/<org>/pypi[/...]  -> /v1/pkg/pypi[/...]
+	//   /v1/packages/<org>/generic/... -> /v1/pkg/generic/<org>/...
+	//   /v1/packages/<org>/npm/...     -> /v1/pkg/...
+	if !hasSlash || !pkg.ValidOrg(first) {
+		return "/v1/pkg/" + rest, "/v1/pkg/" + rawRest, true
+	}
+	eco, tail, ecoHasSlash := strings.Cut(afterFirst, "/")
+	rawEco, rawTail, _ := strings.Cut(rawAfterFirst, "/")
+	if strings.Contains(strings.ToLower(rawEco), "%2f") {
+		return "", "", false
+	}
+	switch eco {
+	case "go", "cargo":
+		if !ecoHasSlash {
+			return "/v1/pkg/" + eco, "", true
+		}
+		return "/v1/pkg/" + eco + "/" + tail, "/v1/pkg/" + eco + "/" + rawTail, true
+	case "pypi":
+		if !ecoHasSlash {
+			return "/v1/pkg/pypi", "", true
+		}
+		return "/v1/pkg/pypi/" + tail, "/v1/pkg/pypi/" + rawTail, true
+	case "generic":
+		if !ecoHasSlash || tail == "" {
+			return "/v1/pkg/generic/" + first, "", true
+		}
+		return "/v1/pkg/generic/" + first + "/" + tail, "/v1/pkg/generic/" + first + "/" + rawTail, true
+	case "npm":
+		if !ecoHasSlash || tail == "" {
+			return "/v1/pkg", "", true
+		}
+		return "/v1/pkg/" + tail, "/v1/pkg/" + rawTail, true
+	default:
+		return "/v1/pkg/" + rest, "/v1/pkg/" + rawRest, true
+	}
+}
+
+func hasPackagesTraversal(p string) bool {
+	if strings.Contains(p, `\`) || strings.Contains(p, "\x00") {
+		return true
+	}
+	low := strings.ToLower(p)
+	for _, needle := range []string{"%2e%2e", ".%2e", "%2e.", "%252e", "%5c", "%00"} {
+		if strings.Contains(low, needle) {
+			return true
+		}
+	}
+	for _, seg := range strings.Split(p, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
 }
 
 // UsePkg constructs an embedded hanzo.ai/pkg Handler and mounts it onto app.

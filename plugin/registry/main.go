@@ -7,6 +7,7 @@ import (
 	"hanzo.ai/cloud/apps/registry"
 	_ "hanzo.ai/cloud/internal/driver"
 	_ "hanzo.ai/cloud/internal/host"
+	"hanzo.ai/cloud/manifest"
 	"hanzo.ai/cloud/sdk"
 )
 
@@ -21,9 +22,10 @@ import (
 // add a Shutdown/OwnsHealth/metered Price here if the app grows to need one.
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
-		Name:  "registry",
-		Price: cloud.Free,
-		Use:   registry.Use,
+		Name:     "registry",
+		Price:    cloud.Free,
+		Prefixes: manifest.PrefixesFor("registry"),
+		Use:      registry.Use,
 	}}, []string{"registry"}); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

@@ -612,7 +612,10 @@ var Apps = []App{
 	// Lazy (Embedded in-process): shares the embedded durable tasks engine (tasks-workflow); active jobs pin external runs until completion.
 	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/autopilot", "/v1/inbox"}, Embedded: true},
 	{Name: "engine", Prefixes: []string{"/v1/engine"}, Embedded: true, Lazy: true},
-	{Name: "registry", Prefixes: []string{"/v1/registry"}, Embedded: true, Lazy: true},
+	// Embedded OCI Distribution v2 (/v2) and multi-ecosystem package registry
+	// (/v1/pkg, /v1/packages, /-, /go, /cargo, /pypi, /generic) share the registry
+	// capability alongside its typed /v1/registry control plane.
+	{Name: "registry", Prefixes: []string{"/v1/registry", "/v2", "/v1/pkg", "/v1/packages", "/-", "/go", "/cargo", "/pypi", "/generic"}, Embedded: true, Lazy: true},
 	// The tool plane also serves the CALLER's own tools — its connectors, skills,
 	// agents, and the external MCP servers it enabled — which are rows and could
 	// never have been in a build-time catalogue. It used to be the fleet's single
