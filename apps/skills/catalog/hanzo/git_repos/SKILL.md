@@ -20,8 +20,14 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/commits` — Walks a ref's history newest first, or one path's history when a path is given.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/commits/{sha}/statuses` — Reads what a commit's contexts say, and the one word they say together.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/files` — Returns every file a glob selects at one revision, WITH its bytes and the revision they came from.
-- `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls` — Returns a repo's pull requests, newest number first — what is waiting to be reviewed, and what has already landed.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/issues` — Returns a repository's issues, newest number first.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/issues/{number}` — Returns one issue by its per-repo number.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/issues/{number}/comments` — Returns every discussion comment on an issue, oldest first.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls` — Returns a repo's pull requests, newest number first — what is waiting to be reviewed, what was closed, and what has already landed.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls/{number}` — Returns one pull request by its per-repo number.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls/{number}/comments` — Returns every discussion comment on a pull request, oldest first.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls/{number}/diff` — Returns the unified diff and changed-file summary between the pull request's base and head branches.
+- `GET https://api.hanzo.ai/v1/git/repos/{name}/pulls/{number}/reviews` — Returns every submitted review on a pull request, oldest first.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/readme` — Returns the README at the tree root as plain text — unrendered, so the caller decides how to present it.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/refs` — Lists a repo's branches, tags and default branch — what a branch picker needs in one call.
 - `GET https://api.hanzo.ai/v1/git/repos/{name}/subscriptions` — Returns a repo's Slack subscriptions — which channels the lifecycle notifier posts this repo's push and deploy events to.
@@ -33,13 +39,14 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 | Name | In | Required | Type | Description |
 |---|---|---|---|---|
 | `name` | path | yes | string | Name is the repo's org-unique handle, from the :name path segment. A trailing ".git" is stripped. |
-| `number` | path | yes | integer | Number is the proposal's per-repo number, from the :number path segment. |
+| `number` | path | yes | integer | Number is the issue's per-repo number, from the :number path segment. |
 | `sha` | path | yes | string | SHA is the full commit hash, from the :sha path segment. |
 | `glob` | query | no | string | Glob selects files, matched segment by segment so `*` never crosses a `/`. `**` matches zero or more whole segments. |
+| `label` | query | no | string | Label narrows the list to issues carrying this exact label. |
 | `limit` | query | no | integer | Limit caps the page. Anything not positive means 50; the cap is 100. |
 | `path` | query | no | string | Path is repo-relative; empty is the tree root. Traversal is stripped. |
 | `ref` | query | no | string | Ref is a branch, tag or commit; empty means the repo's HEAD. |
-| `state` | query | no | string | State narrows the list to "open" or "merged". Omit it for every proposal. |
+| `state` | query | no | string | State narrows the list to "open", "closed", or "all". Omit it for every issue. |
 
 ## Response
 
@@ -49,8 +56,14 @@ Bearer JWT issued by Hanzo IAM (OIDC issuer `https://hanzo.ai`). Send it as `Aut
 - `/v1/git/repos/{name}/commits` → `git.commitsJSON` object with fields: `commits`.
 - `/v1/git/repos/{name}/commits/{sha}/statuses` → `git.combinedStatus` object with fields: `sha`, `state`, `statuses`, `total`.
 - `/v1/git/repos/{name}/files` → `git.filesJSON` object with fields: `files`, `rev`.
+- `/v1/git/repos/{name}/issues` → `git.issueList` object with fields: `data`.
+- `/v1/git/repos/{name}/issues/{number}` → `git.issueView` object with fields: `author`, `body`, `createdAt`, `labels`, `number`, `repo`, `state`, `title`, `updatedAt`.
+- `/v1/git/repos/{name}/issues/{number}/comments` → `git.issueCommentList` object with fields: `data`.
 - `/v1/git/repos/{name}/pulls` → `git.pullList` object with fields: `data`.
 - `/v1/git/repos/{name}/pulls/{number}` → `git.pullView` object with fields: `author`, `base`, `body`, `createdAt`, `head`, `mergedRev`, `number`, `repo`, `state`, `title`, `updatedAt`.
+- `/v1/git/repos/{name}/pulls/{number}/comments` → `git.pullCommentList` object with fields: `data`.
+- `/v1/git/repos/{name}/pulls/{number}/diff` → `git.pullDiffView` object with fields: `additions`, `base`, `baseRev`, `changedFiles`, `deletions`, `diff`, `files`, `head`, `headRev`, `number`, `truncated`.
+- `/v1/git/repos/{name}/pulls/{number}/reviews` → `git.pullReviewList` object with fields: `data`.
 - `/v1/git/repos/{name}/readme` → `git.readmeJSON` object with fields: `content`, `encoding`, `path`.
 - `/v1/git/repos/{name}/refs` → `git.refsJSON` object with fields: `branches`, `default`, `tags`.
 - `/v1/git/repos/{name}/subscriptions` → `git.subscriptionList` object with fields: `data`.

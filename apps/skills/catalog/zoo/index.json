@@ -292,7 +292,7 @@
     },
     {
       "name": "git",
-      "skill_count": 10,
+      "skill_count": 9,
       "url": "/.well-known/agent-skills/_git/index.json"
     },
     {
@@ -472,7 +472,7 @@
     },
     {
       "name": "provisioning",
-      "skill_count": 7,
+      "skill_count": 6,
       "url": "/.well-known/agent-skills/_provisioning/index.json"
     },
     {
@@ -509,6 +509,11 @@
       "name": "reward",
       "skill_count": 6,
       "url": "/.well-known/agent-skills/_reward/index.json"
+    },
+    {
+      "name": "rlvr",
+      "skill_count": 4,
+      "url": "/.well-known/agent-skills/_rlvr/index.json"
     },
     {
       "name": "s3",
@@ -677,11 +682,11 @@
     },
     {
       "name": "zoo",
-      "skill_count": 33,
+      "skill_count": 34,
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 837,
+  "skill_count": 840,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Zoo surface..",
@@ -1911,7 +1916,7 @@
     },
     {
       "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
-      "digest": "sha256:5076f528e83fe18bd5bfa80ba0fbfc7360dc9c1babaa0e88090604d8de5c429a",
+      "digest": "sha256:dfc568797da7ee4f95a1132c22c1828450888c45b134796fa1671e8cdd916a5e",
       "name": "cd_applications",
       "service": "cd",
       "type": "skill-md",
@@ -2033,8 +2038,8 @@
       "url": "/.well-known/agent-skills/ci_events/SKILL.md"
     },
     {
-      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Hanzo Factory, CI run, and attestation evidence..",
-      "digest": "sha256:ccf44171a539373e14d7ca31f219842ef7a7c9c64b45e50d22c22a3c4437163d",
+      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Zoo Factory, CI run, and attestation evidence..",
+      "digest": "sha256:5b6f89e62cd8ea0cd9ccbdc1a80aa460e98dc3112c1110f137fe8e83e5919a19",
       "name": "ci_ledger",
       "service": "ci",
       "type": "skill-md",
@@ -2058,7 +2063,7 @@
     },
     {
       "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Zoo Factory..",
-      "digest": "sha256:d4ed1a6850befc09568ab57abb99e57a79c01abd796fab7d466a53f28aab5452",
+      "digest": "sha256:91838b3273d64f405cc95d1bc401790d3035c3280c90838c1f86db156dd73087",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",
@@ -2066,7 +2071,7 @@
     },
     {
       "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co",
-      "digest": "sha256:979459ea989a5ec084189ce5dff8ce76488a0fbb1247a6d846d7439ca8208e25",
+      "digest": "sha256:2eaccc779b666cd15a8773773c6e1c4b9a109b831cf952abf8ccc9f6c032b490",
       "name": "ci_runs",
       "service": "ci",
       "type": "skill-md",
@@ -3474,14 +3479,6 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
-      "digest": "sha256:8b07725d2cc4edeb2df1fee7cb53cc338cc7791914ed09a5404e38d7d20c6b20",
-      "name": "git_keys",
-      "service": "git",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/git_keys/SKILL.md"
-    },
-    {
       "description": "Read git pools: Returns the capacity this org has declared and how many daemons have entered each pool..",
       "digest": "sha256:87c7985dd803d01dead4437b8fa56efcdf9bb63d13833b9c09fc01e107b7ae9d",
       "name": "git_pools",
@@ -3491,7 +3488,7 @@
     },
     {
       "description": "Read git repos: Returns the repos in the caller's scope, most recently updated first., Returns one repo with its live ref state: every branch name and the resolved HEAD commit., Returns one file's bytes at one revision..",
-      "digest": "sha256:38303f3fdbcda7eadc3e1e2a87e5648d35b416227686323236f4e3127fd9002e",
+      "digest": "sha256:db73d36964582a6715ecf0ec8b28aa168ef75f2edf06041aec8306c832555606",
       "name": "git_repos",
       "service": "git",
       "type": "skill-md",
@@ -5799,14 +5796,6 @@
       "url": "/.well-known/agent-skills/provisioning_datastore/SKILL.md"
     },
     {
-      "description": "Read provisioning docdb: Lists the caller org's Zoo DocDB document databases., Returns one Zoo DocDB database's metadata..",
-      "digest": "sha256:461f2e7525e09bafb7cd43fac529605c09ed656b11462ef901ce5206ef15d0f0",
-      "name": "provisioning_docdb",
-      "service": "provisioning",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/provisioning_docdb/SKILL.md"
-    },
-    {
       "description": "Read provisioning kv: Lists the caller org's Zoo KV stores., Returns one Zoo KV store's metadata..",
       "digest": "sha256:4aa51c2313eb52ea91c73e8d060df78e9392f666ac5b32914264c34e6197fbce",
       "name": "provisioning_kv",
@@ -6208,6 +6197,38 @@
       "service": "reward",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/reward_rules/SKILL.md"
+    },
+    {
+      "description": "Read rlvr credits: Returns the authenticated contributor's ML-DSA-65 signed PoAI credit balance, verified rollout count, and pending vs finalized epoch breakdown..",
+      "digest": "sha256:35cc06e6b4ea177b30a3fb52a7ce9ec12e97632a2e49491609995e2035d05f1e",
+      "name": "rlvr_credits",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_credits/SKILL.md"
+    },
+    {
+      "description": "Read rlvr epochs: Returns all sealed and active PoAI settlement epochs., Returns the Solidity-compatible Keccak-256 Merkle inclusion proof for a sealed PoAI epoch and recipient address..",
+      "digest": "sha256:e67561792b870499e3393a08f13383833873b5c9dd07e760397dff2248321c6a",
+      "name": "rlvr_epochs",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_epochs/SKILL.md"
+    },
+    {
+      "description": "Read rlvr health: Reports liveness of the isolated /v1/rlvr task broker subsystem..",
+      "digest": "sha256:7e5e0b4a58f4fe0d0331b4433c8bb2722c124adf48b0363789ef9f59145ad346",
+      "name": "rlvr_health",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_health/SKILL.md"
+    },
+    {
+      "description": "Read rlvr status: Returns public broker health, active epoch ID, pinned Zen 8 checkpoints, deterministic verifier policy, and verified rollout counts..",
+      "digest": "sha256:62ce0fcb21759293ee968ba1eedb3d9bc671588404feb0b6eb653efba76e4552",
+      "name": "rlvr_status",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_status/SKILL.md"
     },
     {
       "description": "Read s3 buckets: Lists the caller org's own buckets., Read one object's bytes, Lists one folder level of a bucket..",
@@ -7371,6 +7392,14 @@
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_evaluations/SKILL.md"
+    },
+    {
+      "description": "Read zoo evolution: Serves GET /v1/zoo/evolution/deltas?round_id=...&limit=..., Serves GET /v1/zoo/evolution/rounds — public list of Zen 8 federated evolution rounds with truthful delta counts and active round pointer., Serves GET /v1/zoo/evolution/rounds/active — auto-discovery ",
+      "digest": "sha256:24b00166e1766661099921493cd610743f72a8475ff1c86c55d6276328689478",
+      "name": "zoo_evolution",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_evolution/SKILL.md"
     },
     {
       "description": "Read zoo experiments: Returns visible experiment records from the Science Ledger..",

@@ -510,7 +510,7 @@ func TestABranchLandingOpensTheForgesPullRequest(t *testing.T) {
 			"ref": ref, "before": "0000000000000000000000000000000000000001", "after": gateHead,
 			"repository": map[string]any{"name": "cloud", "clone_url": "https://git.hanzo.ai/hanzo-inc/cloud.git", "owner": map[string]any{"login": "hanzo-inc"}},
 		})
-		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
+		rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(body))
 		rq.Header.Set("Content-Type", "application/json")
 		rq.Header.Set("X-Git-Event", "push")
 		mac := hmac.New(sha256.New, []byte("s3cret"))

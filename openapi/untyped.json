@@ -1,5 +1,5 @@
 {
-  "operations": 972,
+  "operations": 974,
   "products": {
     "account": 2,
     "ad": 1,
@@ -13,7 +13,7 @@
     "bot": 5,
     "campaign": 2,
     "captable": 1,
-    "cd": 3,
+    "cd": 4,
     "commerce": 280,
     "company": 1,
     "compute": 7,
@@ -24,7 +24,7 @@
     "event": 5,
     "exec": 2,
     "framework": 2,
-    "git": 7,
+    "git": 8,
     "graph": 2,
     "guide": 4,
     "iam": 78,

@@ -83,9 +83,9 @@ type PlatformSettings struct {
 	// ephemeral Hanzo Factory runners. Empty uses the canonical Hanzo estate
 	// defaults; a non-empty list replaces the defaults.
 	RunnerPairs []string `json:"runnerPairs,omitempty" url:"-"`
-	// DisableForgeRunners refuses all Hanzo Factory runner launches when true,
+	// DisableFactoryRunners refuses all Hanzo Factory runner launches when true,
 	// regardless of RunnerPairs.
-	DisableForgeRunners bool `json:"disableForgeRunners,omitempty" url:"-"`
+	DisableFactoryRunners bool `json:"disableFactoryRunners,omitempty" url:"-"`
 	// RunnerImage is the pinned container image for ephemeral CI runner Jobs.
 	// Must target an owned registry host and namespace.
 	RunnerImage string `json:"runnerImage,omitempty" url:"-"`
@@ -152,7 +152,7 @@ func defaultPlatformSettings() PlatformSettings {
 // document before persisting it to hanzo-sql.
 func normalizePlatformSettings(in PlatformSettings) (PlatformSettings, error) {
 	out := PlatformSettings{
-		DisableForgeRunners: in.DisableForgeRunners,
+		DisableFactoryRunners: in.DisableFactoryRunners,
 	}
 	if ns := strings.TrimSpace(in.RunnerNamespace); ns != "" {
 		if !k8sNamespaceRE.MatchString(ns) {
@@ -229,8 +229,8 @@ func effectivePlatformSettings(ctx context.Context, s *cloud.Service[state]) (Pl
 	if saved.RunnerNamespace != "" {
 		eff.RunnerNamespace = saved.RunnerNamespace
 	}
-	if saved.DisableForgeRunners {
-		eff.DisableForgeRunners = true
+	if saved.DisableFactoryRunners {
+		eff.DisableFactoryRunners = true
 	}
 	if len(saved.RunnerPairs) > 0 {
 		eff.RunnerPairs = slices.Clone(saved.RunnerPairs)

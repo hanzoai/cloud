@@ -82,7 +82,7 @@ func init() {
 		Fields: map[string]string{
 			"endpointReq.connector":  "Connector names the stored credential to reach this endpoint with.",
 			"endpointReq.locator":    "Locator addresses the resource. For a git source it is the https clone URL on\nthe provider's own host, with no embedded credentials; for a native target it\nis the repository name.",
-			"endpointReq.provider":   "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
+			"endpointReq.provider":   "Provider is the platform: github, gitlab, factory, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
 			"endpointView.connector": "Connector names a connected account from the org's connector registry, when the\nendpoint reaches its provider through one. Absent means the locator stands on\nits own; the pair below is always sufficient either way.",
 			"endpointView.locator":   "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted git server, a bare repository name for hanzo-git. It\nnever carries a credential.",
 			"endpointView.provider":  "Provider is the concrete integration: \"github\", \"gitlab\" or \"hanzo-git\".",
@@ -180,7 +180,7 @@ func init() {
 		Fields: map[string]string{
 			"endpointReq.connector":  "Connector names the stored credential to reach this endpoint with.",
 			"endpointReq.locator":    "Locator addresses the resource. For a git source it is the https clone URL on\nthe provider's own host, with no embedded credentials; for a native target it\nis the repository name.",
-			"endpointReq.provider":   "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
+			"endpointReq.provider":   "Provider is the platform: github, gitlab, factory, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
 			"endpointView.connector": "Connector names a connected account from the org's connector registry, when the\nendpoint reaches its provider through one. Absent means the locator stands on\nits own; the pair below is always sufficient either way.",
 			"endpointView.locator":   "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted git server, a bare repository name for hanzo-git. It\nnever carries a credential.",
 			"endpointView.provider":  "Provider is the concrete integration: \"github\", \"gitlab\" or \"hanzo-git\".",

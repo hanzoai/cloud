@@ -41,7 +41,7 @@ var gitHostForProvider = map[string]string{
 type endpointReq struct {
 	// Connector names the stored credential to reach this endpoint with.
 	Connector string `json:"connector,omitempty"`
-	// Provider is the platform: github, gitlab, forge, or hanzo-git; a target
+	// Provider is the platform: github, gitlab, factory, or hanzo-git; a target
 	// defaults to the native Hanzo Factory / Hanzo Git plane.
 	Provider string `json:"provider"`
 	// Locator addresses the resource. For a git source it is the https clone URL on

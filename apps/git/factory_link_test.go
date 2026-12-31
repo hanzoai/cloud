@@ -55,7 +55,7 @@ func (f *forgeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func serveForge(t *testing.T) (*hostServer, *forgeAPI) {
 	t.Helper()
 	h := serveHost(t)
-	providers["127.0.0.1"] = "forge"
+	providers["127.0.0.1"] = "factory"
 	api := &forgeAPI{readers: map[string]map[string]bool{}}
 	srv := httptest.NewServer(api)
 	t.Cleanup(srv.Close)
@@ -112,7 +112,7 @@ func TestAForgeLinkIsReadAsTheForgeLetsThePersonAsking(t *testing.T) {
 		src, _ := h.repo(t, "acme", "app", "# app\n", true)
 		api.let("acme/app", "dave")
 		v := linkAs(t, app, "acme", "dave", "app", src)
-		if v.Link == nil || v.Link.Provider != "forge" || v.Link.Owner != "acme" {
+		if v.Link == nil || v.Link.Provider != "factory" || v.Link.Owner != "acme" {
 			t.Fatalf("link = %+v", v.Link)
 		}
 		code, body := as(t, app, http.MethodGet, "/v1/git/repos/app/blob?path=README.md", "acme", "dave", nil, nil)
@@ -123,10 +123,10 @@ func TestAForgeLinkIsReadAsTheForgeLetsThePersonAsking(t *testing.T) {
 		if code != http.StatusNotFound || !strings.Contains(string(body), "sign in") {
 			t.Fatalf("eve: %d %s", code, body)
 		}
-		if err := service(t).State.links.see(cloudFor("acme"), "acme", &link{Provider: "forge", Owner: "acme", Name: "app", CloneURL: src}); err != nil {
+		if err := service(t).State.links.see(cloudFor("acme"), "acme", &link{Provider: "factory", Owner: "acme", Name: "app", CloneURL: src}); err != nil {
 			t.Fatalf("the org itself was refused its own namespace: %v", err)
 		}
-		if err := service(t).State.links.see(cloudFor("acme"), "acme", &link{Provider: "forge", Owner: "other", Name: "app", CloneURL: h.url + "/other/app.git"}); err == nil {
+		if err := service(t).State.links.see(cloudFor("acme"), "acme", &link{Provider: "factory", Owner: "other", Name: "app", CloneURL: h.url + "/other/app.git"}); err == nil {
 			t.Fatal("the org itself read another namespace")
 		}
 	})
@@ -656,7 +656,7 @@ func TestARepositoryMovesToTheForge(t *testing.T) {
 			t.Fatalf("home: %d %s", code, body)
 		}
 		var v repoView
-		if err := json.Unmarshal(body, &v); err != nil || v.Link == nil || v.Link.Provider != "forge" || v.Link.Owner != "acme" {
+		if err := json.Unmarshal(body, &v); err != nil || v.Link == nil || v.Link.Provider != "factory" || v.Link.Owner != "acme" {
 			t.Fatalf("moved %s %v", body, err)
 		}
 		if got := gitOut(t, "", "--git-dir="+filepath.Join(h.root, "acme", "probe.git"), "rev-parse", "trunk"); got != here {

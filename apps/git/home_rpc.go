@@ -65,7 +65,7 @@ func planeHome(ctx context.Context, in *client.HomeIn) (*client.HomeOut, error) 
 		return nil, zip.ErrNotFound("repo not found")
 	}
 	if r.Origin != "" {
-		if k, ok := linkOf(r); ok && k.Provider == "forge" && strings.EqualFold(k.Owner, ws.Owner) {
+		if k, ok := linkOf(r); ok && k.Provider == "factory" && strings.EqualFold(k.Owner, ws.Owner) {
 			return &client.HomeOut{
 				Repo:     k.Name,
 				Branch:   cmp.Or(r.DefaultBranch, defaultBranchName),

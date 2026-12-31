@@ -1117,7 +1117,7 @@ func init() {
 			"metaSurfaceDMSendIn.text":         "Text is the plain-text direct message body delivered to the recipient.",
 		},
 	})
-	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/forge/webhook", zip.Doc{
+	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/factory/webhook", zip.Doc{
 		Description: "Verifies a delivery and turns a queued job into a runner.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/provider POST /v1/provider/github/claim", zip.Doc{

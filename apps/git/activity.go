@@ -147,8 +147,8 @@ type activityOrg struct {
 	Name string `json:"name"`
 	// Group is the group that owns it.
 	Group string `json:"group"`
-	// Forge is the org's page on Hanzo Factory.
-	Forge string `json:"forge"`
+	// Factory is the org's page on Hanzo Factory.
+	Factory string `json:"factory"`
 	// GitHub is the org's page on GitHub; empty for a namespace only Hanzo Factory has.
 	GitHub string `json:"github,omitempty"`
 }
@@ -198,8 +198,8 @@ type activityRepo struct {
 	Mirror bool `json:"mirror"`
 	// Fork is whether GitHub calls it a fork.
 	Fork bool `json:"fork"`
-	// Forge is its page on Hanzo Factory.
-	Forge string `json:"forge"`
+	// Factory is its page on Hanzo Factory.
+	Factory string `json:"factory"`
 	// GitHub is its page on GitHub when GitHub publishes it.
 	GitHub string `json:"github,omitempty"`
 }
@@ -263,7 +263,7 @@ type activityPage struct {
 type activityOut struct {
 	// Read is when the index wrote this, RFC 3339 UTC.
 	Read string `json:"read"`
-	// Source names what was read: "forge", its repositories and database.
+	// Source names what was read: "factory", its repositories and database.
 	Source string `json:"source"`
 	// Window is the span counted.
 	Window activityWindow `json:"window"`

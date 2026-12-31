@@ -20,18 +20,18 @@ func estateDoc(read string) []byte {
 	repos := []map[string]any{}
 	for i := 0; i < 7; i++ {
 		repos = append(repos, map[string]any{"repo": fmt.Sprintf("hanzoai/r%d", i), "org": "hanzoai", "group": "hanzo",
-			"commits": 70 - i, "forge": "https://git.hanzo.ai/hanzoai/r", "mirror": true})
+			"commits": 70 - i, "factory": "https://git.hanzo.ai/hanzoai/r", "mirror": true})
 	}
 	repos = append(repos, map[string]any{"repo": "luxfi/node", "org": "luxfi", "group": "lux", "commits": 9})
 	doc := map[string]any{
-		"read": read, "source": "forge", "complete": true, "months": []string{"2026-09", "2026-10"},
+		"read": read, "source": "factory", "complete": true, "months": []string{"2026-09", "2026-10"},
 		"window": map[string]any{"from": "2025-10-31", "to": "2026-10-30", "by": "committer"},
 		"totals": map[string]any{"orgs": 2, "repos": 9, "public": 8, "private": 1, "commits": 300, "ours": 210, "merges": 12,
 			"contributors": 5, "own": 280, "forks": 20, "active": 8},
 		"groups": []map[string]any{{"name": "hanzo", "orgs": 1, "commits": 291, "months": []int{200, 91}, "daily": map[string]int{"2026-10-30": 3}},
 			{"name": "lux", "orgs": 1, "commits": 9}},
 		"orgs": []map[string]any{{"name": "hanzoai", "group": "hanzo", "commits": 291, "private": 1,
-			"forge": "https://git.hanzo.ai/hanzoai", "github": "https://github.com/hanzoai"}},
+			"factory": "https://git.hanzo.ai/hanzoai", "github": "https://github.com/hanzoai"}},
 		"daily":  map[string]int{"2026-10-30": 3},
 		"latest": []map[string]any{{"repo": "hanzoai/r0", "sha": "abc", "at": "2026-10-30T12:00:00Z", "message": "m"}},
 		"repos":  repos,

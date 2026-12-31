@@ -45,13 +45,13 @@ func forgeApp(t *testing.T, secret string) *zip.App {
 	t.Helper()
 	s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{kms: oneSecretKMS{ref: factory.WebhookRef, value: secret}, flight: &flight{m: map[string]*hold{}}}}
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	app.Raw(http.MethodPost, factoryWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 	return app
 }
 
 func forgePost(t *testing.T, app *zip.App, secret string, body []byte) *http.Response {
 	t.Helper()
-	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
+	rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(body))
 	rq.Header.Set("Content-Type", "application/json")
 	if secret != "" {
 		mac := hmac.New(sha256.New, []byte(secret))
@@ -208,7 +208,7 @@ func TestAForgePushInAnEstateAccountTellsGit(t *testing.T) {
 	body := []byte(`{"ref":"refs/heads/main","before":"0000","after":"1111","repository":{"name":"x","clone_url":"https://factory.hanzo.ai/hanzo-ml/x.git","owner":{"login":"` + owner + `"}}}`)
 	mac := hmac.New(sha256.New, []byte("s3cret"))
 	mac.Write(body)
-	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(body))
+	rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(body))
 	rq.Header.Set("Content-Type", "application/json")
 	rq.Header.Set("X-Git-Event", "push")
 	rq.Header.Set("X-Git-Signature", hex.EncodeToString(mac.Sum(nil)))
@@ -252,7 +252,7 @@ func TestForgeWebhookEvictsPendingJobOnInProgressAndCompleted(t *testing.T) {
 		State: state{kms: oneSecretKMS{ref: factory.WebhookRef, value: "s3cret"}, flight: &flight{m: map[string]*hold{}}},
 	}
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	app.Raw(http.MethodPost, factoryWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 
 	for _, action := range []string{"waiting", "in_progress", "completed"} {
 		resp := forgePost(t, app, "s3cret", jobBody(t, action, "hanzoai"))

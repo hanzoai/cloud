@@ -23,7 +23,7 @@ import (
 // CI/CD Commit Statuses.
 
 const (
-	provForge = "forge"
+	provForge = "factory"
 
 	defaultGitHubAPIBase = "https://api.github.com"
 	defaultGitLabAPIBase = "https://gitlab.com/api/v4"
@@ -36,7 +36,7 @@ func canonicalCollabProvider(p string) string {
 		return provGitHub
 	case provGitLab:
 		return provGitLab
-	case provForge, provNative, "hanzo-factory", "factory", "hanzo-forge":
+	case provForge, provNative, "hanzo-factory", "forge", "hanzo-forge":
 		return provForge
 	default:
 		return strings.ToLower(strings.TrimSpace(p))

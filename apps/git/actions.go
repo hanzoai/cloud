@@ -674,7 +674,7 @@ func seenKey(login, owner, repo string) string {
 func fleetViews(runners []factory.Runner) []runnerView {
 	out := make([]runnerView, 0, len(runners))
 	for _, r := range runners {
-		out = append(out, runnerView{Name: r.Name, Pool: poolOf(r.Labels), Forge: true, Labels: r.Labels,
+		out = append(out, runnerView{Name: r.Name, Pool: poolOf(r.Labels), Factory: true, Labels: r.Labels,
 			Online: r.Online, Busy: r.Busy, Ephemeral: r.Ephemeral,
 			LastOnline: unix(r.LastOnline), LastActive: unix(r.LastActive)})
 	}

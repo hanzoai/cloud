@@ -53,7 +53,7 @@
     },
     {
       "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Hanzo Factory..",
-      "digest": "sha256:546f0a7d8b3f90d9c36198055a80208b0fae9b6b058a1db1d91246e6db6ce512",
+      "digest": "sha256:827f4c775c61c5af8c7c1b8f78103f90b801000c917e72d7dd9039bcafd42529",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",

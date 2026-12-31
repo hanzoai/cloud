@@ -2279,7 +2279,7 @@ func checkRunnerGrants(s *cloud.Service[state], ctx context.Context) {
 // for says nothing of what it runs.
 func workload(provider, repo string, labels []string) string {
 	if forgeProvider(provider) {
-		provider = "forge"
+		provider = "factory"
 	}
 	owner, _, _ := strings.Cut(repo, "/")
 	ls := make([]string, len(labels))

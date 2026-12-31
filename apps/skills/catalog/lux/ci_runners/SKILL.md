@@ -22,6 +22,7 @@ Bearer JWT issued by Lux IAM (OIDC issuer `https://lux.id`). Send it as `Authori
 |---|---|---|---|---|
 | `includeOffline` | query | no | boolean | IncludeOffline includes offline/stale runners when true; defaults to false unless Status explicitly requests offline. |
 | `label` | query | no | string | Label filters runners that advertise this label. |
+| `plane` | query | no | string | Plane filters runners by trust plane ("corp-private" or "community-oss"). |
 | `status` | query | no | string | Status filters runners by status (online, offline, busy, idle, disabled). |
 
 ## Response

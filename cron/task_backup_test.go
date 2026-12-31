@@ -360,7 +360,7 @@ func TestGitStandbySyncGitBackupAndSyntheticQualify(t *testing.T) {
 	)
 	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)
 
-	params, _ := json.Marshal(gitStandbyParams{ForgeURL: forgeSrv.URL})
+	params, _ := json.Marshal(gitStandbyParams{FactoryURL: forgeSrv.URL})
 	syncSummary, err := runGitStandbySync(ctx, params)
 	if err != nil {
 		t.Fatalf("runGitStandbySync: %v", err)

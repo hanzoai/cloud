@@ -373,7 +373,7 @@
       "get": {
         "operationId": "get_task_projects_by_key",
         "summary": "Returns one board of your org by its key — the repository name.",
-        "description": "Returns one board of your org by its key — the repository name.\n404 when your org has no repository under that key, or when your own forge\naccount cannot see it.",
+        "description": "Returns one board of your org by its key — the repository name.\n404 when your org has no repository under that key, or when your own Hanzo Factory\naccount cannot see it.",
         "tags": [
           "task"
         ],
@@ -554,8 +554,8 @@
       },
       "post": {
         "operationId": "post_task_projects_by_key_issues",
-        "summary": "Opens a work item on the board, filed as YOU, where the repository lives: an issue on the deployment's forge, or on GitHub for a repository Hanzo Factory mirrors from there or does not hold at all.",
-        "description": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on the deployment's forge, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
+        "summary": "Opens a work item on the board, filed as YOU, where the repository lives: an issue on Hanzo Factory, or on GitHub for a repository Hanzo Factory mirrors from there or does not hold at all.",
+        "description": "Opens a work item on the board, filed as YOU, where the\nrepository lives: an issue on Hanzo Factory, or on GitHub for a\nrepository Hanzo Factory mirrors from there or does not hold at all. Answers 201\nwith the card: its `number`, its `id`, and the issue's address as `url`. A\ncreate that cannot say what it made answers 502, never an empty 2xx.\n\nThe column and priority are written as LABELS, which is what makes the card\nand the issue the same object: someone relabelling in the web UI has moved\nyour card.\n\nAsked for in a chat thread, the issue is bound to that thread, and what\nhappens to it on GitHub is said there.",
         "tags": [
           "task"
         ],
@@ -564,7 +564,7 @@
             "name": "key",
             "in": "path",
             "required": true,
-            "description": "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on the\nforge stands for.",
+            "description": "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on Hanzo\nFactory stands for.",
             "schema": {
               "type": "string"
             }
@@ -1091,7 +1091,7 @@
             "type": "string"
           },
           "source": {
-            "description": "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored forge and GitHub rows are spelled.",
+            "description": "Source is which surface opened it: team, git, crm, helpdesk, cms or agent.\n\"git\" is how the mirrored Hanzo Factory and GitHub rows are spelled.",
             "type": "string"
           },
           "status": {
@@ -1279,7 +1279,7 @@
             "type": "string"
           },
           "key": {
-            "description": "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on the\nforge stands for.",
+            "description": "Key is the board — the repository name, from the path. `owner/name`, or\n`github.com/owner/name`, names a repository on GitHub that no board on Hanzo\nFactory stands for.",
             "type": "string"
           },
           "priority": {

@@ -158,36 +158,6 @@ struct issueView {
     UpdatedAt text       @64
 }
 
-struct keyIn {
-    Title    text @0
-    Key      text @8
-    Repo     text @16
-    ReadOnly bool @24
-}
-
-struct keyList {
-    Data list<bytes> @0
-}
-
-struct keyListQuery {
-    Repo text @0
-}
-
-struct keyRef {
-    ID text @0
-}
-
-struct keyView {
-    ID          text @0
-    Title       text @8
-    Kind        text @16
-    Repo        text @24
-    ReadOnly    bool @32
-    Fingerprint text @40
-    Creator     text @48
-    CreatedAt   text @56
-}
-
 struct linkAll {
     Owner text @0
 }
@@ -562,8 +532,6 @@ struct workspaceView {
 }
 
 interface git {
-    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-    delete_git_keys_by_id(req: keyRef)
     # Removes a repo's metadata and purges its storage. Answers 204 with
     # no body. The metadata row is the source of truth for existence, so a storage
     # purge that fails is logged and the delete still succeeds — and a second call
@@ -605,8 +573,6 @@ interface git {
     # repository they are not given on Hanzo Factory is not listed. The repositories
     # this app holds are `repos list`.
     get_git(req: forgeQuery) returns (rep: repoList)
-    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-    get_git_keys(req: keyListQuery) returns (rep: keyList)
     # Returns the capacity this org has declared and how many daemons have
     # entered each pool.
     get_git_pools() returns (rep: poolList)
@@ -749,8 +715,6 @@ interface git {
     # ecosystem, name and metric is replaced, so re-sending a window is safe.
     # SuperAdmin only.
     post_admin_git_metrics(req: putMetricsIn) returns (rep: putMetricsOut)
-    # Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-    post_git_keys(req: keyIn) returns (rep: keyView)
     # Links every repository of the caller's org that holds no history
     # here and names no link to github.com/<owner>/<name>, where GitHub lets the
     # caller read it. A repository with no such namesake is listed and left alone,
@@ -887,7 +851,7 @@ interface git {
 }
 
 # ---------------------------------------------------------------------
-# 65 op(s) here. What follows is what this schema does not carry.
+# 62 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (2) — the value does not cross, and nothing fails:
 #   workflowRun.EndedAt  time.Time  (empty message)
@@ -899,14 +863,13 @@ interface git {
 #   get_git_activity  activityOut.Groups  []git.activityGroup  (no wire form)
 #   get_git_activity  activityOut.OursDaily  map[string]int  (map)
 #
-# opaque (36) — crosses, arrives without its name:
+# opaque (35) — crosses, arrives without its name:
 #   combinedStatus.Statuses  git.statusView (list element)
 #   commitsJSON.Commits  git.commitJSON (list element)
 #   filesJSON.Files  git.fileJSON (list element)
 #   getMetricsOut.Series  git.metricSeries (list element)
 #   issueCommentList.Data  git.issueCommentView (list element)
 #   issueList.Data  git.issueView (list element)
-#   keyList.Data  git.keyView (list element)
 #   linked.Linked  git.repoView (list element)
 #   linked.Unmatched  git.unmatched (list element)
 #   mirrorList.Data  git.mirrorTargetView (list element)

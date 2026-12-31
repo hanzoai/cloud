@@ -54,7 +54,7 @@ import (
 // providers names the provider each host's repositories are asked of. GitHub and
 // Hanzo Factory are the two this store can ask about a person; a host it does not
 // name is "git", read as anyone reads it. A test names its loopback host here.
-var providers = map[string]string{"github.com": "github", "git.hanzo.ai": "forge"}
+var providers = map[string]string{"github.com": "github", "git.hanzo.ai": "factory"}
 
 // hubName is GitHub's shape for an account or repository name.
 var hubName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
@@ -63,7 +63,7 @@ var hubName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$`)
 // who may read and write it, its owner and name there (a "git" host's are not
 // read), and the address it is cloned from.
 type link struct {
-	// Provider is "github", "forge" (git.hanzo.ai, Hanzo's own), or "git" for
+	// Provider is "github", "factory" (git.hanzo.ai, Hanzo's own), or "git" for
 	// any other host.
 	Provider string `json:"provider"`
 	// Owner is the account the repository belongs to on its provider.
@@ -283,7 +283,7 @@ func (a *answers) see(ctx context.Context, org string, k *link) error {
 	call := plane.For(ctx, org)
 	var err error
 	switch {
-	case k.Provider == "forge":
+	case k.Provider == "factory":
 		err = factorySee(call, org, user, k)
 	case user == "":
 		_, err = a.token(call, org, k)
@@ -324,7 +324,7 @@ func (a *answers) cred(ctx context.Context, org string, k *link) (gitCred, error
 	switch k.Provider {
 	case "git":
 		return gitCred{}, zip.ErrNotFound(fmt.Sprintf("%s serves this repository to no one this store can ask for", host(k.CloneURL)))
-	case "forge":
+	case "factory":
 		return forgeFill(ctx)
 	}
 	tok, err := a.token(plane.For(ctx, org), org, k)
@@ -361,7 +361,7 @@ func (a *answers) token(ctx context.Context, org string, k *link) (string, error
 // is 403, and a host that could not be asked is 502.
 func denied(k *link, err error) error {
 	where, remedy := "GitHub", "connect your GitHub account, or ask an org admin"
-	if k.Provider == "forge" {
+	if k.Provider == "factory" {
 		where, remedy = host(k.CloneURL), "sign in to it once with your Hanzo account, or ask an org admin"
 	}
 	var he *zip.HTTPError
@@ -444,7 +444,7 @@ func linkEnv(clone string, cred gitCred) []string {
 // decides it. Any other host is pushed to directly, never through here.
 func writer(ctx context.Context, org string, k *link) (gitCred, func(), error) {
 	switch k.Provider {
-	case "forge":
+	case "factory":
 		tok, err := factoryToken(ctx, k)
 		if err != nil {
 			return gitCred{}, nil, err
@@ -514,7 +514,7 @@ func relay(ctx context.Context, c *zip.Ctx, org string, k *link, method, path st
 		return err
 	}
 
-	if resp.StatusCode == http.StatusUnauthorized && k.Provider == "forge" {
+	if resp.StatusCode == http.StatusUnauthorized && k.Provider == "factory" {
 		if p, ok := principal.Signed(c); ok {
 			if err := enlist(ctx, p.Subject); err != nil {
 				return err
@@ -980,7 +980,7 @@ func planeLanded(ctx context.Context, in *client.LandedIn) (*client.Landed, erro
 		}
 		arrive(s, r, branch, in.After)
 	}
-	if len(out.Repos) == 0 && isBranch && k.Provider == "forge" && k.Name != "" {
+	if len(out.Repos) == 0 && isBranch && k.Provider == "factory" && k.Name != "" {
 		if owner, err := factoryHome(org); err == nil && strings.EqualFold(owner, k.Owner) {
 			if r, err := linkTo(s, ctx, store, org, "", k.Name, k); err == nil {
 				out.Repos = append(out.Repos, r.Name)
@@ -1078,7 +1078,7 @@ type homeReq struct {
 //		"defaultBranch": "main", "public": false,
 //		"cloneUrl": "https://api.hanzo.ai/v1/git/acme/widgets.git",
 //		"sshUrl": "git@git.hanzo.ai:acme/widgets.git", "sizeBytes": 4096,
-//		"link": {"provider": "forge", "owner": "acme", "name": "widgets",
+//		"link": {"provider": "factory", "owner": "acme", "name": "widgets",
 //		"cloneUrl": "https://git.hanzo.ai/acme/widgets.git"},
 //		"createdAt": "2026-10-08T10:00:00Z"}
 func (o ops) homeRepo(ctx context.Context, in *homeReq) (*repoView, error) {

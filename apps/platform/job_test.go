@@ -498,7 +498,7 @@ func TestAForgeRunnerHoldsNoCredentialItsJobCanRead(t *testing.T) {
 	}
 
 	// what it bills to is on the Job and its pods
-	if ann := job.GetAnnotations(); ann["hanzo.ai/billed-org"] != "hanzo" || ann["hanzo.ai/job"] != "forge/hanzoai/gui/43" {
+	if ann := job.GetAnnotations(); ann["hanzo.ai/billed-org"] != "hanzo" || ann["hanzo.ai/job"] != "factory/hanzoai/gui/43" {
 		t.Fatalf("annotations %v", ann)
 	}
 	if l := job.Object["spec"].(map[string]any)["template"].(map[string]any)["metadata"].(map[string]any)["labels"].(map[string]any); l["hanzo.ai/org"] != "hanzo" {
@@ -673,7 +673,7 @@ func TestLaunchPinsAnUnnamedJobToTheRoomiestNode(t *testing.T) {
 		t.Fatalf("pinned to %q, want dgx", got)
 	}
 	if ann, _, _ := unstructured.NestedStringMap(tmpl, "metadata", "annotations"); ann[archAnnotation] != "arm64" ||
-		ann[workloadAnnotation] != "forge/hanzoai/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
+		ann[workloadAnnotation] != "factory/hanzoai/ubuntu-latest" || ann[orgAnnotation] != "hanzo" {
 		t.Fatalf("annotations %v: the sampler records the runner under its workload, org and node's arch", ann)
 	}
 	if _, ok := spec["topologySpreadConstraints"]; ok {
@@ -875,7 +875,7 @@ func TestARunnerPodLivesAsLongAsAJobMay(t *testing.T) {
 func TestTheAutoscalerLeavesARunnerItsNode(t *testing.T) {
 	s := jobService(t)
 	for _, ev := range []cloud.JobEvent{
-		{Org: "hanzo", Provider: "forge", Repo: "hanzo-inc/cloud", ID: 12, Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token"},
+		{Org: "hanzo", Provider: "factory", Repo: "hanzo-inc/cloud", ID: 12, Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai", Token: "reg-token"},
 		{Org: "hanzo", Provider: "github", Repo: "hanzoai/gui", ID: 13, Labels: []string{"linux-amd64"}, Token: "jit"},
 	} {
 		name, err := launch(s, context.Background(), ev)
@@ -1798,8 +1798,8 @@ func TestARunnerStartsOnlyForAPairTheForgeHolds(t *testing.T) {
 
 	// disabling Factory runners via live platform settings refuses every Factory job
 	seedPlatformSettings(t, s.State.store, PlatformSettings{
-		RunnerNamespace:     "hanzo",
-		DisableForgeRunners: true,
+		RunnerNamespace:       "hanzo",
+		DisableFactoryRunners: true,
 	})
 	ev := cloud.JobEvent{Org: "hanzo", Provider: "forge", Repo: "hanzoai/gui", ID: 500, Labels: []string{"linux-amd64"}, URL: "https://git.hanzo.ai"}
 	if _, err := launch(s, ctx, ev); !errors.Is(err, cloud.ErrRunnerRefused) {

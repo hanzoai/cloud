@@ -27,6 +27,7 @@ Bearer JWT issued by Zoo IAM (OIDC issuer `https://zoolabs.id`). Send it as `Aut
 |---|---|---|---|---|
 | `name` | path | yes | string | Name is the application to read, from the path. It must be a DNS-1123 label (lowercase alphanumerics and hyphens, starting and ending alphanumeric) — every operator App CR's metadata.name satisfies that, and anything else is a 400 rather than a lookup. |
 | `revision` | path | yes | string | Revision is the revision to describe, from the path. The empty revision and "HEAD" both mean "whatever this application currently declares". |
+| `include` | query | no | string | Include is an optional comma-separated list of extra projections to append (pass "sites" to include the caller org's static sites from the projects app). Omitted by default so dashboard loads skip scanning hundreds of static sites. |
 
 ## Response
 

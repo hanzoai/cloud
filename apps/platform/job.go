@@ -499,6 +499,7 @@ func launchLocal(s *cloud.Service[state], ctx context.Context, ev cloud.JobEvent
 	registered := name     // what the runner calls itself to Hanzo Factory
 	switch ev.Provider {
 	case "factory", "forge":
+		ev.Provider = "factory"
 		if len(ev.Labels) == 0 {
 			return "", fmt.Errorf("runner: Hanzo Factory job needs labels")
 		}

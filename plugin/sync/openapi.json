@@ -421,7 +421,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "Provider is the platform: github, gitlab, forge, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
+            "description": "Provider is the platform: github, gitlab, factory, or hanzo-git; a target\ndefaults to the native Hanzo Factory / Hanzo Git plane.",
             "type": "string"
           }
         },
@@ -434,7 +434,7 @@
             "type": "string"
           },
           "locator": {
-            "description": "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted forge, a bare repository name for hanzo-git. It\nnever carries a credential.",
+            "description": "Locator addresses the thing INSIDE that provider, in the provider's own terms —\nan https clone URL for a hosted git server, a bare repository name for hanzo-git. It\nnever carries a credential.",
             "type": "string"
           },
           "provider": {
@@ -593,7 +593,7 @@
           },
           "native": {
             "$ref": "#/components/schemas/sync.nativeView",
-            "description": "Native is the repo link's copy on Hanzo Factory: where it lives and how it\nstands. Absent for an account link, and absent when Hanzo Factory could not be\nread — an unread forge is not reported as a healthy one."
+            "description": "Native is the repo link's copy on Hanzo Factory: where it lives and how it\nstands. Absent for an account link, and absent when Hanzo Factory could not be\nread — an unread Hanzo Factory is not reported as a healthy one."
           },
           "refused": {
             "description": "Refused is why the engine would not reach one of the link's endpoints the\nlast time it tried, as \"source: \" or \"target: \" and one of a fixed set of\nreasons — a locator naming another host, a namespace that is not the\norg's — so the link moves nothing until it is fixed. Absent once a\nreconcile reaches both.",

@@ -263,8 +263,8 @@
     "/v1/ci/ledger": {
       "get": {
         "operationId": "get_ci_ledger",
-        "summary": "Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Forge, CI run, and attestation evidence.",
-        "description": "Evaluates where one commit stands across all six Genesis states\n(source_merged, manual_qualification, native_ci_qualified,\nrelease_authorization, deployed, live_acceptance_verified) from authoritative\nForge, CI run, and attestation evidence.",
+        "summary": "Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Hanzo Factory, CI run, and attestation evidence.",
+        "description": "Evaluates where one commit stands across all six Genesis states\n(source_merged, manual_qualification, native_ci_qualified,\nrelease_authorization, deployed, live_acceptance_verified) from authoritative\nHanzo Factory, CI run, and attestation evidence.",
         "tags": [
           "ci"
         ],
@@ -426,7 +426,7 @@
       "get": {
         "operationId": "get_ci_runners",
         "summary": "Returns live runner inventory, labels, online/busy status, and capacity directly from Hanzo Factory.",
-        "description": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Forge errors explicitly as 502/503.",
+        "description": "Returns live runner inventory, labels, online/busy status, and capacity\ndirectly from Hanzo Factory. Propagates Hanzo Factory errors explicitly as 502/503.",
         "tags": [
           "ci"
         ],
@@ -498,7 +498,7 @@
       "get": {
         "operationId": "get_ci_runs",
         "summary": "Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters.",
-        "description": "Lists recent builds across the caller's authorized namespaces, newest\nfirst, with optional org, repo, ref, sha, status, conclusion, and limit\nfilters. Upstream Forge failures propagate explicitly as 502/503 instead of\nreturning a misleading empty list.",
+        "description": "Lists recent builds across the caller's authorized namespaces, newest\nfirst, with optional org, repo, ref, sha, status, conclusion, and limit\nfilters. Upstream Hanzo Factory failures propagate explicitly as 502/503 instead of\nreturning a misleading empty list.",
         "tags": [
           "ci"
         ],
@@ -507,7 +507,7 @@
             "name": "org",
             "in": "query",
             "required": false,
-            "description": "Org filters runs to a single forge organization within the caller's scope.",
+            "description": "Org filters runs to a single Hanzo Factory organization within the caller's scope.",
             "schema": {
               "type": "string"
             }
@@ -607,7 +607,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the numeric Forge workflow run identifier from the :id path segment.",
+            "description": "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
             "schema": {
               "type": "string"
             }
@@ -661,7 +661,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the numeric Forge workflow run identifier from the :id path segment.",
+            "description": "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
             "schema": {
               "type": "string"
             }
@@ -715,7 +715,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the numeric Forge workflow run identifier from the :id path segment.",
+            "description": "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
             "schema": {
               "type": "string"
             }
@@ -769,7 +769,7 @@
             "name": "id",
             "in": "path",
             "required": true,
-            "description": "ID is the numeric Forge workflow run identifier from the :id path segment.",
+            "description": "ID is the numeric Hanzo Factory workflow run identifier from the :id path segment.",
             "schema": {
               "type": "string"
             }
@@ -1219,7 +1219,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind identifies the evidence source (\"forge\", \"run\", or \"attestation\").",
+            "description": "Kind identifies the evidence source (\"factory\", \"run\", or \"attestation\").",
             "type": "string"
           },
           "ref": {
@@ -1582,7 +1582,7 @@
             "type": "string"
           },
           "provenance": {
-            "description": "Provenance records how the event was authenticated (webhook:hmac, poller:forge, or principal:\u003cid\u003e).",
+            "description": "Provenance records how the event was authenticated (webhook:hmac, poller:factory, or principal:\u003cid\u003e).",
             "type": "string"
           },
           "repo": {

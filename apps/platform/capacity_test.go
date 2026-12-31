@@ -351,13 +351,13 @@ func TestReadCluster(t *testing.T) {
 		pin(pod, node)
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "batch/v1", "kind": "Job",
-			"metadata": map[string]any{"name": name, "namespace": ns, "uid": "uid-" + name, "labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "forge"}},
+			"metadata": map[string]any{"name": name, "namespace": ns, "uid": "uid-" + name, "labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory"}},
 			"spec":     map[string]any{"template": map[string]any{"spec": pod}},
 		}}
 	}
 	boundPod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
-		"metadata": map[string]any{"name": "runner-b-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "forge", "job-name": "runner-b", "batch.kubernetes.io/controller-uid": "uid-runner-b"}},
+		"metadata": map[string]any{"name": "runner-b-x", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "factory", "job-name": "runner-b", "batch.kubernetes.io/controller-uid": "uid-runner-b"}},
 		"spec": map[string]any{"nodeName": "evo", "overhead": map[string]any{"cpu": "1"}, "containers": []any{map[string]any{"name": "runner",
 			"resources": map[string]any{"requests": map[string]any{"cpu": "4", "memory": "2Gi", "ephemeral-storage": "10Gi"}}}}},
 		"status": map[string]any{"phase": "Running"},
@@ -375,7 +375,7 @@ func TestReadCluster(t *testing.T) {
 	// runner-a there is now, whose pod is not made yet.
 	formerPod := &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "v1", "kind": "Pod",
-		"metadata": map[string]any{"name": "runner-a-old", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "forge", "job-name": "runner-a", "controller-uid": "uid-former"}},
+		"metadata": map[string]any{"name": "runner-a-old", "namespace": ns, "labels": map[string]any{"hanzo.ai/runner": "factory", "job-name": "runner-a", "controller-uid": "uid-former"}},
 		"spec":     map[string]any{"containers": []any{map[string]any{"name": "runner"}}},
 		"status":   map[string]any{"phase": "Pending"},
 	}}
@@ -596,7 +596,7 @@ func TestStranded(t *testing.T) {
 		api := map[string]string{"Job": "batch/v1", "Secret": "v1"}[kind]
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": api, "kind": kind,
-			"metadata": map[string]any{"name": name, "namespace": "hanzo", "labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "forge"}},
+			"metadata": map[string]any{"name": name, "namespace": "hanzo", "labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory"}},
 		}}
 	}
 	s := clusterService(t, nil, obj("Job", "on-van"), obj("Secret", "on-van"), obj("Job", "fresh"), obj("Secret", "fresh"))
@@ -626,7 +626,7 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "batch/v1", "kind": "Job",
 			"metadata": map[string]any{"name": name, "namespace": ns, "uid": "uid-" + name, "creationTimestamp": old.UTC().Format(time.RFC3339),
-				"labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "forge"}},
+				"labels": map[string]any{"hanzo.ai/managed-by": "platform", "hanzo.ai/runner": "factory"}},
 			"spec": map[string]any{"template": map[string]any{"spec": pod}},
 		}}
 	}
@@ -634,7 +634,7 @@ func TestARunnerPodsStateDecidesStranded(t *testing.T) {
 		status["phase"] = phase
 		return &unstructured.Unstructured{Object: map[string]any{
 			"apiVersion": "v1", "kind": "Pod",
-			"metadata": map[string]any{"name": name + "-x", "namespace": ns, "uid": "pod-" + name, "labels": map[string]any{"hanzo.ai/runner": "forge", "batch.kubernetes.io/controller-uid": "uid-" + name}},
+			"metadata": map[string]any{"name": name + "-x", "namespace": ns, "uid": "pod-" + name, "labels": map[string]any{"hanzo.ai/runner": "factory", "batch.kubernetes.io/controller-uid": "uid-" + name}},
 			"spec":     map[string]any{"nodeName": "evo", "containers": []any{map[string]any{"name": "runner"}}},
 			"status":   status,
 		}}
@@ -856,15 +856,15 @@ func TestRunnerAccel(t *testing.T) {
 // from any of the owner's repositories, so two repositories of one owner and
 // label set are one workload, and two owners, or two label sets, are two.
 func TestWorkload(t *testing.T) {
-	if a, b := workload("factory", "Hanzo-Inc/Cloud", []string{"Linux-AMD64", "release", "release"}), workload("forge", "hanzo-inc/platform", []string{"release", "linux-amd64"}); a != b || a != "forge/hanzo-inc/linux-amd64,release" {
+	if a, b := workload("factory", "Hanzo-Inc/Cloud", []string{"Linux-AMD64", "release", "release"}), workload("forge", "hanzo-inc/platform", []string{"release", "linux-amd64"}); a != b || a != "factory/hanzo-inc/linux-amd64,release" {
 		t.Fatalf("%q and %q, want one workload", a, b)
 	}
 	for _, other := range []string{
-		workload("forge", "hanzoai/cloud", []string{"linux-amd64", "release"}),
-		workload("forge", "hanzo-inc/cloud", []string{"linux-amd64"}),
+		workload("factory", "hanzoai/cloud", []string{"linux-amd64", "release"}),
+		workload("factory", "hanzo-inc/cloud", []string{"linux-amd64"}),
 		workload("github", "hanzo-inc/cloud", []string{"linux-amd64", "release"}),
 	} {
-		if other == "forge/hanzo-inc/linux-amd64,release" {
+		if other == "factory/hanzo-inc/linux-amd64,release" {
 			t.Errorf("%q is another pool's workload", other)
 		}
 	}

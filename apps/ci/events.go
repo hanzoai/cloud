@@ -121,7 +121,7 @@ type RunCompletedReceipt struct {
 	SHA string `json:"sha"`
 	// Conclusion is the run's terminal conclusion.
 	Conclusion string `json:"conclusion"`
-	// Provenance records how the event was authenticated (webhook:hmac, poller:forge, or principal:<id>).
+	// Provenance records how the event was authenticated (webhook:hmac, poller:factory, or principal:<id>).
 	Provenance string `json:"provenance"`
 	// Duplicate is true when this idempotency key had already been ingested.
 	Duplicate bool `json:"duplicate"`
@@ -1076,7 +1076,7 @@ func (s *state) observeCompletedRuns(ctx context.Context) int {
 				}
 				in.Attempt, in.Conclusion, in.SupersededBy = max(r.Attempt, 1), r.Conclusion, r.SupersededBy
 			}
-			receipt, err := s.publishRunCompleted(ctx, iamOrg, "poller:forge", in)
+			receipt, err := s.publishRunCompleted(ctx, iamOrg, "poller:factory", in)
 			if err == nil && receipt != nil {
 				if !receipt.Duplicate {
 					emitted++

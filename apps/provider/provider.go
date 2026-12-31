@@ -1002,7 +1002,7 @@ func init() {
 		"The address GitLab delivers Merge Request, Issue, Note, and Push hooks to. "+
 			"Each verified delivery is handed to the automations engine as a verified `gitlab` "+
 			"trigger (skipping bot actors to prevent automation loops), enabling unified "+
-			"tri-forge (Factory, GitHub, GitLab) triage into Hanzo Inbox.\n\n"+
+			"tri-provider (Factory, GitHub, GitLab) triage into Hanzo Inbox.\n\n"+
 			"Authentication is the secret token GitLab echoes in `X-Gitlab-Token`, verified "+
 			"fail-closed in constant time against the organization's KMS secret (with "+
 			"`GITLAB_WEBHOOK_SECRET` fallback for group/system hooks). Missing or invalid "+
@@ -1243,7 +1243,7 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	g.Raw(http.MethodPost, "/github/webhook", cloud.Terminal(cloud.Handle(s, githubWebhook)))
 	// Hanzo Factory delivers a queued workflow job here (forge_webhook.go). Raw and
 	// Terminal for the same reason as GitHub's: the HMAC covers the raw body.
-	g.Raw(http.MethodPost, forgeWebhookLeaf, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	g.Raw(http.MethodPost, factoryWebhookLeaf, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 	// Linear delivers Issue and Comment events here (linear_webhook.go). Raw and
 	// Terminal for the same reason as GitHub's: the HMAC covers the raw body.
 	g.Raw(http.MethodPost, "/linear/webhook", cloud.Terminal(cloud.Handle(s, linearWebhook)))

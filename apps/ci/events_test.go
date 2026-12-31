@@ -401,7 +401,7 @@ CREATE TABLE ci_run_events (
 		const sha = "dddddddddddddddddddddddddddddddddddddddd"
 		if _, err := db.ExecContext(t.Context(), `INSERT INTO ci_run_events
 			(idempotency_key, org, repo, run_id, attempt, sha, conclusion, provenance, payload_json, created_at)
-			VALUES ('7:1:`+sha+`', 'hanzo', 'hanzoai/cloud', 7, 1, '`+sha+`', 'cancelled', 'poller:forge', '{}', 1)`); err != nil {
+			VALUES ('7:1:`+sha+`', 'hanzo', 'hanzoai/cloud', 7, 1, '`+sha+`', 'cancelled', 'poller:factory', '{}', 1)`); err != nil {
 			t.Fatalf("old row: %v", err)
 		}
 		es, err := openEventStore(db)
@@ -412,7 +412,7 @@ CREATE TABLE ci_run_events (
 			t.Fatalf("open again: %v", err)
 		}
 		if _, _, _, err := es.record(t.Context(), RunEventRecord{IdempotencyKey: "8:1:" + sha, Org: "hanzo", Repo: "hanzoai/cloud",
-			RunID: 8, Attempt: 1, SHA: sha, Conclusion: "cancelled", SupersededBy: 9, Provenance: "poller:forge", CreatedAt: time.Unix(2, 0)}, "{}"); err != nil {
+			RunID: 8, Attempt: 1, SHA: sha, Conclusion: "cancelled", SupersededBy: 9, Provenance: "poller:factory", CreatedAt: time.Unix(2, 0)}, "{}"); err != nil {
 			t.Fatalf("record: %v", err)
 		}
 		recs, err := es.runsOnCommit(t.Context(), "hanzoai/cloud", sha)

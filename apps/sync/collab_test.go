@@ -1609,7 +1609,7 @@ func TestCollabSyncAPICRUDAndValidation(t *testing.T) {
 	code, body = do(t, app, http.MethodPost, "/v1/sync", "acme", map[string]any{
 		"kind":   "ci",
 		"source": map[string]any{"provider": "gitlab", "locator": "https://gitlab.com/acme/widgets"},
-		"target": map[string]any{"provider": "forge", "locator": "acme/widgets"},
+		"target": map[string]any{"provider": "factory", "locator": "acme/widgets"},
 	})
 	if code != http.StatusOK {
 		t.Fatalf("create ci want 200, got %d (%s)", code, body)
@@ -1631,7 +1631,7 @@ func TestCollabSyncAPICRUDAndValidation(t *testing.T) {
 		}},
 		{"forge without target", map[string]any{
 			"kind":   "collab",
-			"source": map[string]any{"provider": "forge", "locator": "https://factory.hanzo.ai/acme/widgets"},
+			"source": map[string]any{"provider": "factory", "locator": "https://factory.hanzo.ai/acme/widgets"},
 		}},
 		{"http url rejected", map[string]any{
 			"kind":   "collab",

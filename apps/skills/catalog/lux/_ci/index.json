@@ -28,8 +28,8 @@
       "url": "/.well-known/agent-skills/ci_events/SKILL.md"
     },
     {
-      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Hanzo Factory, CI run, and attestation evidence..",
-      "digest": "sha256:8f0417b8fbb87f03fbf6350be12acfe4149ed5f13a4081d20461244653eb3345",
+      "description": "Read ci ledger: Evaluates where one commit stands across all six Genesis states (source_merged, manual_qualification, native_ci_qualified, release_authorization, deployed, live_acceptance_verified) from authoritative Lux Factory, CI run, and attestation evidence..",
+      "digest": "sha256:ce4e5cd9fed74cf979b2e8611023a2cc1bd8d33f82aacfe4103a6a0fea5b7653",
       "name": "ci_ledger",
       "service": "ci",
       "type": "skill-md",
@@ -53,7 +53,7 @@
     },
     {
       "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Lux Factory..",
-      "digest": "sha256:0356acf54bd05b8375fd1f3169d1b7f63369d74f135efc72b5bc4219d6311be3",
+      "digest": "sha256:88ca9863ed8b8a0c68a0e1101ba308fe27fc03ceac7507100c9bff1d3fe5a3fb",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",
@@ -61,7 +61,7 @@
     },
     {
       "description": "Read ci runs: Lists recent builds across the caller's authorized namespaces, newest first, with optional org, repo, ref, sha, status, conclusion, and limit filters., Returns detailed metadata, timing, verdict, and matrix jobs for one CI run., Returns Factory run artifacts plus co",
-      "digest": "sha256:3189a3f6b175346664e396aebab1a920815db8eb2e4e7780b0cd4eb5487aca82",
+      "digest": "sha256:4a2bb6b27bfa8b6966e601689487af5d072ba8050f4875ed120a4e9ed51d6da6",
       "name": "ci_runs",
       "service": "ci",
       "type": "skill-md",

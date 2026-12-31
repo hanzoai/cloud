@@ -385,7 +385,7 @@ func TestRunnersShowADeadPool(t *testing.T) {
 		}
 
 		super := get("admin", map[string]string{"X-User-IsAdmin": "true"})
-		if len(super.Data) != 2 || super.Data[0].Name != "ci-worker-cloud-74301" || !super.Data[0].Forge || !super.Data[0].Busy || super.Data[0].LastOnline == 0 {
+		if len(super.Data) != 2 || super.Data[0].Name != "ci-worker-cloud-74301" || !super.Data[0].Factory || !super.Data[0].Busy || super.Data[0].LastOnline == 0 {
 			t.Fatalf("a SuperAdmin's runners = %+v", super.Data)
 		}
 		if len(super.Pools) != 2 {

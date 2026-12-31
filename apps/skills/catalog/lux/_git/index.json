@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.lux.network/v1/mcp"
   },
-  "skill_count": 10,
+  "skill_count": 9,
   "skills": [
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
@@ -36,14 +36,6 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
-      "digest": "sha256:552aaa26c1bb17418f2c275734001762cece7464a7b501be5d6446ae7eaf7212",
-      "name": "git_keys",
-      "service": "git",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/git_keys/SKILL.md"
-    },
-    {
       "description": "Read git pools: Returns the capacity this org has declared and how many daemons have entered each pool..",
       "digest": "sha256:717a06045c04d777233b6820ff57e50cc8c012ff6bf470cbda355d9e542a3864",
       "name": "git_pools",
@@ -53,7 +45,7 @@
     },
     {
       "description": "Read git repos: Returns the repos in the caller's scope, most recently updated first., Returns one repo with its live ref state: every branch name and the resolved HEAD commit., Returns one file's bytes at one revision..",
-      "digest": "sha256:673f3558d09aa9cdaf28a349ea52f7a0a0c1dca0cea9371eb415893d5598212b",
+      "digest": "sha256:949babd8b726f59e015a560b5d0e27aab3099707912da3a2406b3f75e1f14016",
       "name": "git_repos",
       "service": "git",
       "type": "skill-md",

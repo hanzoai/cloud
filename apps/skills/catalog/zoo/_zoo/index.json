@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 33,
+  "skill_count": 34,
   "skills": [
     {
       "description": "Read zoo benchmarks: Returns canonical benchmark specifications and live observed run coverage from the Science Ledger..",
@@ -82,6 +82,14 @@
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_evaluations/SKILL.md"
+    },
+    {
+      "description": "Read zoo evolution: Serves GET /v1/zoo/evolution/deltas?round_id=...&limit=..., Serves GET /v1/zoo/evolution/rounds — public list of Zen 8 federated evolution rounds with truthful delta counts and active round pointer., Serves GET /v1/zoo/evolution/rounds/active — auto-discovery ",
+      "digest": "sha256:24b00166e1766661099921493cd610743f72a8475ff1c86c55d6276328689478",
+      "name": "zoo_evolution",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_evolution/SKILL.md"
     },
     {
       "description": "Read zoo experiments: Returns visible experiment records from the Science Ledger..",

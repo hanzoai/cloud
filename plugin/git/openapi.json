@@ -21,6 +21,9 @@
     },
     {
       "name": "git"
+    },
+    {
+      "name": "ssh"
     }
   ],
   "paths": {
@@ -1155,7 +1158,7 @@
                     "cloneUrl": "https://git.hanzo.ai/acme/widgets.git",
                     "name": "widgets",
                     "owner": "acme",
-                    "provider": "forge"
+                    "provider": "factory"
                   },
                   "name": "widgets",
                   "org": "acme",
@@ -3271,7 +3274,7 @@
       "get": {
         "operationId": "get_git_runners",
         "summary": "Returns the runners that can run the caller's work, each with when it was last heard from, and the health of every pool.",
-        "description": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on git.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job the\nforge queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
+        "description": "Returns the runners that can run the caller's work, each with\nwhen it was last heard from, and the health of every pool.\n\nFirst Hanzo Factory's: the runners registered on factory.hanzo.ai, which run every\nrepository whose home is there — the platform starts one for each job Hanzo\nFactory queues, labelled as the job asked. Then the daemons registered into this\norg's own declared pools. Pools groups Hanzo Factory's by label set, with the\ncaller's jobs queued on each, so a label set with work waiting and no runner\nonline — a dead pool — is visible.\n\nHanzo Factory's runners serve every tenant and are named for the repository whose\njob they took, so they are listed by name to a SuperAdmin; anyone else sees\nthe pools their own queued jobs wait on — the jobs of repositories Hanzo Factory\nlets them read — with how many runners carry each and when one was last heard.",
         "tags": [
           "git"
         ],
@@ -4047,6 +4050,27 @@
         ],
         "x-public": true
       }
+    },
+    "/v1/ssh/authorize": {
+      "post": {
+        "operationId": "post_ssh_authorize",
+        "summary": "Authorize an isolated ssh-worker Git operation",
+        "description": "Internal Pure-PQ ZAP binary authorization endpoint called by on-demand hanzo-vm ssh-worker microVMs after verifying a caller's short-lived Hanzo IAM SSH user certificate. Validates tenant org membership and repository existence, and returns the canonical repo_key, default branch, and immutable S3 pack endpoint for ephemeral per-op git-worker dispatch.",
+        "tags": [
+          "ssh"
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          }
+        },
+        "x-public": true
+      }
     }
   },
   "components": {
@@ -4235,8 +4259,8 @@
             "format": "int64",
             "type": "integer"
           },
-          "forge": {
-            "description": "Forge is the org's page on Hanzo Factory.",
+          "factory": {
+            "description": "Factory is the org's page on Hanzo Factory.",
             "type": "string"
           },
           "github": {
@@ -4388,7 +4412,7 @@
             "description": "Repos is the page of public repositories asked for."
           },
           "source": {
-            "description": "Source names what was read: \"forge\", its repositories and database.",
+            "description": "Source names what was read: \"factory\", its repositories and database.",
             "type": "string"
           },
           "totals": {
@@ -4449,8 +4473,8 @@
             "description": "Description is the repository's own.",
             "type": "string"
           },
-          "forge": {
-            "description": "Forge is its page on Hanzo Factory.",
+          "factory": {
+            "description": "Factory is its page on Hanzo Factory.",
             "type": "string"
           },
           "fork": {
@@ -5116,7 +5140,7 @@
             "type": "string"
           },
           "provider": {
-            "description": "Provider is \"github\", \"forge\" (git.hanzo.ai, Hanzo's own), or \"git\" for\nany other host.",
+            "description": "Provider is \"github\", \"factory\" (git.hanzo.ai, Hanzo's own), or \"git\" for\nany other host.",
             "type": "string"
           }
         },
@@ -6076,7 +6100,7 @@
             "type": "array"
           },
           "fault": {
-            "description": "Fault says why Hanzo Factory's runners are missing from this answer, when the\nforge could not be read; the daemons here are listed either way.",
+            "description": "Fault says why Hanzo Factory's runners are missing from this answer, when Hanzo\nFactory could not be read; the daemons here are listed either way.",
             "type": "string"
           },
           "pools": {
@@ -6099,8 +6123,8 @@
             "description": "Ephemeral means the daemon takes ONE job and exits, so it is not expected\nback and its absence is not a fault.",
             "type": "boolean"
           },
-          "forge": {
-            "description": "Forge is true for a runner registered on Hanzo Factory (git.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
+          "factory": {
+            "description": "Factory is true for a runner registered on Hanzo Factory (factory.hanzo.ai), which\nruns the repositories whose home is there, and false for a daemon in one of\nthis org's declared pools.",
             "type": "boolean"
           },
           "labels": {

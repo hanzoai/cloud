@@ -85,6 +85,10 @@ struct deployHealth {
     CRD     list<bool> @24
 }
 
+struct listApplicationsIn {
+    Include text @0
+}
+
 struct liveQuery {
     Service text @0
     Commit  text @8

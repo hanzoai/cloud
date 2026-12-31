@@ -79,9 +79,20 @@
       "get": {
         "operationId": "get_cd_applications",
         "summary": "Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declared == running ⇒ Synced, both known and different ⇒ OutOfSync, either unknown ⇒ Unknown).",
-        "description": "Returns the fleet as an argocd ApplicationList: one\nprojected Application per operator App CR, carrying the image tag the CR\nDECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled\nhealth, and the sync verdict those two produce (declared == running ⇒ Synced,\nboth known and different ⇒ OutOfSync, either unknown ⇒ Unknown).\n\nIt is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a\nvalidated org member reads only its own org's tenant namespace and only the App\nCRs labelled with its org, and anyone else is refused. A cross-tenant CR is\nnever projected into an answer. The CD Applications the caller may see follow,\nthen the sites of the caller's org (or the org a SuperAdmin acts in), each\nnamed site-\u003cslug\u003e; sites the projects app cannot answer for are left out.",
+        "description": "Returns the fleet as an argocd ApplicationList: one\nprojected Application per operator App CR, carrying the image tag the CR\nDECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled\nhealth, and the sync verdict those two produce (declared == running ⇒ Synced,\nboth known and different ⇒ OutOfSync, either unknown ⇒ Unknown).\n\nIt is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a\nvalidated org member reads only its own org's tenant namespace and only the App\nCRs labelled with its org, and anyone else is refused. A cross-tenant CR is\nnever projected into an answer. The CD Applications the caller may see follow.\nPass ?include=sites to also append the sites of the caller's org (or the org a\nSuperAdmin acts in), each named site-\u003cslug\u003e; sites the projects app cannot\nanswer for are left out.",
         "tags": [
           "cd"
+        ],
+        "parameters": [
+          {
+            "name": "include",
+            "in": "query",
+            "required": false,
+            "description": "Include is an optional comma-separated list of extra projections to append\n(pass \"sites\" to include the caller org's static sites from the projects app).\nOmitted by default so dashboard loads skip scanning hundreds of static sites.",
+            "schema": {
+              "type": "string"
+            }
+          }
         ],
         "responses": {
           "200": {
@@ -1033,6 +1044,17 @@
         "x-public": true,
         "x-tool": true
       }
+    },
+    "/v1/cd/webhook/git": {
+      "post": {
+        "operationId": "post_cd_webhook_git",
+        "summary": "Receive an HMAC-signed Git push webhook to wake native CD reconcile",
+        "description": "Verifies the raw request body against the Factory/Git webhook secret using constant-time HMAC-SHA256 (`X-Git-Signature` or `X-Hub-Signature-256`, plus optional ±5m replay check on `X-Hanzo-Timestamp`/`X-Webhook-Timestamp`), failing closed with 401 when the secret is unset or the signature is invalid. Pushes to the configured GitOps branch (default `main`) immediately publish `deploy.reconcile.trigger` to wake the CD leader in \u003c1s; pushes to other refs answer 200 `ignored` without waking reconciliation.",
+        "tags": [
+          "cd"
+        ],
+        "x-public": true
+      }
     }
   },
   "components": {
@@ -1130,7 +1152,7 @@
             "type": "integer"
           },
           "state": {
-            "description": "State answers \"is this commit green?\": passed, failed, running, queued or\nnone, over the latest attempt of each workflow on it. A superseded attempt\ncounts only for a job of it that ran and did not pass (forge.Speaks): it\ncan fail the commit, never pass it.",
+            "description": "State answers \"is this commit green?\": passed, failed, running, queued or\nnone, over the latest attempt of each workflow on it. A superseded attempt\ncounts only for a job of it that ran and did not pass (factory.Speaks): it\ncan fail the commit, never pass it.",
             "type": "string"
           },
           "url": {
@@ -1757,7 +1779,7 @@
             "type": "array"
           },
           "state": {
-            "description": "State answers \"is this commit green?\": passed, failed, running, queued or\nnone, over the latest attempt of each workflow on it. A superseded attempt\ncounts only for a job of it that ran and did not pass (forge.Speaks): it\ncan fail the commit, never pass it.",
+            "description": "State answers \"is this commit green?\": passed, failed, running, queued or\nnone, over the latest attempt of each workflow on it. A superseded attempt\ncounts only for a job of it that ran and did not pass (factory.Speaks): it\ncan fail the commit, never pass it.",
             "type": "string"
           },
           "tag": {

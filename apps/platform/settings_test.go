@@ -259,8 +259,8 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 
 		// Second write verifies audit trail carries Before + After.
 		code, body = doSettingsReq(t, app, http.MethodPut, superAdminHeaders(), PlatformSettings{
-			RunnerNamespace:     "hanzo-ci",
-			DisableForgeRunners: true,
+			RunnerNamespace:       "hanzo-ci",
+			DisableFactoryRunners: true,
 		})
 		if code != http.StatusOK {
 			t.Fatalf("second PUT status = %d, want 200: %s", code, body)
@@ -270,7 +270,7 @@ func TestPlatformSettings_LiveUpdateValidationAndAudit(t *testing.T) {
 			t.Fatal(err)
 		}
 		if err := cfg.runnerPaired("hanzo", "hanzoai"); !errors.Is(err, cloud.ErrRunnerRefused) {
-			t.Errorf("DisableForgeRunners=true did not refuse hanzo:hanzoai: %v", err)
+			t.Errorf("DisableFactoryRunners=true did not refuse hanzo:hanzoai: %v", err)
 		}
 
 		rows, _, err := trail.Query(context.Background(), audit.Filter{Action: "platform.settings.set"})

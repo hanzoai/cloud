@@ -963,11 +963,11 @@ func TestForgeWebhookDispatchesPullIssueAndCommentEvents(t *testing.T) {
 	w := newSyncWorld(t, "hanzoai", "cloud")
 	s := newSyncService(t)
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	app.Raw(http.MethodPost, factoryWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 
 	post := func(event, secret string, payload map[string]any) *http.Response {
 		b, _ := json.Marshal(payload)
-		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(b))
+		rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(b))
 		rq.Header.Set("Content-Type", "application/json")
 		rq.Header.Set("X-Git-Event", event)
 		if secret != "" {
@@ -1180,7 +1180,7 @@ func TestForgeWebhookPullRequestCommentAndTriggers(t *testing.T) {
 	_ = newSyncWorld(t, "hanzoai", "cloud")
 	s := newSyncService(t)
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	app.Raw(http.MethodPost, factoryWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 
 	orig := fireAutomation
 	t.Cleanup(func() { fireAutomation = orig })
@@ -1199,7 +1199,7 @@ func TestForgeWebhookPullRequestCommentAndTriggers(t *testing.T) {
 
 	post := func(event, delivery string, payload map[string]any) *http.Response {
 		b, _ := json.Marshal(payload)
-		rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(b))
+		rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(b))
 		rq.Header.Set("Content-Type", "application/json")
 		rq.Header.Set("X-Git-Event", event)
 		if delivery != "" {
@@ -1298,7 +1298,7 @@ func TestForgeWebhookPullRequestCommentAndTriggers(t *testing.T) {
 	}
 	for i, tc := range cases {
 		f := fired[i]
-		if f.org != "hanzo" || f.source != "forge" || f.name != tc.wantName || f.dedupe != tc.delivery {
+		if f.org != "hanzo" || f.source != "factory" || f.name != tc.wantName || f.dedupe != tc.delivery {
 			t.Fatalf("trigger[%d] = %+v, want org=hanzo source=forge name=%s dedupe=%s", i, f, tc.wantName, tc.delivery)
 		}
 	}

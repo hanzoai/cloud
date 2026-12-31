@@ -28,15 +28,15 @@ import (
 // Hanzo Factory is configured with a SYSTEM webhook, so every repository on it is
 // covered at once:
 //
-//	Target URL   https://api.hanzo.ai/v1/provider/forge/webhook
+//	Target URL   https://api.hanzo.ai/v1/provider/factory/webhook
 //	Content type application/json
 //	Secret       the value at KMS factory.WebhookRef
 //	Trigger      Workflow job, Push, Pull request, Issues, Issue comment
 const (
-	// forgeWebhookLeaf is the leaf the receiver registers on the app's group.
-	forgeWebhookLeaf = "/forge/webhook"
-	// forgeWebhookPath is the served address, which the projections key on.
-	forgeWebhookPath = "/v1/provider" + forgeWebhookLeaf
+	// factoryWebhookLeaf is the leaf the receiver registers on the app's group.
+	factoryWebhookLeaf = "/factory/webhook"
+	// factoryWebhookPath is the served address, which the projections key on.
+	factoryWebhookPath = "/v1/provider" + factoryWebhookLeaf
 )
 
 const (
@@ -51,9 +51,9 @@ const (
 // same hex HMAC-SHA256 of the body; the GitHub one prefixes it with "sha256=".
 var forgeSigHeaders = []string{"X-Git-Signature", "X-Hub-Signature-256"}
 
-// forgeJob is the subset of Hanzo Factory's workflow_job delivery this receiver
+// factoryJob is the subset of Hanzo Factory's workflow_job delivery this receiver
 // acts on.
-type forgeJob struct {
+type factoryJob struct {
 	// Action is what happened to the job: queued, in_progress, completed, waiting.
 	Action string `json:"action"`
 	// Job is the workflow job the action happened to.
@@ -87,9 +87,9 @@ type forgeJob struct {
 	} `json:"repository"`
 }
 
-// forgeLaunched is what a delivery is answered with, so Hanzo Factory's delivery
+// factoryLaunched is what a delivery is answered with, so Hanzo Factory's delivery
 // page says which runner took the job.
-type forgeLaunched struct {
+type factoryLaunched struct {
 	// Org is the tenant whose compute the runner spends.
 	Org string `json:"org"`
 	// Repo is the repository the job belongs to.
@@ -101,9 +101,9 @@ type forgeLaunched struct {
 }
 
 func init() {
-	spec.Register(forgeWebhookPath, "POST", forgeJob{}, forgeLaunched{})
-	spec.Describe(forgeWebhookPath, "POST",
-		"Forge workflow_job webhook",
+	spec.Register(factoryWebhookPath, "POST", factoryJob{}, factoryLaunched{})
+	spec.Describe(factoryWebhookPath, "POST",
+		"Factory workflow_job webhook",
 		"Receives Hanzo Factory's workflow_job delivery. The signature over the raw body is "+
 			"checked against the secret at KMS factory.WebhookRef before anything is decoded; a "+
 			"queued job becomes one ephemeral runner Job on the cluster, started for exactly that "+
@@ -178,7 +178,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 	case "status":
 		return forgeStatusEvent(s, c, body)
 	}
-	var ev forgeJob
+	var ev factoryJob
 	if err := json.Unmarshal(body, &ev); err != nil {
 		return zip.ErrBadRequest("invalid payload")
 	}
@@ -198,9 +198,9 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 			"https://factory.hanzo.ai/"+owner+"/"+ev.Repository.Name,
 		)
 		sha := strings.TrimSpace(ev.Job.HeadSHA)
-		notifySyncEvents(s, syncOrg, "forge workflow_job ci/collab sync",
-			cloud.SyncEvent{Kind: "ci", Provider: "forge", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
-			cloud.SyncEvent{Kind: "collab", Provider: "forge", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
+		notifySyncEvents(s, syncOrg, "factory workflow_job ci/collab sync",
+			cloud.SyncEvent{Kind: "ci", Provider: "factory", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
+			cloud.SyncEvent{Kind: "collab", Provider: "factory", Org: syncOrg, Locator: loc, Repo: ev.Repository.Name, After: sha},
 		)
 	}
 	if ev.Action != "queued" {
@@ -255,7 +255,7 @@ func forgeWebhook(s *cloud.Service[state], c *zip.Ctx) error {
 		return zip.Errorf(http.StatusInternalServerError, "the job was verified but no runner could be launched: %s; redeliver", launchFailure(err))
 	}
 	s.Log.Info("Factory job queued", "org", org, "repo", ev.Repository.Name, "job", ev.Job.ID, "labels", ev.Job.Labels, "runner", name)
-	return c.JSON(http.StatusOK, forgeLaunched{Org: org, Repo: ev.Repository.Name, Job: ev.Job.ID, Runner: name})
+	return c.JSON(http.StatusOK, factoryLaunched{Org: org, Repo: ev.Repository.Name, Job: ev.Job.ID, Runner: name})
 }
 
 // launchFailure is what a failed launch says, on one line and bounded: the answer to a
@@ -332,7 +332,7 @@ func forgePush(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	// the engine made itself comes back here too, and is answered from its
 	// cursor without touching either side.
 	pushed := cloud.SyncEvent{
-		Kind: "git", Provider: "forge", Org: org,
+		Kind: "git", Provider: "factory", Org: org,
 		Locator: ev.Repository.CloneURL, Repo: ev.Repository.Name,
 		Ref: ev.Ref, Before: ev.Before, After: ev.After, Actor: actor,
 	}
@@ -345,7 +345,7 @@ func forgePush(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, ev.After)
-		fireTrigger(c.Context(), org, "forge", "push", dedupe, 0, map[string]any{
+		fireTrigger(c.Context(), org, "factory", "push", dedupe, 0, map[string]any{
 			"owner": owner, "repo": ev.Repository.Name, "full_name": owner + "/" + ev.Repository.Name,
 			"ref": ev.Ref, "branch": refShort(ev.Ref), "before": ev.Before, "after": ev.After, "pusher": actor,
 		})
@@ -377,9 +377,9 @@ func forgeStatusEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	loc := forgeCollabLocator(ev.Repository, owner, ev.Repository.Name)
 	sha := strings.TrimSpace(ev.SHA)
 	actor := ev.Sender.name()
-	notifySyncEvents(s, org, "forge status ci/collab sync",
-		cloud.SyncEvent{Kind: "ci", Provider: "forge", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
-		cloud.SyncEvent{Kind: "collab", Provider: "forge", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
+	notifySyncEvents(s, org, "factory status ci/collab sync",
+		cloud.SyncEvent{Kind: "ci", Provider: "factory", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
+		cloud.SyncEvent{Kind: "collab", Provider: "factory", Org: org, Locator: loc, Repo: ev.Repository.Name, After: sha, Actor: actor},
 	)
 	return c.JSON(http.StatusOK, map[string]any{"synced": "status", "sha": sha})
 }

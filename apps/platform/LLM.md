@@ -131,7 +131,7 @@ Kubernetes cluster when `KUBERNETES_SERVICE_HOST` is present, or local execution
 with zero environment variables. SuperAdmin operators (`owner == "admin"`, person credential) can inspect
 and override these live via `GET/PUT /v1/admin/platform/settings`, persisted in `hanzo-sql` (`platform_settings`)
 and audit-logged (`platform.settings.set`). Any unpaired org:namespace — or any Factory job when
-`disableForgeRunners` is set — is refused with `cloud.ErrRunnerRefused` before a pod, a Secret or a KMS
+`disableFactoryRunners` is set — is refused with `cloud.ErrRunnerRefused` before a pod, a Secret or a KMS
 read, and logged once per pair (`firstRefusal`). The platform op answers it 422; `cloud.OnWorkflowJob`
 restores the error from the 422, and the Factory webhook answers 200 `ignored`, since nothing starts the
 job later and a delivery sent again is refused again. A repository or owner named `.` or `..` is no

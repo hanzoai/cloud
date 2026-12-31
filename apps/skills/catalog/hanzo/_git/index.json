@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 10,
+  "skill_count": 9,
   "skills": [
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
@@ -36,14 +36,6 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
-      "digest": "sha256:42855bcd8269e4b8ff55f8fe8aa91e02cf09a89e17b535d4a20ded1d06f78537",
-      "name": "git_keys",
-      "service": "git",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/git_keys/SKILL.md"
-    },
-    {
       "description": "Read git pools: Returns the capacity this org has declared and how many daemons have entered each pool..",
       "digest": "sha256:cbc1ee87a626439c01a868025480a3f0e76849446a7bdcade5b7841b79ba0096",
       "name": "git_pools",
@@ -53,7 +45,7 @@
     },
     {
       "description": "Read git repos: Returns the repos in the caller's scope, most recently updated first., Returns one repo with its live ref state: every branch name and the resolved HEAD commit., Returns one file's bytes at one revision..",
-      "digest": "sha256:25835e91826052d74c352d943cd641881d109b49c3295f0f1838560925bd0e4e",
+      "digest": "sha256:7cd2cbf8e104bc14aca6c40bf9d733fb0a7cb53024e49afe6c390e15fa7c334b",
       "name": "git_repos",
       "service": "git",
       "type": "skill-md",

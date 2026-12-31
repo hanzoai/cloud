@@ -29,14 +29,14 @@ const brokerAddr = "zap+unix:///run/hanzo-broker/broker.sock"
 // repository is in. Effective pairings come from live admin.hanzo.ai platform settings stored in
 // hanzo-sql, falling back out of the box to the canonical Hanzo estate pairings (defaultForgeRunnerPairs)
 // so zero operational environment variables are required. A pair not in the active list — or any pair
-// when DisableForgeRunners is set — is refused before a Job, Secret, or KMS read is attempted.
+// when DisableFactoryRunners is set — is refused before a Job, Secret, or KMS read is attempted.
 func (cfg PlatformSettings) runnerPaired(org, owner string) error {
 	o := strings.ToLower(strings.TrimSpace(org))
 	ns := strings.ToLower(strings.TrimSpace(owner))
 	if o == "" || ns == "" {
 		return fmt.Errorf("%w: Hanzo Factory pairs no runner of the org %q with the namespace %q", cloud.ErrRunnerRefused, org, owner)
 	}
-	if cfg.DisableForgeRunners {
+	if cfg.DisableFactoryRunners {
 		return fmt.Errorf("%w: Factory runners are disabled in platform settings", cloud.ErrRunnerRefused)
 	}
 	want := o + ":" + ns

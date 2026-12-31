@@ -187,7 +187,7 @@ func TestCIRunnerPodHardeningAndFactoryPrefix(t *testing.T) {
 			classes:      []string{"visor", vmRuntime},
 			wantRuntime:  vmRuntime,
 			labels:       []string{"linux-arm64"},
-			wantRunnerLb: "forge",
+			wantRunnerLb: "factory",
 		},
 		{
 			name:         "github provider uses explicitly required vm class",

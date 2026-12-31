@@ -153,7 +153,7 @@ type AttestIn struct {
 
 // GenesisEvidence is one verifiable fact supporting a Genesis ledger state.
 type GenesisEvidence struct {
-	// Kind identifies the evidence source ("forge", "run", or "attestation").
+	// Kind identifies the evidence source ("factory", "run", or "attestation").
 	Kind string `json:"kind"`
 	// Ref names the backing record (repo, run idempotency key, or attestation ID).
 	Ref string `json:"ref"`
@@ -884,7 +884,7 @@ func (o ops) genesisLedger(ctx context.Context, in *LedgerQuery) (*GenesisLedger
 	}
 	if merged {
 		add(StateSourceMerged, true, "", GenesisEvidence{
-			Kind:   "forge",
+			Kind:   "factory",
 			Ref:    repo,
 			Detail: "the commit is reachable from the default branch",
 		})

@@ -41,7 +41,6 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/cd/applications", zip.Doc{
 		Description: "Returns the fleet as an argocd ApplicationList: one\nprojected Application per operator App CR, carrying the image tag the CR\nDECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled\nhealth, and the sync verdict those two produce (declared == running ⇒ Synced,\nboth known and different ⇒ OutOfSync, either unknown ⇒ Unknown).\n\nIt is TENANT-SCOPED: a platform SuperAdmin reads every platform namespace, a\nvalidated org member reads only its own org's tenant namespace and only the App\nCRs labelled with its org, and anyone else is refused. A cross-tenant CR is\nnever projected into an answer. The CD Applications the caller may see follow.\nPass ?include=sites to also append the sites of the caller's org (or the org a\nSuperAdmin acts in), each named site-<slug>; sites the projects app cannot\nanswer for are left out.",
 		Fields: map[string]string{
-			"listApplicationsIn.include":   "Include is an optional comma-separated list of extra projections to append\n(pass \"sites\" to include the caller org's static sites from the projects app).\nOmitted by default so dashboard loads skip scanning hundreds of static sites.",
 			"argoApp.apiVersion":           "APIVersion is the constant \"argoproj.io/v1alpha1\" — the shape, not the source.\nThese are projections of operator App CRs and Hanzo CD Applications; no\nargoproj.io object is stored anywhere behind this plane.",
 			"argoApp.kind":                 "Kind is the constant \"Application\".",
 			"argoApp.metadata":             "Metadata is the projected object's identity.",
@@ -87,6 +86,7 @@ func init() {
 			"argoSummary.images":           "Images are the container images the application runs. One entry for an App\nCR, built from its spec.image as \"repository:tag\" — the bare repository when\nit declares no tag, and absent when it declares neither. Absent on a CD row,\nwhich tracks commits rather than images.",
 			"argoSyncStatus.revision":      "Revision is what Status was reached against. For an App CR that is the\ndeclared IMAGE TAG, not a commit — the CR is image-pinned. For a CD row it is\nthe commit CD last applied.",
 			"argoSyncStatus.status":        "Status is the ArgoCD sync vocabulary, Capitalized: Synced, OutOfSync or\nUnknown. For an App CR it compares the tag the CR DECLARES against the tag\nthe cluster's Deployment is RUNNING — equal is Synced, both known and\ndifferent is OutOfSync, either unknown is Unknown. For a CD row it is CD's\nown git-versus-cluster verdict.",
+			"listApplicationsIn.include":   "Include is an optional comma-separated list of extra projections to append\n(pass \"sites\" to include the caller org's static sites from the projects app).\nOmitted by default so dashboard loads skip scanning hundreds of static sites.",
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/deploy GET /v1/cd/applications/:name", zip.Doc{
@@ -738,5 +738,8 @@ func init() {
 			"sessionEnded.loggedIn": "LoggedIn is always false — this is the answer to having just signed out, so\nit states the resulting session state rather than reporting the request's\noutcome. It is not omitempty: false is the whole answer.",
 			"sessionEnded.loginUrl": "LoginURL is where to sign in again. Always present, because a caller that\nhas just signed out is exactly the caller who needs it.",
 		},
+	})
+	zip.Describe("hanzo.ai/cloud/apps/deploy POST /v1/cd/webhook/git", zip.Doc{
+		Description: "Handles POST /v1/cd/webhook/git from Hanzo Factory / Git.",
 	})
 }

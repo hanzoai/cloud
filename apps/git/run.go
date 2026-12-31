@@ -915,10 +915,10 @@ type runnerView struct {
 	// Pool is the declared capacity it entered; for a runner on Hanzo Factory, the
 	// label set it answers to, sorted and joined by "+".
 	Pool string `json:"pool"`
-	// Forge is true for a runner registered on Hanzo Factory (factory.hanzo.ai), which
+	// Factory is true for a runner registered on Hanzo Factory (factory.hanzo.ai), which
 	// runs the repositories whose home is there, and false for a daemon in one of
 	// this org's declared pools.
-	Forge bool `json:"forge"`
+	Factory bool `json:"factory"`
 	// Online is whether it was heard from lately: within Hanzo Factory's offline
 	// window for Hanzo Factory runner, within a minute for a daemon here.
 	Online bool `json:"online"`

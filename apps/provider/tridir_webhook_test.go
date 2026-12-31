@@ -23,7 +23,7 @@ func forgeEventPost(t *testing.T, app *zip.App, secret, event string, body map[s
 	if err != nil {
 		t.Fatal(err)
 	}
-	rq := httptest.NewRequest(http.MethodPost, forgeWebhookPath, bytes.NewReader(raw))
+	rq := httptest.NewRequest(http.MethodPost, factoryWebhookPath, bytes.NewReader(raw))
 	rq.Header.Set("Content-Type", "application/json")
 	if event != "" {
 		rq.Header.Set("X-Git-Event", event)
@@ -112,7 +112,7 @@ func TestForgeWebhooksEmitTridirectionalCollabAndCISync(t *testing.T) {
 	}
 	has := func(kind, sha string) bool {
 		for _, e := range got {
-			if e.Org == wantOrg && e.Provider == "forge" && e.Locator == "https://factory.hanzo.ai/hanzoai/widgets" && e.Repo == "widgets" && e.Kind == kind && e.After == sha {
+			if e.Org == wantOrg && e.Provider == "factory" && e.Locator == "https://factory.hanzo.ai/hanzoai/widgets" && e.Repo == "widgets" && e.Kind == kind && e.After == sha {
 				return true
 			}
 		}

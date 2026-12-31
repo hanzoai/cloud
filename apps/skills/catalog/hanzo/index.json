@@ -292,7 +292,7 @@
     },
     {
       "name": "git",
-      "skill_count": 10,
+      "skill_count": 9,
       "url": "/.well-known/agent-skills/_git/index.json"
     },
     {
@@ -472,7 +472,7 @@
     },
     {
       "name": "provisioning",
-      "skill_count": 7,
+      "skill_count": 6,
       "url": "/.well-known/agent-skills/_provisioning/index.json"
     },
     {
@@ -509,6 +509,11 @@
       "name": "reward",
       "skill_count": 6,
       "url": "/.well-known/agent-skills/_reward/index.json"
+    },
+    {
+      "name": "rlvr",
+      "skill_count": 4,
+      "url": "/.well-known/agent-skills/_rlvr/index.json"
     },
     {
       "name": "s3",
@@ -677,11 +682,11 @@
     },
     {
       "name": "zoo",
-      "skill_count": 33,
+      "skill_count": 34,
       "url": "/.well-known/agent-skills/_zoo/index.json"
     }
   ],
-  "skill_count": 837,
+  "skill_count": 840,
   "skills": [
     {
       "description": "Read account appearance: Returns the signed-in caller's own appearance preference — text size, density and accent — read from their IAM account so it is the same on every device and every Hanzo surface..",
@@ -1911,7 +1916,7 @@
     },
     {
       "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
-      "digest": "sha256:972a414d3ea21717cd01a4d894f565a8711ca3925bf20bf0c38d7f62bfaf372d",
+      "digest": "sha256:7a871b5487a9c7e55801887849ac014cfbe208e17fd9b27910dc4bcb80d1513a",
       "name": "cd_applications",
       "service": "cd",
       "type": "skill-md",
@@ -2058,7 +2063,7 @@
     },
     {
       "description": "Read ci runners: Returns live runner inventory, labels, online/busy status, and capacity directly from Hanzo Factory..",
-      "digest": "sha256:546f0a7d8b3f90d9c36198055a80208b0fae9b6b058a1db1d91246e6db6ce512",
+      "digest": "sha256:827f4c775c61c5af8c7c1b8f78103f90b801000c917e72d7dd9039bcafd42529",
       "name": "ci_runners",
       "service": "ci",
       "type": "skill-md",
@@ -3474,14 +3479,6 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
-      "digest": "sha256:42855bcd8269e4b8ff55f8fe8aa91e02cf09a89e17b535d4a20ded1d06f78537",
-      "name": "git_keys",
-      "service": "git",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/git_keys/SKILL.md"
-    },
-    {
       "description": "Read git pools: Returns the capacity this org has declared and how many daemons have entered each pool..",
       "digest": "sha256:cbc1ee87a626439c01a868025480a3f0e76849446a7bdcade5b7841b79ba0096",
       "name": "git_pools",
@@ -3491,7 +3488,7 @@
     },
     {
       "description": "Read git repos: Returns the repos in the caller's scope, most recently updated first., Returns one repo with its live ref state: every branch name and the resolved HEAD commit., Returns one file's bytes at one revision..",
-      "digest": "sha256:25835e91826052d74c352d943cd641881d109b49c3295f0f1838560925bd0e4e",
+      "digest": "sha256:7cd2cbf8e104bc14aca6c40bf9d733fb0a7cb53024e49afe6c390e15fa7c334b",
       "name": "git_repos",
       "service": "git",
       "type": "skill-md",
@@ -5799,14 +5796,6 @@
       "url": "/.well-known/agent-skills/provisioning_datastore/SKILL.md"
     },
     {
-      "description": "Read provisioning docdb: Lists the caller org's Hanzo DocDB document databases., Returns one Hanzo DocDB database's metadata..",
-      "digest": "sha256:087c30f028909c80207ed9b6eff1a27b5a0baed312637fbc601f4375a2239318",
-      "name": "provisioning_docdb",
-      "service": "provisioning",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/provisioning_docdb/SKILL.md"
-    },
-    {
       "description": "Read provisioning kv: Lists the caller org's Hanzo KV stores., Returns one Hanzo KV store's metadata..",
       "digest": "sha256:e5158dc8e96d2e3ecc68dc5f8ef0f353dafcaab2e31c427bbe3da32d50132c7a",
       "name": "provisioning_kv",
@@ -6208,6 +6197,38 @@
       "service": "reward",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/reward_rules/SKILL.md"
+    },
+    {
+      "description": "Read rlvr credits: Returns the authenticated contributor's ML-DSA-65 signed PoAI credit balance, verified rollout count, and pending vs finalized epoch breakdown..",
+      "digest": "sha256:380e6f2bc7533151c2198b0f920ab832184fd8ffee043d8fdf91c575dafde4cc",
+      "name": "rlvr_credits",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_credits/SKILL.md"
+    },
+    {
+      "description": "Read rlvr epochs: Returns all sealed and active PoAI settlement epochs., Returns the Solidity-compatible Keccak-256 Merkle inclusion proof for a sealed PoAI epoch and recipient address..",
+      "digest": "sha256:c6cbeadbede3db7d5457da82211e219a834c059a33f8f858465774e3c1725dfb",
+      "name": "rlvr_epochs",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_epochs/SKILL.md"
+    },
+    {
+      "description": "Read rlvr health: Reports liveness of the isolated /v1/rlvr task broker subsystem..",
+      "digest": "sha256:ec54816b9ac980b141a0a49acffc04b680a427914910c06f759027efddc03b63",
+      "name": "rlvr_health",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_health/SKILL.md"
+    },
+    {
+      "description": "Read rlvr status: Returns public broker health, active epoch ID, pinned Zen 8 checkpoints, deterministic verifier policy, and verified rollout counts..",
+      "digest": "sha256:dbb2ddb0524ae5b8a097bf46409a9b1880ab43ccb0a59ecbe4173317c6c369d8",
+      "name": "rlvr_status",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_status/SKILL.md"
     },
     {
       "description": "Read s3 buckets: Lists the caller org's own buckets., Read one object's bytes, Lists one folder level of a bucket..",
@@ -7371,6 +7392,14 @@
       "service": "zoo",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/zoo_evaluations/SKILL.md"
+    },
+    {
+      "description": "Read zoo evolution: Serves GET /v1/zoo/evolution/deltas?round_id=...&limit=..., Serves GET /v1/zoo/evolution/rounds — public list of Zen 8 federated evolution rounds with truthful delta counts and active round pointer., Serves GET /v1/zoo/evolution/rounds/active — auto-discovery ",
+      "digest": "sha256:1193705f9cc5fc5ef7b129c308b419bffbcb655d694808fca5b3340748b0f60f",
+      "name": "zoo_evolution",
+      "service": "zoo",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/zoo_evolution/SKILL.md"
     },
     {
       "description": "Read zoo experiments: Returns visible experiment records from the Science Ledger..",

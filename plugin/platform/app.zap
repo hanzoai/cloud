@@ -60,12 +60,12 @@ struct Declaration {
 }
 
 struct PlatformSettings {
-    RunnerNamespace     text       @0
-    RunnerPairs         list<text> @8
-    DisableForgeRunners bool       @16
-    RunnerImage         text       @24
-    BuildNamespace      text       @32
-    SitesHost           text       @40
+    RunnerNamespace       text       @0
+    RunnerPairs           list<text> @8
+    DisableFactoryRunners bool       @16
+    RunnerImage           text       @24
+    BuildNamespace        text       @32
+    SitesHost             text       @40
 }
 
 struct PlatformSettingsView {

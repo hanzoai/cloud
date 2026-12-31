@@ -26,7 +26,7 @@ import (
 // safe production default matching deploy/k3s-cloud/oci-pull-refresh-cron.yaml.
 type ociPullRefreshParams struct {
 	IAMURL                  string   `json:"iamURL,omitempty"`
-	ForgeTokenURL           string   `json:"forgeTokenURL,omitempty"`
+	FactoryTokenURL         string   `json:"factoryTokenURL,omitempty"`
 	ServiceAccountNamespace string   `json:"serviceAccountNamespace,omitempty"`
 	ServiceAccountName      string   `json:"serviceAccountName,omitempty"`
 	Audience                string   `json:"audience,omitempty"`
@@ -52,8 +52,8 @@ func (p *ociPullRefreshParams) withDefaults() {
 	if p.IAMURL == "" {
 		p.IAMURL = env.Or("OCI_PULL_REFRESH_IAM_URL", "https://api.hanzo.ai/v1/iam/oauth/token")
 	}
-	if p.ForgeTokenURL == "" {
-		p.ForgeTokenURL = env.Or("OCI_PULL_REFRESH_FORGE_TOKEN_URL",
+	if p.FactoryTokenURL == "" {
+		p.FactoryTokenURL = env.Or("OCI_PULL_REFRESH_FACTORY_TOKEN_URL",
 			"http://git:3030/v2/token?service=container_registry&scope=repository:hanzo-inc/cloud:pull")
 	}
 	if p.ServiceAccountNamespace == "" {
@@ -173,7 +173,7 @@ func runOCIPullRefresh(ctx context.Context, raw json.RawMessage) (string, error)
 	// 3. Pre-flight verify Hanzo Factory /v2/token accepts the minted token (fail closed).
 	fgCtx, cancelFG := context.WithTimeout(ctx, 20*time.Second)
 	defer cancelFG()
-	fgReq, err := http.NewRequestWithContext(fgCtx, http.MethodGet, cfg.ForgeTokenURL, nil)
+	fgReq, err := http.NewRequestWithContext(fgCtx, http.MethodGet, cfg.FactoryTokenURL, nil)
 	if err != nil {
 		return "", fmt.Errorf("build Hanzo Factory pre-flight request: %w", err)
 	}

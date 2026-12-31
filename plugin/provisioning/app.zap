@@ -53,11 +53,6 @@ interface provisioning {
     # instance, then deletes the sealed credential and removes the metadata row.
     # Answers 204 with no body; a second call is a 404.
     delete_provisioning_datastore_by_name(req: resourceRef)
-    # Deprovisions one Hanzo DocDB database. It reverts any app instance
-    # bound to it back to Base BEFORE tearing down the org's dedicated FerretDB
-    # instance, then deletes the sealed credential and removes the metadata row.
-    # Answers 204 with no body; a second call is a 404.
-    delete_provisioning_docdb_by_name(req: resourceRef)
     # Deprovisions one Hanzo KV store. It reverts any app instance bound to
     # it back to Base BEFORE tearing down the org's dedicated Valkey instance, then
     # deletes the sealed credential and removes the metadata row. Answers 204 with
@@ -100,16 +95,6 @@ interface provisioning {
     # booted with — never the password. A still-booting instance reads
     # "provisioning", reconciled from the operator's live view rather than the row.
     get_provisioning_datastore_by_name(req: resourceRef) returns (rep: provisionedResource)
-    # Lists the caller org's Hanzo DocDB document databases. Each one is
-    # a DEDICATED FerretDB instance the org alone runs, speaking the MongoDB wire
-    # protocol, so the host is that instance's own in-cluster Service and the port
-    # is 27017.
-    get_provisioning_docdb()
-    # Returns one Hanzo DocDB database's metadata. It carries the
-    # database's status, its instance address and the SCRAM user the instance was
-    # set up with — never the password. A still-booting instance reads
-    # "provisioning", reconciled from the operator's live view.
-    get_provisioning_docdb_by_name(req: resourceRef) returns (rep: provisionedResource)
     # Lists the caller org's Hanzo KV stores. Each one is a DEDICATED Valkey
     # instance the org alone runs, so the host is that instance's own in-cluster
     # Service and the port is 6379.
@@ -165,14 +150,6 @@ interface provisioning {
     # process. Off-cluster this fails closed with 503 rather than handing back a
     # shared one.
     post_provisioning_datastore(req: provisionRequest) returns (rep: provisionResult)
-    # Launches your org's OWN document-database instance and answers with
-    # its `mongodb://` connection string. It speaks the MongoDB wire protocol, so
-    # existing MongoDB drivers connect unchanged.
-    # The instance is yours alone — a deployment in your own tenant namespace, so its
-    # admin credential is naturally scoped to you and no other tenant shares the
-    # process. Off-cluster this fails closed with 503 rather than handing back a
-    # shared one.
-    post_provisioning_docdb(req: provisionRequest) returns (rep: provisionResult)
     # Launches your org's OWN key-value instance and answers with its `kv://`
     # connection string.
     # The instance is yours alone — a deployment in your own tenant namespace, so its
@@ -199,7 +176,7 @@ interface provisioning {
 }
 
 # ---------------------------------------------------------------------
-# 30 op(s) here. What follows is what this schema does not carry.
+# 26 op(s) here. What follows is what this schema does not carry.
 #
 # opaque (1) — crosses, arrives without its name:
 #   vectorCollectionList.Collections  provisioning.vectorCollection (list element)

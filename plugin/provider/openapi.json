@@ -643,11 +643,11 @@
         "x-tool": true
       }
     },
-    "/v1/provider/forge/webhook": {
+    "/v1/provider/factory/webhook": {
       "post": {
-        "operationId": "post_provider_forge_webhook",
-        "summary": "Forge workflow_job webhook",
-        "description": "Receives Hanzo Factory's workflow_job delivery. The signature over the raw body is checked against the secret at KMS forge.WebhookRef before anything is decoded; a queued job becomes one ephemeral runner Job on the cluster, started for exactly that job: its runner takes that job and no other, under its org's own runner credential, which only the pod's broker holds. A job of a pull request, of any action, also writes what its commit's runs say to GitHub as the commit status hanzo/ci. Every other action is answered 200 and ignored.",
+        "operationId": "post_provider_factory_webhook",
+        "summary": "Factory workflow_job webhook",
+        "description": "Receives Hanzo Factory's workflow_job delivery. The signature over the raw body is checked against the secret at KMS factory.WebhookRef before anything is decoded; a queued job becomes one ephemeral runner Job on the cluster, started for exactly that job: its runner takes that job and no other, under its org's own runner credential, which only the pod's broker holds. A job of a pull request, of any action, also writes what its commit's runs say to GitHub as the commit status hanzo/ci. Every other action is answered 200 and ignored.",
         "tags": [
           "provider"
         ],
@@ -655,7 +655,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/forgeJob"
+                "$ref": "#/components/schemas/factoryJob"
               }
             }
           }
@@ -666,7 +666,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/forgeLaunched"
+                  "$ref": "#/components/schemas/factoryLaunched"
                 }
               }
             }
@@ -2522,7 +2522,7 @@
       "post": {
         "operationId": "post_provider_gitlab_webhook",
         "summary": "GitLab webhook",
-        "description": "The address GitLab delivers Merge Request, Issue, Note, and Push hooks to. Each verified delivery is handed to the automations engine as a verified `gitlab` trigger (skipping bot actors to prevent automation loops), enabling unified tri-forge (Factory, GitHub, GitLab) triage into Hanzo Inbox.\n\nAuthentication is the secret token GitLab echoes in `X-Gitlab-Token`, verified fail-closed in constant time against the organization's KMS secret (with `GITLAB_WEBHOOK_SECRET` fallback for group/system hooks). Missing or invalid tokens are refused with 401; unknown organizations and unsupported event kinds answer a benign 200 so GitLab does not retry-storm.\n\nThe caller here is the PLATFORM, not a Hanzo tenant, so there is no bearer and no principal. The signature check IS the authentication, and it fails closed. The tenant is never read from the payload either: it is resolved from the verified platform identifier through the connection map, so an event from a workspace nobody connected does nothing. Refusals are written with their own status rather than being flattened to a 500, so a rejected signature reads as 401 and a malformed body as 400.",
+        "description": "The address GitLab delivers Merge Request, Issue, Note, and Push hooks to. Each verified delivery is handed to the automations engine as a verified `gitlab` trigger (skipping bot actors to prevent automation loops), enabling unified tri-provider (Factory, GitHub, GitLab) triage into Hanzo Inbox.\n\nAuthentication is the secret token GitLab echoes in `X-Gitlab-Token`, verified fail-closed in constant time against the organization's KMS secret (with `GITLAB_WEBHOOK_SECRET` fallback for group/system hooks). Missing or invalid tokens are refused with 401; unknown organizations and unsupported event kinds answer a benign 200 so GitLab does not retry-storm.\n\nThe caller here is the PLATFORM, not a Hanzo tenant, so there is no bearer and no principal. The signature check IS the authentication, and it fails closed. The tenant is never read from the payload either: it is resolved from the verified platform identifier through the connection map, so an event from a workspace nobody connected does nothing. Refusals are written with their own status rather than being flattened to a 500, so a rejected signature reads as 401 and a malformed body as 400.",
         "tags": [
           "provider"
         ],
@@ -5511,7 +5511,7 @@
   },
   "components": {
     "schemas": {
-      "forgeJob": {
+      "factoryJob": {
         "type": "object",
         "properties": {
           "action": {
@@ -5567,7 +5567,7 @@
           }
         }
       },
-      "forgeLaunched": {
+      "factoryLaunched": {
         "type": "object",
         "properties": {
           "job": {

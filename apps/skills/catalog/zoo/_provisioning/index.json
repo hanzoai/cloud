@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 7,
+  "skill_count": 6,
   "skills": [
     {
       "description": "Read provisioning datastore: Lists the caller org's Zoo Datastore warehouses., Returns one Zoo Datastore warehouse's metadata..",
@@ -18,14 +18,6 @@
       "service": "provisioning",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/provisioning_datastore/SKILL.md"
-    },
-    {
-      "description": "Read provisioning docdb: Lists the caller org's Zoo DocDB document databases., Returns one Zoo DocDB database's metadata..",
-      "digest": "sha256:461f2e7525e09bafb7cd43fac529605c09ed656b11462ef901ce5206ef15d0f0",
-      "name": "provisioning_docdb",
-      "service": "provisioning",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/provisioning_docdb/SKILL.md"
     },
     {
       "description": "Read provisioning kv: Lists the caller org's Zoo KV stores., Returns one Zoo KV store's metadata..",

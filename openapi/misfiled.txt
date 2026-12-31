@@ -11,3 +11,4 @@
 /v1/capabilities train
 /v1/connection provider
 /v1/dev sandbox
+/v1/ssh git

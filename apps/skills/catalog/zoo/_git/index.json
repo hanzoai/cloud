@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.zoo.ngo/v1/mcp"
   },
-  "skill_count": 10,
+  "skill_count": 9,
   "skills": [
     {
       "description": "Read git activity: Answers the estate's last 365 days: distinct commits, merges, active repositories and contributors, for the whole estate, each group and each org, a commit count per day, the newest public commits, and one page of public repositories..",
@@ -36,14 +36,6 @@
       "url": "/.well-known/agent-skills/git_info/SKILL.md"
     },
     {
-      "description": "Read git keys: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca..",
-      "digest": "sha256:8b07725d2cc4edeb2df1fee7cb53cc338cc7791914ed09a5404e38d7d20c6b20",
-      "name": "git_keys",
-      "service": "git",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/git_keys/SKILL.md"
-    },
-    {
       "description": "Read git pools: Returns the capacity this org has declared and how many daemons have entered each pool..",
       "digest": "sha256:87c7985dd803d01dead4437b8fa56efcdf9bb63d13833b9c09fc01e107b7ae9d",
       "name": "git_pools",
@@ -53,7 +45,7 @@
     },
     {
       "description": "Read git repos: Returns the repos in the caller's scope, most recently updated first., Returns one repo with its live ref state: every branch name and the resolved HEAD commit., Returns one file's bytes at one revision..",
-      "digest": "sha256:38303f3fdbcda7eadc3e1e2a87e5648d35b416227686323236f4e3127fd9002e",
+      "digest": "sha256:db73d36964582a6715ecf0ec8b28aa168ef75f2edf06041aec8306c832555606",
       "name": "git_repos",
       "service": "git",
       "type": "skill-md",

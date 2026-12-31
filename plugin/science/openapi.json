@@ -4581,6 +4581,219 @@
         "x-tool": true
       }
     },
+    "/v1/zoo/evolution/deltas": {
+      "get": {
+        "operationId": "get_zoo_evolution_deltas",
+        "summary": "Serves GET /v1/zoo/evolution/deltas?round_id=...\u0026limit=...",
+        "description": "Serves GET /v1/zoo/evolution/deltas?round_id=...\u0026limit=... — returns\nbounded, strictly sanitized public delta receipts (never raw filesystem paths or PII).",
+        "tags": [
+          "zoo"
+        ],
+        "parameters": [
+          {
+            "name": "round_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "format": "int64",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.EvolutionDeltasOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_zoo_evolution_deltas",
+        "summary": "Serves POST /v1/zoo/evolution/deltas — accepts an authenticated, opt-in `zen8-fed-delta/v1` `FederatedDeltaEnvelope`, applies fail-closed privacy, schema, CR/LF, SHA-256, non-zero norm, exact NIST FIPS 204 ML-DSA-65 length, Frobenius, and 3-way Sybil checks, stores it pending `hanzo-evo federate verify-delta` \u0026 `aggregate-round`, and publishes `federated_delta_submitted`.",
+        "description": "Serves POST /v1/zoo/evolution/deltas — accepts an authenticated,\nopt-in `zen8-fed-delta/v1` `FederatedDeltaEnvelope`, applies fail-closed privacy,\nschema, CR/LF, SHA-256, non-zero norm, exact NIST FIPS 204 ML-DSA-65 length,\nFrobenius, and 3-way Sybil checks, stores it pending `hanzo-evo federate verify-delta`\n\u0026 `aggregate-round`, and publishes `federated_delta_submitted`.",
+        "tags": [
+          "zoo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.FederatedDeltaEnvelope"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.EvolutionDeltaOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/evolution/rounds": {
+      "get": {
+        "operationId": "get_zoo_evolution_rounds",
+        "summary": "Serves GET /v1/zoo/evolution/rounds — public list of Zen 8 federated evolution rounds with truthful delta counts and active round pointer.",
+        "description": "Serves GET /v1/zoo/evolution/rounds — public list of Zen 8\nfederated evolution rounds with truthful delta counts and active round pointer.",
+        "tags": [
+          "zoo"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.EvolutionRoundsOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      },
+      "post": {
+        "operationId": "post_zoo_evolution_rounds",
+        "summary": "Serves POST /v1/zoo/evolution/rounds — strictly admin-authenticated (SuperAdmin or hanzo org admin via requireFrontierWriter) to open or update a round.",
+        "description": "Serves POST /v1/zoo/evolution/rounds — strictly admin-authenticated\n(SuperAdmin or hanzo org admin via requireFrontierWriter) to open or update a round.",
+        "tags": [
+          "zoo"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/science.UpsertEvolutionRoundIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.EvolutionRoundOut"
+                }
+              }
+            },
+            "description": "created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
+    "/v1/zoo/evolution/rounds/active": {
+      "get": {
+        "operationId": "get_zoo_evolution_rounds_active",
+        "summary": "Serves GET /v1/zoo/evolution/rounds/active — auto-discovery endpoint for opted-in `zoo.network` nodes.",
+        "description": "Serves GET /v1/zoo/evolution/rounds/active — auto-discovery\nendpoint for opted-in `zoo.network` nodes.",
+        "tags": [
+          "zoo"
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/science.EvolutionRoundOut"
+                }
+              }
+            },
+            "description": "ok"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/problem-details"
+                }
+              }
+            },
+            "description": "refused"
+          }
+        },
+        "x-public": true,
+        "x-tool": true
+      }
+    },
     "/v1/zoo/experiments": {
       "get": {
         "operationId": "get_zoo_experiments",
@@ -9682,6 +9895,226 @@
         },
         "type": "object"
       },
+      "science.EvolutionDeltaOut": {
+        "properties": {
+          "delta": {
+            "$ref": "#/components/schemas/science.EvolutionDeltaReceipt"
+          },
+          "network": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.EvolutionDeltaReceipt": {
+        "properties": {
+          "base_checkpoint_sha256": {
+            "type": "string"
+          },
+          "contributor_node_id": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "hardware_arch": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "local_eval_summary": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "max_rel_frob": {
+            "format": "double",
+            "type": "number"
+          },
+          "ml_dsa_65_format_valid": {
+            "type": "boolean"
+          },
+          "observed_l2_norm": {
+            "format": "double",
+            "type": "number"
+          },
+          "opt_in_consent": {
+            "type": "boolean"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "payload_encoding": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "promotion_gate": {
+            "type": "string"
+          },
+          "received_at": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "signature_present": {
+            "type": "boolean"
+          },
+          "signature_verification": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.EvolutionDeltasOut": {
+        "properties": {
+          "deltas": {
+            "items": {
+              "$ref": "#/components/schemas/science.EvolutionDeltaReceipt"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "network": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.EvolutionRound": {
+        "properties": {
+          "accepted_deltas": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "base_checkpoint_sha256": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "max_norm_ratio": {
+            "format": "double",
+            "type": "number"
+          },
+          "max_rel_frob": {
+            "format": "double",
+            "type": "number"
+          },
+          "min_cosine": {
+            "format": "double",
+            "type": "number"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "pending_deltas": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "promotion_gate": {
+            "type": "string"
+          },
+          "rejected_deltas": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_subspace": {
+            "type": "string"
+          },
+          "trim_fraction": {
+            "format": "double",
+            "type": "number"
+          },
+          "updated_at": {
+            "type": "string"
+          },
+          "updated_by": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.EvolutionRoundOut": {
+        "properties": {
+          "network": {
+            "type": "string"
+          },
+          "round": {
+            "$ref": "#/components/schemas/science.EvolutionRound"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.EvolutionRoundsOut": {
+        "properties": {
+          "active_round": {
+            "$ref": "#/components/schemas/science.EvolutionRound"
+          },
+          "network": {
+            "type": "string"
+          },
+          "rounds": {
+            "items": {
+              "$ref": "#/components/schemas/science.EvolutionRound"
+            },
+            "type": "array"
+          },
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "visibility": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.ExpectedRunState": {
         "properties": {
           "benchmarkId": {
@@ -9895,6 +10328,65 @@
         },
         "type": "object"
       },
+      "science.FederatedDeltaEnvelope": {
+        "properties": {
+          "base_checkpoint_sha256": {
+            "type": "string"
+          },
+          "contributor_node_id": {
+            "type": "string"
+          },
+          "created_at_utc": {
+            "type": "string"
+          },
+          "hardware_arch": {
+            "type": "string"
+          },
+          "local_eval_summary": {
+            "additionalProperties": {},
+            "type": "object"
+          },
+          "max_rel_frob": {
+            "format": "double",
+            "type": "number"
+          },
+          "ml_dsa_65_pubkey_hex": {
+            "type": "string"
+          },
+          "observed_l2_norm": {
+            "format": "double",
+            "type": "number"
+          },
+          "opt_in_consent": {
+            "type": "boolean"
+          },
+          "organization": {
+            "type": "string"
+          },
+          "payload_encoding": {
+            "type": "string"
+          },
+          "payload_path": {
+            "type": "string"
+          },
+          "payload_sha256": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "schema_version": {
+            "type": "string"
+          },
+          "signature_hex": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "science.FederatedOut": {
         "properties": {
           "aggregation": {
@@ -10085,6 +10577,9 @@
             "type": "string"
           },
           "hf_repo": {
+            "type": "string"
+          },
+          "hf_revision": {
             "type": "string"
           },
           "hf_url": {
@@ -13436,6 +13931,54 @@
           },
           "visibility": {
             "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "science.UpsertEvolutionRoundIn": {
+        "properties": {
+          "base_checkpoint_sha256": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "generation": {
+            "type": "string"
+          },
+          "max_norm_ratio": {
+            "format": "double",
+            "type": "number"
+          },
+          "max_rel_frob": {
+            "format": "double",
+            "type": "number"
+          },
+          "min_cosine": {
+            "format": "double",
+            "type": "number"
+          },
+          "model_id": {
+            "type": "string"
+          },
+          "promotion_gate": {
+            "type": "string"
+          },
+          "round_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "target_subspace": {
+            "type": "string"
+          },
+          "trim_fraction": {
+            "format": "double",
+            "type": "number"
           }
         },
         "type": "object"

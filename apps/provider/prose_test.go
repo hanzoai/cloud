@@ -33,31 +33,31 @@ import (
 // entry here that starts publishing prose goes red too — that is the day the
 // generator learns, and the ledger must shrink then rather than outlive the gap.
 var proseless = map[string]bool{
-	// REFLECTION CLIENT. POST /v1/provider/forge/webhook is declared with
-	// openapi.Register (forge_webhook.go) and not as a typed op, because
+	// REFLECTION CLIENT. POST /v1/provider/factory/webhook is declared with
+	// openapi.Register (factory_webhook.go) and not as a typed op, because
 	// AUTHENTICATION IS THE SIGNATURE: the HMAC covers the raw bytes and is verified
 	// BEFORE the payload is parsed, and a typed op decodes first. Register derives
 	// its schema by REFLECTION, and Go drops comments at compile time, so zipdoc —
 	// which walks zip's TYPED registrations — can never reach a type that arrives
 	// this way.
-	"forgeJob.action":                    true,
-	"forgeJob.workflow_job":              true,
-	"forgeJob.workflow_job.id":           true,
-	"forgeJob.workflow_job.run_id":       true,
-	"forgeJob.workflow_job.name":         true,
-	"forgeJob.workflow_job.head_sha":     true,
-	"forgeJob.workflow_job.labels":       true,
-	"forgeJob.repository":                true,
-	"forgeJob.repository.name":           true,
-	"forgeJob.repository.html_url":       true,
-	"forgeJob.repository.clone_url":      true,
-	"forgeJob.repository.owner":          true,
-	"forgeJob.repository.owner.login":    true,
-	"forgeJob.repository.owner.username": true,
-	"forgeLaunched.org":                  true,
-	"forgeLaunched.repo":                 true,
-	"forgeLaunched.job":                  true,
-	"forgeLaunched.runner":               true,
+	"factoryJob.action":                    true,
+	"factoryJob.workflow_job":              true,
+	"factoryJob.workflow_job.id":           true,
+	"factoryJob.workflow_job.run_id":       true,
+	"factoryJob.workflow_job.name":         true,
+	"factoryJob.workflow_job.head_sha":     true,
+	"factoryJob.workflow_job.labels":       true,
+	"factoryJob.repository":                true,
+	"factoryJob.repository.name":           true,
+	"factoryJob.repository.html_url":       true,
+	"factoryJob.repository.clone_url":      true,
+	"factoryJob.repository.owner":          true,
+	"factoryJob.repository.owner.login":    true,
+	"factoryJob.repository.owner.username": true,
+	"factoryLaunched.org":                  true,
+	"factoryLaunched.repo":                 true,
+	"factoryLaunched.job":                  true,
+	"factoryLaunched.runner":               true,
 }
 
 func TestEveryPublishedFieldIsDescribed(t *testing.T) {

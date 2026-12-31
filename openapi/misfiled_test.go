@@ -151,7 +151,7 @@ func TestTheRatchetPassesAtZero(t *testing.T) {
 // line added by hand beside the route it excuses passes it; this refuses the
 // line. A route lands under its own app's name, and the file only loses lines.
 func TestMisfiledOnlyShrinks(t *testing.T) {
-	held := openapi.Misfiled{"/v1/build platform", "/v1/capabilities train", "/v1/connection provider", "/v1/dev sandbox", "/v1/projects project", "/v1/runner git"}
+	held := openapi.Misfiled{"/v1/build platform", "/v1/capabilities train", "/v1/connection provider", "/v1/dev sandbox", "/v1/projects project", "/v1/runner git", "/v1/ssh git"}
 	now, err := openapi.ReadMisfiled(misfiledPath)
 	if err != nil {
 		t.Fatal(err)

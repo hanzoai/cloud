@@ -21,7 +21,7 @@
     },
     {
       "description": "Read cd applications: Returns the fleet as an argocd ApplicationList: one projected Application per operator App CR, carrying the image tag the CR DECLARES, the tag actually RUNNING in the cluster's Deployment, the reconciled health, and the sync verdict those two produce (declar",
-      "digest": "sha256:36e8a74a7e313c30b60e8ba596723b1ed8bcf61b13b40ab59d788bad2fc3064d",
+      "digest": "sha256:cf3109d2382f38d947367c83fba45402419e313454d068e40c42da9df84e05bd",
       "name": "cd_applications",
       "service": "cd",
       "type": "skill-md",

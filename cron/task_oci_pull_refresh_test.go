@@ -89,8 +89,8 @@ func TestOCIPullRefreshPatchesAllSecretsAndPreservesGHCR(t *testing.T) {
 	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)
 
 	params, _ := json.Marshal(ociPullRefreshParams{
-		IAMURL:        iamSrv.URL,
-		ForgeTokenURL: forgeSrv.URL,
+		IAMURL:          iamSrv.URL,
+		FactoryTokenURL: forgeSrv.URL,
 	})
 	summary, err := runOCIPullRefresh(context.Background(), params)
 	if err != nil {
@@ -146,8 +146,8 @@ func TestOCIPullRefreshFailsClosedOnForgeReject(t *testing.T) {
 	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)
 
 	params, _ := json.Marshal(ociPullRefreshParams{
-		IAMURL:        iamSrv.URL,
-		ForgeTokenURL: forgeSrv.URL,
+		IAMURL:          iamSrv.URL,
+		FactoryTokenURL: forgeSrv.URL,
 	})
 	if _, err := runOCIPullRefresh(context.Background(), params); err == nil || !strings.Contains(err.Error(), "HTTP 401") {
 		t.Fatalf("expected HTTP 401 fail-closed error, got %v", err)
@@ -177,10 +177,10 @@ func TestOCIPullRefreshReachesTheTargetsAfterAMissingOne(t *testing.T) {
 	cs := seedPullRefreshCluster(t, "a.b.c")
 	setWiring(&fakeKube{cs: cs}, luxlog.NewNoOpLogger(), quick)
 	params, _ := json.Marshal(ociPullRefreshParams{
-		IAMURL:        iamSrv.URL,
-		ForgeTokenURL: forgeSrv.URL,
-		Targets:       []string{"gone:ghcr-secret", "hanzo:ghcr-secret", "lux-mainnet:ghcr-secret"},
-		GitTargets:    []string{"gone:repo"},
+		IAMURL:          iamSrv.URL,
+		FactoryTokenURL: forgeSrv.URL,
+		Targets:         []string{"gone:ghcr-secret", "hanzo:ghcr-secret", "lux-mainnet:ghcr-secret"},
+		GitTargets:      []string{"gone:repo"},
 	})
 	summary, err := runOCIPullRefresh(context.Background(), params)
 	if err == nil || !strings.Contains(err.Error(), "get secret gone/ghcr-secret") || !strings.Contains(err.Error(), "patch git secret gone/repo") {
@@ -370,8 +370,8 @@ func TestOCIPullRefreshOverPureNativePQZAP(t *testing.T) {
 
 	addr := rawLn.Addr().String()
 	params, _ := json.Marshal(ociPullRefreshParams{
-		IAMURL:        "zap+native+pq://" + addr + "/v1/iam/oauth/token",
-		ForgeTokenURL: "zap+native+pq://" + addr + "/v2/token?service=container_registry&scope=repository:hanzo-inc/cloud:pull",
+		IAMURL:          "zap+native+pq://" + addr + "/v1/iam/oauth/token",
+		FactoryTokenURL: "zap+native+pq://" + addr + "/v2/token?service=container_registry&scope=repository:hanzo-inc/cloud:pull",
 	})
 	summary, err := runOCIPullRefresh(context.Background(), params)
 	if err != nil {

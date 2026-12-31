@@ -59,7 +59,7 @@ var untypedByDesign = map[string]string{
 	"POST /v1/provider/slack/events":         "Slack's HMAC covers the RAW received bytes, which a re-encoded In is not.",
 	"POST /v1/provider/slack/commands":       "Slack's slash-command wire: form-encoded, HMAC over the raw bytes.",
 	"POST /v1/provider/github/webhook":       "GitHub's HMAC covers the RAW received bytes.",
-	"POST /v1/provider/forge/webhook":        "Hanzo Factory's HMAC covers the RAW received bytes.",
+	"POST /v1/provider/factory/webhook":      "Hanzo Factory's HMAC covers the RAW received bytes.",
 	"POST /v1/provider/linear/webhook":       "Linear's HMAC covers the RAW received bytes.",
 	"POST /v1/provider/gitlab/webhook":       "GitLab's X-Gitlab-Token header is verified fail-closed before acting on a subset of the raw webhook envelope.",
 	"POST /v1/provider/discord/interactions": "Discord's Ed25519 signature covers the RAW received bytes.",
@@ -79,13 +79,13 @@ var untypedByDesign = map[string]string{
 		"`response_token` from query params.",
 	"POST /v1/provider/x/dm/webhook": "X Account Activity webhook: X-Twitter-Webhooks-Signature HMAC covers the RAW " +
 		"request bytes and ignores unknown user deliveries cleanly.",
-	"GET /v1/provider/youtube/webhook": "YouTube WebSub subscription verification: echoes bare `hub.challenge` text.",
-	"POST /v1/provider/youtube/webhook": "YouTube WebSub Atom XML push: `X-Hub-Signature` HMAC verifies the raw XML body.",
-	"POST /v1/provider/tiktok/webhook": "TikTok creator/video webhook: `TikTok-Signature` HMAC-SHA256 verifies timestamp + raw body.",
-	"GET /v1/provider/linkedin/webhook": "LinkedIn webhook CRC validation: computes `challengeResponse` HMAC over `challengeCode` query param.",
+	"GET /v1/provider/youtube/webhook":   "YouTube WebSub subscription verification: echoes bare `hub.challenge` text.",
+	"POST /v1/provider/youtube/webhook":  "YouTube WebSub Atom XML push: `X-Hub-Signature` HMAC verifies the raw XML body.",
+	"POST /v1/provider/tiktok/webhook":   "TikTok creator/video webhook: `TikTok-Signature` HMAC-SHA256 verifies timestamp + raw body.",
+	"GET /v1/provider/linkedin/webhook":  "LinkedIn webhook CRC validation: computes `challengeResponse` HMAC over `challengeCode` query param.",
 	"POST /v1/provider/linkedin/webhook": "LinkedIn webhook delivery: `X-LI-Signature` HMAC-SHA256 covers the RAW request bytes.",
-	"GET /v1/provider/threads/webhook": "Threads webhook verification: echoes bare `hub.challenge` text after token check.",
-	"POST /v1/provider/threads/webhook": "Threads webhook delivery: `X-Hub-Signature-256` HMAC covers the RAW request bytes.",
+	"GET /v1/provider/threads/webhook":   "Threads webhook verification: echoes bare `hub.challenge` text after token check.",
+	"POST /v1/provider/threads/webhook":  "Threads webhook delivery: `X-Hub-Signature-256` HMAC covers the RAW request bytes.",
 	"POST /v1/provider/openrouter/webhook": "the credential is read from the destination's own Headers map BEFORE the " +
 		"body is touched, so a caller with no key never buys a decode — an order zip's pre-handler unmarshal inverts.",
 

@@ -366,6 +366,20 @@ struct EvaluationsOut {
     Total      i64         @16
 }
 
+struct EvolutionRoundOut {
+    Visibility text  @0
+    Network    text  @8
+    Round      bytes @16
+}
+
+struct EvolutionRoundsOut {
+    Visibility  text        @0
+    Network     text        @8
+    ActiveRound bytes       @16
+    Rounds      list<bytes> @24
+    Total       i64         @32
+}
+
 struct ExperimentsIn {
     Project        text @0
     Kind           text @8
@@ -476,6 +490,12 @@ struct LeaderboardView {
 struct LeaseOut {
     Visibility text  @0
     Lease      bytes @8
+}
+
+struct ListEvolutionDeltasIn {
+    RoundID text @0
+    Status  text @8
+    Limit   i64  @16
 }
 
 struct MemoryBank {
@@ -882,6 +902,22 @@ struct UpdatesIn {
     Limit          i64  @32
     Org            text @40
     IncludePrivate bool @48
+}
+
+struct UpsertEvolutionRoundIn {
+    RoundID              text      @0
+    ModelID              text      @8
+    Family               text      @16
+    Generation           text      @24
+    Status               text      @32
+    BaseCheckpointSHA256 text      @40
+    PromotionGate        text      @48
+    MinCosine            list<f64> @56
+    MaxRelFrob           list<f64> @64
+    TrimFraction         list<f64> @72
+    MaxNormRatio         list<f64> @80
+    TargetSubspace       text      @88
+    Description          text      @96
 }
 
 struct UpsertWeightAuditIn {
@@ -1863,6 +1899,12 @@ interface science {
     get_zoo_datasets(req: DatasetsIn) returns (rep: DatasetsOut)
     # Returns visible benchmark evaluation records from the Science Ledger.
     get_zoo_evaluations(req: EvaluationsIn) returns (rep: EvaluationsOut)
+    # Serves GET /v1/zoo/evolution/rounds — public list of Zen 8
+    # federated evolution rounds with truthful delta counts and active round pointer.
+    get_zoo_evolution_rounds() returns (rep: EvolutionRoundsOut)
+    # Serves GET /v1/zoo/evolution/rounds/active — auto-discovery
+    # endpoint for opted-in `zoo.network` nodes.
+    get_zoo_evolution_rounds_active() returns (rep: EvolutionRoundOut)
     # Returns visible experiment records from the Science Ledger.
     get_zoo_experiments(req: ExperimentsIn) returns (rep: ExperimentsOut)
     # Returns open network federated training & DSO status (ZIP-0410 /
@@ -2167,6 +2209,9 @@ interface science {
     # Upserts an autonomous agent heartbeat into OrgStore and
     # broadcasts an internal-only agent_heartbeat SSE event.
     post_zoo_agents_heartbeat(req: AgentHeartbeatIn) returns (rep: AgentHeartbeatOut)
+    # Serves POST /v1/zoo/evolution/rounds — strictly admin-authenticated
+    # (SuperAdmin or hanzo org admin via requireFrontierWriter) to open or update a round.
+    post_zoo_evolution_rounds(req: UpsertEvolutionRoundIn) returns (rep: EvolutionRoundOut)
     # Upserts a per-weight audit record strictly bound to
     # weight_sha256, rejects 2-bit ternary pretenders (422), automatically flags
     # stale/copied receipts when measured_sha256 != weight_sha256, and broadcasts
@@ -2210,7 +2255,7 @@ interface science {
 }
 
 # ---------------------------------------------------------------------
-# 101 op(s) here. What follows is what this schema does not carry.
+# 104 op(s) here. What follows is what this schema does not carry.
 #
 # dropped (5) — the value does not cross, and nothing fails:
 #   Preset.At  time.Time  (empty message)
@@ -2219,7 +2264,7 @@ interface science {
 #   scoreFilter.page  eval.page  (promoted, not carried)
 #   traceFilter.page  eval.page  (promoted, not carried)
 #
-# blocked (36) — the op is absent; the field has no wire form:
+# blocked (39) — the op is absent; the field has no wire form:
 #   delete_zoo_models_by_id_publish_by_claim_id  ModelDetailOut.Model  zoo.ZooModel  (reaches one)
 #   get_eval_datasets  datasetList.Data  []eval.datasetView  (no wire form)
 #   get_eval_datasets_by_name  datasetView.Metadata  map[string]interface {}  (map)
@@ -2229,6 +2274,7 @@ interface science {
 #   get_science_operations  operationList.Data  []science.Operation  (no wire form)
 #   get_science_runs_by_run_id  Run.Lineage  science.RunLineage  (reaches one)
 #   get_zoo_commons  CommonsOut.ByKind  map[string]int  (map)
+#   get_zoo_evolution_deltas  EvolutionDeltasOut.Deltas  []zoo.EvolutionDeltaReceipt  (no wire form)
 #   get_zoo_families  FamiliesOut.Data  []zoo.FamilySummary  (no wire form)
 #   get_zoo_families_by_family  FamilyDetailOut.Family  zoo.FamilySummary  (reaches one)
 #   get_zoo_families_by_family  FamilyDetailOut.RecentUpdates  []zoo.StatusUpdate  (no wire form)
@@ -2250,6 +2296,8 @@ interface science {
 #   post_eval_datasets_by_name_items  itemView.Metadata  map[string]interface {}  (map)
 #   post_science_operations  Operation.Integrity  science.IntegrityAttestation  (reaches one)
 #   post_science_operations  operationIn.Integrity  science.IntegrityAttestation  (reaches one)
+#   post_zoo_evolution_deltas  EvolutionDeltaOut.Delta  zoo.EvolutionDeltaReceipt  (reaches one)
+#   post_zoo_evolution_deltas  FederatedDeltaEnvelope.LocalEvalSummary  map[string]interface {}  (map)
 #   post_zoo_families_by_family_generations_by_gen_updates  PostUpdateIn.Metrics  map[string]interface {}  (map)
 #   post_zoo_families_by_family_generations_by_gen_updates  PostUpdateOut.Update  zoo.StatusUpdate  (reaches one)
 #   post_zoo_models_by_id_gates  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
@@ -2257,7 +2305,7 @@ interface science {
 #   post_zoo_models_by_id_status  ModelDetailOut  zoo.ModelDetailOut  (reaches one)
 #   put_zoo_families_by_family_generations_by_gen  GenerationDetailOut  zoo.GenerationDetailOut  (reaches one)
 #
-# opaque (142) — crosses, arrives without its name:
+# opaque (145) — crosses, arrives without its name:
 #   ActivityView.Days  leaderboard.ActivityPoint (list element)
 #   ActivityView.Totals  leaderboard.ActivityTotals
 #   AgentHeartbeatIn.AgentHeartbeat  zoo.AgentHeartbeat
@@ -2298,6 +2346,9 @@ interface science {
 #   ContributionsOut.Data  zoo.ZooContribution (list element)
 #   DatasetsOut.Data  zoo.ZooDataset (list element)
 #   EvaluationsOut.Data  zoo.ZooEvaluation (list element)
+#   EvolutionRoundOut.Round  zoo.EvolutionRound
+#   EvolutionRoundsOut.ActiveRound  zoo.EvolutionRound
+#   EvolutionRoundsOut.Rounds  zoo.EvolutionRound (list element)
 #   ExperimentsOut.Data  zoo.ZooExperiment (list element)
 #   FederatedOut.Aggregation  zoo.AggregationStatus
 #   FederatedOut.Rounds  zoo.FederatedRound (list element)

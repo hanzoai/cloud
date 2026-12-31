@@ -886,13 +886,13 @@ func forgePullEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 		actor = strings.TrimSpace(cmp.Or(ev.PullRequest.User.Login, ev.PullRequest.User.Username))
 	}
 	notifySyncEvents(s, org, "forge pull_request collab sync", cloud.SyncEvent{
-		Kind: "collab", Provider: "forge", Org: org,
+		Kind: "collab", Provider: "factory", Org: org,
 		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
 		Repo:    ev.Repository.Name, After: strings.TrimSpace(ev.PullRequest.Head.SHA), Actor: actor,
 	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("pr:%s/%s#%d:%s", owner, ev.Repository.Name, ev.PullRequest.Number, ev.Action))
-		fireTrigger(c.Context(), org, "forge", triggerName("pull_request", ev.Action), dedupe, 0, map[string]any{
+		fireTrigger(c.Context(), org, "factory", triggerName("pull_request", ev.Action), dedupe, 0, map[string]any{
 			"owner": owner, "repo": ev.Repository.Name, "full_name": owner + "/" + ev.Repository.Name,
 			"action": ev.Action, "number": ev.PullRequest.Number, "title": ev.PullRequest.Title,
 			"state": ev.PullRequest.State, "merged": ev.PullRequest.Merged, "html_url": ev.PullRequest.HTMLURL,
@@ -920,13 +920,13 @@ func forgeIssueEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Issue.User.name())
 	notifySyncEvents(s, org, "Factory issues collab sync", cloud.SyncEvent{
-		Kind: "collab", Provider: "forge", Org: org,
+		Kind: "collab", Provider: "factory", Org: org,
 		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
 		Repo:    ev.Repository.Name, Actor: actor,
 	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("issue:%s/%s#%d:%s", owner, ev.Repository.Name, ev.Issue.Number, ev.Action))
-		fireTrigger(c.Context(), org, "forge", triggerName("issues", ev.Action), dedupe, 0, map[string]any{
+		fireTrigger(c.Context(), org, "factory", triggerName("issues", ev.Action), dedupe, 0, map[string]any{
 			"owner": owner, "repo": ev.Repository.Name, "full_name": owner + "/" + ev.Repository.Name,
 			"action": ev.Action, "number": ev.Issue.Number, "title": ev.Issue.Title,
 			"state": ev.Issue.State, "html_url": ev.Issue.HTMLURL, "sender": actor,
@@ -969,13 +969,13 @@ func forgeCommentEvent(s *cloud.Service[state], c *zip.Ctx, body []byte) error {
 	})
 	actor := cmp.Or(ev.Sender.name(), ev.Comment.User.name())
 	notifySyncEvents(s, org, "Factory comment collab sync", cloud.SyncEvent{
-		Kind: "collab", Provider: "forge", Org: org,
+		Kind: "collab", Provider: "factory", Org: org,
 		Locator: forgeCollabLocator(ev.Repository, owner, ev.Repository.Name),
 		Repo:    ev.Repository.Name, Actor: actor,
 	})
 	if !isBotActor(actor) {
 		dedupe := forgeDeliveryKey(c, fmt.Sprintf("%s:%s/%s#%d:%d:%s", evName, owner, ev.Repository.Name, ev.Issue.Number, ev.Comment.ID, ev.Action))
-		fireTrigger(c.Context(), org, "forge", triggerName(evName, ev.Action), dedupe, 0, map[string]any{
+		fireTrigger(c.Context(), org, "factory", triggerName(evName, ev.Action), dedupe, 0, map[string]any{
 			"owner": owner, "repo": ev.Repository.Name, "full_name": owner + "/" + ev.Repository.Name,
 			"action": ev.Action, "number": ev.Issue.Number, "is_pull": ev.IsPull || ev.Issue.PullRequest != nil,
 			"comment_id": ev.Comment.ID, "comment_body": ev.Comment.Body,

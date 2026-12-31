@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "base_url": "https://api.lux.network",
+  "brand": "lux",
+  "generated_by": "plugin/gen-skills",
+  "issuer": "https://lux.id",
+  "mcp": {
+    "description": "Model Context Protocol over JSON-RPC 2.0 — one POST per message, stateless, protocol revision 2026-07-28. tools/list answers without a credential with one tool per subsystem (its operations in the \"op\" enum) plus \"describe\", which returns one operation's input schema. tools/call names a subsystem tool and carries {\"op\": <operation>, \"input\": <its arguments>}; it takes the same bearer the REST API does, and a call that carries none is answered 401 with a WWW-Authenticate header naming the resource metadata at /.well-known/oauth-protected-resource, which names the authorization server to sign in at. The tool surface is the public contract: the operator's admin product is not offered, and a name that would disclose a secret or mutate an identity is withheld — the list says how many, under _meta.",
+    "method": "POST",
+    "url": "https://api.lux.network/v1/mcp"
+  },
+  "skill_count": 4,
+  "skills": [
+    {
+      "description": "Read rlvr credits: Returns the authenticated contributor's ML-DSA-65 signed PoAI credit balance, verified rollout count, and pending vs finalized epoch breakdown..",
+      "digest": "sha256:280c65f37b442cea1acf089b3e3f0ecd2db682391c160646f2c8a458ef9b156b",
+      "name": "rlvr_credits",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_credits/SKILL.md"
+    },
+    {
+      "description": "Read rlvr epochs: Returns all sealed and active PoAI settlement epochs., Returns the Solidity-compatible Keccak-256 Merkle inclusion proof for a sealed PoAI epoch and recipient address..",
+      "digest": "sha256:834665bbf3458a286804f58cd6ddfd80d3c24123c21107e82d8665b8774cc7d9",
+      "name": "rlvr_epochs",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_epochs/SKILL.md"
+    },
+    {
+      "description": "Read rlvr health: Reports liveness of the isolated /v1/rlvr task broker subsystem..",
+      "digest": "sha256:4ce3d67893d8068a7ed81a838779fa454617315373331d1a060df6e5ef82a37b",
+      "name": "rlvr_health",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_health/SKILL.md"
+    },
+    {
+      "description": "Read rlvr status: Returns public broker health, active epoch ID, pinned Zen 8 checkpoints, deterministic verifier policy, and verified rollout counts..",
+      "digest": "sha256:38cbaf691be328a61946586e679ce2beeaefacfd90ef3045e6011c401154b9bd",
+      "name": "rlvr_status",
+      "service": "rlvr",
+      "type": "skill-md",
+      "url": "/.well-known/agent-skills/rlvr_status/SKILL.md"
+    }
+  ],
+  "spec_version": "8.0.0"
+}

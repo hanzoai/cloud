@@ -24,7 +24,7 @@ import (
 // ── git-standby-sync ─────────────────────────────────────────────────────
 
 type gitStandbyParams struct {
-	ForgeURL       string `json:"forgeURL,omitempty"`
+	FactoryURL     string `json:"factoryURL,omitempty"`
 	GitBucket      string `json:"gitBucket,omitempty"`
 	BackupBucket   string `json:"backupBucket,omitempty"`
 	StatusBucket   string `json:"statusBucket,omitempty"`
@@ -33,8 +33,8 @@ type gitStandbyParams struct {
 }
 
 func (p *gitStandbyParams) withDefaults() {
-	if p.ForgeURL == "" {
-		p.ForgeURL = env.Or("GIT_STANDBY_FORGE_URL", "http://git:3030")
+	if p.FactoryURL == "" {
+		p.FactoryURL = env.Or("GIT_STANDBY_FACTORY_URL", "http://git:3030")
 	}
 	if p.GitBucket == "" {
 		p.GitBucket = "git"
@@ -54,14 +54,14 @@ func (p *gitStandbyParams) withDefaults() {
 }
 
 type gitStandbyCheckpoint struct {
-	Kind          string   `json:"kind"`
-	Stamp         string   `json:"stamp"`
-	At            string   `json:"at"`
-	WriterNode    string   `json:"writer_node"`
-	StandbyNodes  []string `json:"standby_nodes"`
-	S3BucketOK    bool     `json:"s3_bucket_ok"`
-	ForgeVersion  string   `json:"forge_version"`
-	ReapedOldJobs int      `json:"reaped_old_jobs"`
+	Kind           string   `json:"kind"`
+	Stamp          string   `json:"stamp"`
+	At             string   `json:"at"`
+	WriterNode     string   `json:"writer_node"`
+	StandbyNodes   []string `json:"standby_nodes"`
+	S3BucketOK     bool     `json:"s3_bucket_ok"`
+	FactoryVersion string   `json:"factory_version"`
+	ReapedOldJobs  int      `json:"reaped_old_jobs"`
 }
 
 // runGitStandbySync replaces the 5-minute ad-hoc git-standby-sync K8s Job pod
@@ -110,9 +110,9 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 		return "", fmt.Errorf("git-standby-sync: no Ready ds/git writer pod found (%d running pods)", len(pods.Items))
 	}
 
-	forgeVer, err := probeForgeVersion(ctx, cfg.ForgeURL)
+	factoryVer, err := probeFactoryVersion(ctx, cfg.FactoryURL)
 	if err != nil {
-		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.ForgeURL, err)
+		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.FactoryURL, err)
 	}
 
 	store, err := openBackupStore()
@@ -135,14 +135,14 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 
 	stamp := backupStamp()
 	cp := gitStandbyCheckpoint{
-		Kind:          "git-standby-checkpoint",
-		Stamp:         stamp,
-		At:            time.Now().UTC().Format(time.RFC3339),
-		WriterNode:    writerNode,
-		StandbyNodes:  standbyNodes,
-		S3BucketOK:    s3OK,
-		ForgeVersion:  forgeVer,
-		ReapedOldJobs: reaped,
+		Kind:           "git-standby-checkpoint",
+		Stamp:          stamp,
+		At:             time.Now().UTC().Format(time.RFC3339),
+		WriterNode:     writerNode,
+		StandbyNodes:   standbyNodes,
+		S3BucketOK:     s3OK,
+		FactoryVersion: factoryVer,
+		ReapedOldJobs:  reaped,
 	}
 	body, err := json.MarshalIndent(cp, "", "  ")
 	if err != nil {
@@ -156,7 +156,7 @@ func runGitStandbySync(ctx context.Context, raw json.RawMessage) (string, error)
 	pruneSnapshots(ctx, store, cfg.BackupBucket, "standby/state-", cfg.Keep)
 
 	return fmt.Sprintf("git-standby-sync ok: writer=%s standby=%d s3=%s factory=%s reaped=%d sha256=%s",
-		writerNode, len(standbyNodes), cfg.GitBucket, forgeVer, reaped, shortSHA(shaHex)), nil
+		writerNode, len(standbyNodes), cfg.GitBucket, factoryVer, reaped, shortSHA(shaHex)), nil
 }
 
 // ── git-backup ───────────────────────────────────────────────────────────
@@ -173,9 +173,9 @@ func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 	}
 	cfg.withDefaults()
 
-	forgeVer, err := probeForgeVersion(ctx, cfg.ForgeURL)
+	factoryVer, err := probeFactoryVersion(ctx, cfg.FactoryURL)
 	if err != nil {
-		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.ForgeURL, err)
+		return "", fmt.Errorf("probe Hanzo Factory %s: %w", cfg.FactoryURL, err)
 	}
 	store, err := openBackupStore()
 	if err != nil {
@@ -195,13 +195,13 @@ func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 
 	stamp := backupStamp()
 	doc := map[string]any{
-		"kind":          "git-backup",
-		"stamp":         stamp,
-		"at":            time.Now().UTC().Format(time.RFC3339),
-		"forge_version": forgeVer,
-		"s3_bucket":     cfg.GitBucket,
-		"s3_objects":    objCount,
-		"s3_bytes":      totalBytes,
+		"kind":            "git-backup",
+		"stamp":           stamp,
+		"at":              time.Now().UTC().Format(time.RFC3339),
+		"factory_version": factoryVer,
+		"s3_bucket":       cfg.GitBucket,
+		"s3_objects":      objCount,
+		"s3_bytes":        totalBytes,
 	}
 	rawJSON, err := json.MarshalIndent(doc, "", "  ")
 	if err != nil {
@@ -224,7 +224,7 @@ func runGitBackup(ctx context.Context, raw json.RawMessage) (string, error) {
 	pruneSnapshots(ctx, store, cfg.BackupBucket, "snapshots/git-", cfg.Keep)
 
 	note := fmt.Sprintf("Hanzo Factory %s, s3://%s (%d objects, %dB), manifest sha256 %s",
-		forgeVer, cfg.GitBucket, objCount, totalBytes, shortSHA(shaHex))
+		factoryVer, cfg.GitBucket, objCount, totalBytes, shortSHA(shaHex))
 	if err := writeBackupStatus(ctx, store, cfg.StatusBucket, "git-backup", totalBytes, shaHex, note); err != nil {
 		return "", err
 	}
@@ -249,7 +249,7 @@ type qualifyParams struct {
 var defaultQualifyTargets = []qualifyTarget{
 	{Name: "hanzo_iam", URL: "https://hanzo.ai/.well-known/openid-configuration"},
 	{Name: "api_health", URL: "https://api.hanzo.ai/v1/health", ExpectJSONStatus: "ok"},
-	{Name: "git_forge", URL: "https://git.hanzo.ai"},
+	{Name: "git_factory", URL: "https://git.hanzo.ai"},
 	{Name: "platform_ai", URL: "https://platform.hanzo.ai"},
 	{Name: "console_ai", URL: "https://console.hanzo.ai"},
 }
@@ -364,8 +364,8 @@ func probeQualifyTarget(ctx context.Context, t qualifyTarget, slaMS int64) quali
 	return res
 }
 
-func probeForgeVersion(ctx context.Context, forgeURL string) (string, error) {
-	u := strings.TrimRight(forgeURL, "/") + "/v1/version"
+func probeFactoryVersion(ctx context.Context, factoryURL string) (string, error) {
+	u := strings.TrimRight(factoryURL, "/") + "/v1/version"
 	pctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(pctx, http.MethodGet, u, nil)

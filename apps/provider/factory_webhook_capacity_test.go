@@ -54,7 +54,7 @@ func deliverTo(t *testing.T, h http.Handler, launch func(context.Context, cloud.
 
 	s := &cloud.Service[state]{Log: luxlog.New("test"), State: state{kms: refKMS{factory.WebhookRef: "s3cret"}}}
 	app := zip.New(zip.Config{Logger: luxlog.New("test")})
-	app.Raw(http.MethodPost, forgeWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
+	app.Raw(http.MethodPost, factoryWebhookPath, cloud.Terminal(cloud.Handle(s, forgeWebhook)))
 	resp := forgePost(t, app, "s3cret", jobBody(t, "queued", "hanzoai"))
 	defer resp.Body.Close()
 	var body map[string]any

@@ -9,7 +9,7 @@
     "method": "POST",
     "url": "https://api.hanzo.ai/v1/mcp"
   },
-  "skill_count": 7,
+  "skill_count": 6,
   "skills": [
     {
       "description": "Read provisioning datastore: Lists the caller org's Hanzo Datastore warehouses., Returns one Hanzo Datastore warehouse's metadata..",
@@ -18,14 +18,6 @@
       "service": "provisioning",
       "type": "skill-md",
       "url": "/.well-known/agent-skills/provisioning_datastore/SKILL.md"
-    },
-    {
-      "description": "Read provisioning docdb: Lists the caller org's Hanzo DocDB document databases., Returns one Hanzo DocDB database's metadata..",
-      "digest": "sha256:087c30f028909c80207ed9b6eff1a27b5a0baed312637fbc601f4375a2239318",
-      "name": "provisioning_docdb",
-      "service": "provisioning",
-      "type": "skill-md",
-      "url": "/.well-known/agent-skills/provisioning_docdb/SKILL.md"
     },
     {
       "description": "Read provisioning kv: Lists the caller org's Hanzo KV stores., Returns one Hanzo KV store's metadata..",
