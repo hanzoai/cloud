@@ -53,6 +53,21 @@ func pubsubEnv(key, def string) string {
 	return def
 }
 
+// pubsubPortEnv resolves PUBSUB_PORT while protecting against Kubernetes
+// service-link injection (Service/pubsub injects PUBSUB_PORT=tcp://<ip>:4222
+// into every pod in the namespace). Explicit CLOUD_PUBSUB_PORT wins over
+// PUBSUB_PORT; K8s tcp:// / udp:// service links are ignored.
+func pubsubPortEnv() string {
+	if v := env.Or("CLOUD_PUBSUB_PORT", ""); v != "" {
+		return v
+	}
+	v := env.Or("PUBSUB_PORT", "")
+	if strings.HasPrefix(v, "tcp://") || strings.HasPrefix(v, "udp://") {
+		return ""
+	}
+	return v
+}
+
 // pubsubBool parses key or its CLOUD_-prefixed alias as a boolean.
 func pubsubBool(key string, def bool) bool {
 	switch strings.ToLower(pubsubEnv(key, "")) {
@@ -285,7 +300,7 @@ func openClusterBroker(p brokerParams, log luxlog.Logger) (*embeddedBroker, erro
 	} else if opts.Host == "" {
 		opts.Host = cmp.Or(p.Host, "0.0.0.0")
 	}
-	if pubsubEnv("PUBSUB_PORT", "") != "" || opts.Port == 0 {
+	if pubsubPortEnv() != "" || opts.Port == 0 {
 		opts.Port = p.Port
 	}
 	if v := pubsubEnv("PUBSUB_SERVER_NAME", ""); v != "" {

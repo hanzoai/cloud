@@ -66,3 +66,21 @@ func TestMountServesAndShutsDown(t *testing.T) {
 		t.Fatal("shutdown did not clear server ref")
 	}
 }
+
+func TestPubsubPortEnvIgnoresK8sServiceLink(t *testing.T) {
+	t.Setenv("PUBSUB_PORT", "tcp://10.43.104.173:4222")
+	t.Setenv("CLOUD_PUBSUB_PORT", "4222")
+	if got := pubsubPortEnv(); got != "4222" {
+		t.Fatalf("pubsubPortEnv() = %q, want %q", got, "4222")
+	}
+
+	t.Setenv("CLOUD_PUBSUB_PORT", "")
+	if got := pubsubPortEnv(); got != "" {
+		t.Fatalf("pubsubPortEnv() = %q, want empty when only k8s tcp:// link is set", got)
+	}
+
+	t.Setenv("PUBSUB_PORT", "-1")
+	if got := pubsubPortEnv(); got != "-1" {
+		t.Fatalf("pubsubPortEnv() = %q, want %q", got, "-1")
+	}
+}

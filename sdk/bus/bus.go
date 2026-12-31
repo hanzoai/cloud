@@ -8,6 +8,7 @@ import (
 	"net"
 	neturl "net/url"
 	"strconv"
+	"strings"
 
 	"zap-proto.io/zip"
 
@@ -86,8 +87,18 @@ func Replicas() int {
 // it two describes on one machine cannot run at once — and the second fails as a
 // bare make Error 2 that names no app, because the parallel run swallows which
 // target died.
+func isK8sServiceLink(v string) bool {
+	return strings.HasPrefix(v, "tcp://") || strings.HasPrefix(v, "udp://")
+}
+
 func Port() (int, error) {
-	v := env.Or(portEnv, "")
+	v := env.Or("CLOUD_"+portEnv, "")
+	if v == "" {
+		v = env.Or(portEnv, "")
+		if isK8sServiceLink(v) {
+			v = ""
+		}
+	}
 	if v == "" {
 		return defaultPort, nil
 	}

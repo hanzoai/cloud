@@ -72,7 +72,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	}
 
 	var port int
-	if v := pubsubEnv("PUBSUB_PORT", ""); v != "" {
+	if v := pubsubPortEnv(); v != "" {
 		p, perr := strconv.Atoi(v)
 		if perr != nil {
 			return fmt.Errorf("pubsub.Use:  bad PUBSUB_PORT %q: %w", v, perr)
