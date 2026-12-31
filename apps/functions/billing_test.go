@@ -22,6 +22,7 @@ import (
 	"hanzo.ai/cloud/harness/planetest"
 	"hanzo.ai/cloud/harness/sqltest"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/meter"
 	"zap-proto.io/zip"
 )
@@ -68,6 +69,9 @@ func (b *billServer) debits() int32 { return b.peer.Count() }
 // !Enabled()).
 func newBilledService(t *testing.T, commerceURL string) *cloud.Service[state] {
 	t.Setenv("CLOUD_ENV", "mainnet")
+	// This test sets CLOUD_ENV=mainnet to exercise metering on a legacy per-org
+	// functions store rather than the dynamic per-tenant schema guard.
+	t.Setenv(locus.DenyDynamicSchemasEnv, "false")
 	// The compute meter prices GB-seconds at the provision default ($1/GB-s)
 	// when its knob is unset. A slow sandbox on a busy runner rounds that into
 	// a second debit, so this file's "debited once" count is the flat invoke.

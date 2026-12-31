@@ -304,9 +304,12 @@ func (o ops) listDefs(ctx context.Context, _ *cloud.Unit) (*defsOut, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.client.storeFor(cl.org, cl.project)
+	st, ok, err := o.s.State.client.storeIfExists(cl.org, cl.project)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return &defsOut{Data: []DefRow{}}, nil
 	}
 	rows, err := st.List()
 	if err != nil {
@@ -326,9 +329,12 @@ func (o ops) getDef(ctx context.Context, in *keyIn) (*DefRow, error) {
 	if key == "" {
 		return nil, zip.ErrBadRequest("key is required")
 	}
-	st, err := o.s.State.client.storeFor(cl.org, cl.project)
+	st, ok, err := o.s.State.client.storeIfExists(cl.org, cl.project)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("flag not found")
 	}
 	row, found, err := st.Get(key)
 	if err != nil {
@@ -405,9 +411,12 @@ func (o ops) deleteDef(ctx context.Context, in *keyIn) (*deletedOut, error) {
 	if err := o.staging(ctx, cl, "flag.stage.delete", key, nil); err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.client.storeFor(cl.org, cl.project)
+	st, ok, err := o.s.State.client.storeIfExists(cl.org, cl.project)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("flag not found")
 	}
 	deleted, err := st.Delete(key, cl.actor)
 	if err != nil {
@@ -426,9 +435,12 @@ func (o ops) listActivity(ctx context.Context, in *activityIn) (*activityOut, er
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.client.storeFor(cl.org, cl.project)
+	st, ok, err := o.s.State.client.storeIfExists(cl.org, cl.project)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return &activityOut{Data: []ActivityRow{}}, nil
 	}
 	rows, err := st.Activity(in.Limit)
 	if err != nil {

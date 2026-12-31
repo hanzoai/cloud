@@ -298,6 +298,9 @@ func (m *mover) say(msg string, kv ...any) {
 // begin makes the schema again, empty, so what a crashed attempt left cannot be
 // copied over, and says in the registry that the store is moving.
 func (m *mover) begin(ctx context.Context) error {
+	if err := locus.AllowDynamicSchemaCreate(m.ns); err != nil {
+		return fmt.Errorf("%w: move %s/%s (%s)", err, m.ns, m.subsystem, m.schema)
+	}
 	m.s.made.Delete(m.schema)
 	now := time.Now().Unix()
 	for _, q := range []string{

@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/harness/sqltest"
+	"hanzo.ai/cloud/internal/driver/postgres"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
@@ -393,6 +393,9 @@ func TestADatabaseBelongsToOneDeployment(t *testing.T) {
 			t.Skip("hanzo-sql only")
 		}
 		t.Setenv("CLOUD_ENV", "mainnet")
+		// This test exercises deployment binding in public.cloud_deployment rather
+		// than the dynamic per-tenant schema guard.
+		t.Setenv(locus.DenyDynamicSchemasEnv, "false")
 		db, err := locus.Open(namespace.MustOrg("acme"), "flags", "")
 		if err != nil {
 			t.Fatalf("the first deployment was refused: %v", err)

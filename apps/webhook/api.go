@@ -253,6 +253,14 @@ func (s *state) storeFor(org string) (*store, error) {
 	return s.stores.For(ns)
 }
 
+func (s *state) existingStoreFor(org string) (*store, bool, error) {
+	ns, err := principal.OrgNamespace(org, "")
+	if err != nil {
+		return nil, false, err
+	}
+	return s.stores.ForExisting(ns)
+}
+
 // listEndpoints returns every webhook endpoint the caller's org has registered,
 // newest first, each with its 7-day delivery and failure counts. Signing secrets
 // are redacted here — a secret leaves the server only on create and on rotate.
@@ -263,9 +271,12 @@ func (o ops) listEndpoints(ctx context.Context, _ *cloud.Unit) (*endpointList, e
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
+	st, ok, err := o.s.State.existingStoreFor(org)
 	if err != nil {
 		return nil, openFault(err)
+	}
+	if !ok {
+		return &endpointList{Data: []Endpoint{}}, nil
 	}
 	eps, err := st.list(ctx)
 	if err != nil {
@@ -340,9 +351,12 @@ func (o ops) getEndpoint(ctx context.Context, in *endpointRef) (*Endpoint, error
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
+	st, ok, err := o.s.State.existingStoreFor(org)
 	if err != nil {
 		return nil, openFault(err)
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("endpoint not found")
 	}
 	e, err := st.get(ctx, strings.TrimSpace(in.ID))
 	if err != nil {
@@ -428,9 +442,12 @@ func (o ops) deleteEndpoint(ctx context.Context, in *endpointRef) (*cloud.Unit, 
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
+	st, ok, err := o.s.State.existingStoreFor(org)
 	if err != nil {
 		return nil, openFault(err)
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("endpoint not found")
 	}
 	ok, err := st.del(ctx, strings.TrimSpace(in.ID))
 	if err != nil {
@@ -455,9 +472,12 @@ func (o ops) listDeliveries(ctx context.Context, in *listDeliveriesIn) (*deliver
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
+	st, ok, err := o.s.State.existingStoreFor(org)
 	if err != nil {
 		return nil, openFault(err)
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("endpoint not found")
 	}
 	id := strings.TrimSpace(in.ID)
 	if _, err := st.get(ctx, id); err != nil {
@@ -484,9 +504,12 @@ func (o ops) testEndpoint(ctx context.Context, in *endpointRef) (*testResult, er
 	if err != nil {
 		return nil, err
 	}
-	st, err := o.s.State.storeFor(org)
+	st, ok, err := o.s.State.existingStoreFor(org)
 	if err != nil {
 		return nil, openFault(err)
+	}
+	if !ok {
+		return nil, zip.ErrNotFound("endpoint not found")
 	}
 	e, err := st.get(ctx, strings.TrimSpace(in.ID))
 	if err != nil {

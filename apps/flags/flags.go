@@ -143,6 +143,20 @@ func (c *Client) storeFor(org, project string) (*Store, error) {
 	return c.open(org, project)
 }
 
+func (c *Client) storeIfExists(org, project string) (*Store, bool, error) {
+	if org == principal.Reserved {
+		return nil, false, zip.ErrForbidden("flags: the org " + principal.Reserved + " is the deployment's own")
+	}
+	if !c.configured() {
+		return nil, false, fmt.Errorf("flags: engine not configured")
+	}
+	ns, err := principal.OrgNamespace(org, project)
+	if err != nil {
+		return nil, false, err
+	}
+	return c.stores.ForExisting(ns)
+}
+
 // platform is the reserved store the platform switches live in.
 func (c *Client) platform() (*Store, error) { return c.open(principal.Reserved, principal.Reserved) }
 
@@ -174,9 +188,12 @@ func (c *Client) defined(org string) (bool, error) {
 // evaluation context. The definitions read is a local SQLite scan; the evaluation
 // is a pure in-memory function call.
 func (c *Client) evaluateProject(org, project string, ctx []byte) (json.RawMessage, error) {
-	st, err := c.storeFor(org, project)
+	st, ok, err := c.storeIfExists(org, project)
 	if err != nil {
 		return nil, err
+	}
+	if !ok {
+		return json.RawMessage(`{"featureFlags":{},"featureFlagPayloads":{},"errorsWhileComputingFlags":false}`), nil
 	}
 	return evaluate(st, ctx)
 }

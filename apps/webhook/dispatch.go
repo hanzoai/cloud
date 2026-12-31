@@ -202,6 +202,14 @@ func (d *dispatcher) storeFor(org string) (*store, error) {
 	return d.stores.For(ns)
 }
 
+func (d *dispatcher) existingStoreFor(org string) (*store, bool, error) {
+	ns, err := principal.OrgNamespace(org, "")
+	if err != nil {
+		return nil, false, err
+	}
+	return d.stores.ForExisting(ns)
+}
+
 // start brings the dispatcher up against the ONE platform bus. It never blocks and never
 // fails the mount: the connect + consume loop runs in the background and retries a down
 // bus forever, so the registry serves from the first moment either way.
@@ -345,10 +353,13 @@ func (d *dispatcher) handle(ctx context.Context, s streamSource, m *pubsub.Strea
 		})
 		return nil
 	}
-	st, err := d.storeFor(org)
+	st, ok, err := d.existingStoreFor(org)
 	if err != nil {
 		d.log.Warn("webhooks: open org store — will retry", "org", org, "err", err)
 		return err
+	}
+	if !ok {
+		return nil
 	}
 	eps, err := st.listActive(ctx)
 	if err != nil {

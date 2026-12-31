@@ -42,6 +42,7 @@ import (
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/env"
+	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/namespace"
 	ormpool "hanzo.ai/orm/pool"
 )
@@ -144,15 +145,15 @@ type server struct {
 	cfg     *pgx.ConnConfig
 	zapOpts *sqlzap.Options
 	admin   *sql.DB              // provisioning, leases and registry reads; idle-closing like every pool here
-	shared *ormpool.ManagedPool // ONE bounded shared pool for all tenant/subsystem stores on this server
-	made   sync.Map             // schema -> struct{}: provisioned by this process, so the round trip is paid once
-	moved  sync.Map             // schema -> struct{}: registered as moved, which never reverses while this process lives
-	inMove sync.Map             // schema -> struct{}: moving in this process right now
-	mover  chan struct{}        // 1-slot gate: at most one move runs in this process at a time
-	locks  lockPool
-	broker brokerState
-	roles  roleState
-	remote bool // reached through the host's session: no pool of its own
+	shared  *ormpool.ManagedPool // ONE bounded shared pool for all tenant/subsystem stores on this server
+	made    sync.Map             // schema -> struct{}: provisioned by this process, so the round trip is paid once
+	moved   sync.Map             // schema -> struct{}: registered as moved, which never reverses while this process lives
+	inMove  sync.Map             // schema -> struct{}: moving in this process right now
+	mover   chan struct{}        // 1-slot gate: at most one move runs in this process at a time
+	locks   lockPool
+	broker  brokerState
+	roles   roleState
+	remote  bool // reached through the host's session: no pool of its own
 }
 
 // entry is what the process knows of one DSN: the server once it has been proven, or
@@ -591,7 +592,37 @@ func (s *server) locked(ctx context.Context, name string, fn func(*sql.Tx) error
 	return tx.Commit()
 }
 
+// schemaExists reports whether schema is already registered as moved in
+// public.cloud_schemas AND present in pg_catalog.pg_namespace.
+func (s *server) schemaExists(ctx context.Context, schema string) (bool, error) {
+	if _, ok := s.made.Load(schema); ok {
+		return true, nil
+	}
+	var one int
+	err := s.admin.QueryRowContext(ctx, `
+		SELECT 1
+		FROM `+registry+` cs
+		JOIN pg_catalog.pg_namespace n ON n.nspname = cs.schema
+		WHERE cs.schema = $1 AND cs.state = 'moved'`, schema).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	s.made.Store(schema, struct{}{})
+	s.moved.Store(schema, struct{}{})
+	return true, nil
+}
+
 // ensure makes the schema and its registry row, once per process.
+//
+// When dynamic per-tenant schema creation is forbidden (default in production
+// and CLOUD_STATELESS=true; see locus.DynamicSchemasDenied), already-existing
+// registered s_<hash> schemas remain accessible during consolidation while any
+// attempt to create a NEW per-tenant s_<hash> schema fails closed with
+// locus.ErrDynamicTenantSchemaForbidden before taking locks or touching
+// pg_namespace.
 func (s *server) ensure(schema string, ns namespace.Namespace, subsystem string) error {
 	if _, ok := s.made.Load(schema); ok {
 		return nil
@@ -599,6 +630,15 @@ func (s *server) ensure(schema string, ns namespace.Namespace, subsystem string)
 	ctx, cancel := context.WithTimeout(context.Background(), opTimeout)
 	defer cancel()
 	if s.remote {
+		if denyErr := locus.AllowDynamicSchemaCreate(ns); denyErr != nil {
+			exists, err := remoteExists(ns, subsystem)
+			if err != nil {
+				return err
+			}
+			if !exists {
+				return fmt.Errorf("%w: %s/%s (%s)", denyErr, ns, subsystem, schema)
+			}
+		}
 		got, err := remoteEnsure(ctx, ns, subsystem)
 		if err != nil {
 			return err
@@ -608,6 +648,16 @@ func (s *server) ensure(schema string, ns namespace.Namespace, subsystem string)
 		}
 		s.made.Store(schema, struct{}{})
 		return nil
+	}
+	exists, err := s.schemaExists(ctx, schema)
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	if denyErr := locus.AllowDynamicSchemaCreate(ns); denyErr != nil {
+		return fmt.Errorf("%w: %s/%s (%s)", denyErr, ns, subsystem, schema)
 	}
 	// schema is s_ and base32 from Schema, so it is a safe identifier to quote.
 	if err := s.locked(ctx, schema, func(tx *sql.Tx) error {

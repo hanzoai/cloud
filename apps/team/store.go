@@ -115,6 +115,16 @@ func (s *docStore) q(org, space string) (querier, error) {
 	return s.db(org, space)
 }
 
+// qExisting is q for reads and deletes: it returns (nil, false, nil) when the
+// (org, space) store does not exist yet instead of lazily creating an empty
+// s_<hash> PostgreSQL schema or SQLite file.
+func (s *docStore) qExisting(org, space string) (querier, bool, error) {
+	if h := s.held; h != nil && h.org == org && h.space == space {
+		return h.tx, true, nil
+	}
+	return s.dbExisting(org, space)
+}
+
 func newStore(dir string) *docStore {
 	return &docStore{spaces: &spaces{dir: dir, dbs: map[namespace.Namespace]*sql.DB{}}}
 }
@@ -196,6 +206,29 @@ func (s *docStore) db(org, space string) (*sql.DB, error) {
 	}
 	s.dbs[ns] = db
 	return db, nil
+}
+
+func (s *docStore) dbExisting(org, space string) (*sql.DB, bool, error) {
+	ns, err := principal.OrgNamespace(org, space)
+	if err != nil {
+		return nil, false, err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if db, ok := s.dbs[ns]; ok {
+		return db, true, nil
+	}
+	db, ok, err := locus.UseExisting(context.Background(), nil, ns, "docs", s.dir, func(db *sql.DB) (*sql.DB, error) {
+		if err := migrateDocs(db); err != nil {
+			return nil, err
+		}
+		return db, nil
+	})
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	s.dbs[ns] = db
+	return db, true, nil
 }
 
 // migrateDocs makes the docs table, in the one transaction Dialect.Migrate holds, so
@@ -281,8 +314,8 @@ func renameFacet(ctx context.Context, tx *sql.Tx) error {
 
 // get returns the stored JSON for a doc, or nil if absent.
 func (s *docStore) get(org, space, id string) (map[string]any, error) {
-	q, err := s.q(org, space)
-	if err != nil {
+	q, ok, err := s.qExisting(org, space)
+	if err != nil || !ok {
 		return nil, err
 	}
 	var raw string
@@ -333,8 +366,8 @@ func (s *docStore) put(org, space string, doc map[string]any) error {
 
 // del removes a doc by id.
 func (s *docStore) del(org, space, id string) error {
-	q, err := s.q(org, space)
-	if err != nil {
+	q, ok, err := s.qExisting(org, space)
+	if err != nil || !ok {
 		return err
 	}
 	_, err = q.ExecContext(context.Background(), `DELETE FROM docs WHERE id = $1`, id)
@@ -345,12 +378,12 @@ func (s *docStore) del(org, space, id string) error {
 // caller passes the descendant set of the queried class). Go-side matchQuery,
 // sort and limit run over these.
 func (s *docStore) byClasses(org, space string, classes []string) ([]map[string]any, error) {
-	q, err := s.q(org, space)
-	if err != nil {
-		return nil, err
-	}
 	if len(classes) == 0 {
 		return nil, nil
+	}
+	q, ok, err := s.qExisting(org, space)
+	if err != nil || !ok {
+		return nil, err
 	}
 	args := make([]any, len(classes))
 	for i, c := range classes {
@@ -379,8 +412,8 @@ func (s *docStore) byClasses(org, space string, classes []string) ([]map[string]
 // count returns how many docs the (org, space) holds — used to seed system
 // spaces exactly once.
 func (s *docStore) count(org, space string) (int, error) {
-	q, err := s.q(org, space)
-	if err != nil {
+	q, ok, err := s.qExisting(org, space)
+	if err != nil || !ok {
 		return 0, err
 	}
 	var n int

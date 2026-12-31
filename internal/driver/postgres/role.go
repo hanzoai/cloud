@@ -315,6 +315,15 @@ func (s *server) provisionRoleOnce(ctx context.Context, schema string) error {
 	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "role:"+schema); err != nil {
 		return err
 	}
+	if locus.DynamicSchemasDenied() && locus.IsDynamicTenantSchema(schema) {
+		var exists bool
+		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_catalog.pg_namespace WHERE nspname = $1)`, schema).Scan(&exists); err != nil {
+			return fmt.Errorf("check schema existence: %w", err)
+		}
+		if !exists {
+			return fmt.Errorf("%w: role provision refused for absent schema %s", locus.ErrDynamicTenantSchemaForbidden, schema)
+		}
+	}
 	if err := run(roleBefore(schema, role, verifier)); err != nil {
 		return err
 	}

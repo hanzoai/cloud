@@ -68,6 +68,13 @@ func Main() {
 		}
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "schema-audit" {
+		if err := runSchemaAudit(context.Background(), os.Args[2:]); err != nil {
+			fmt.Fprintln(os.Stderr, "cloud schema-audit:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	listen := flag.String("listen", env.ResolveHTTPListen(":8080"), "HTTP listen address")
 	// LOOPBACK, for the reason config.go states at ZAPListenAddr: this listener

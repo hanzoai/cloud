@@ -45,9 +45,15 @@ func Assign(org, project, key, subject string, personProps json.RawMessage) (Ass
 	if mounted == nil || !mounted.configured() {
 		return Assignment{}, fmt.Errorf("flags: assignment engine not configured")
 	}
-	st, err := mounted.storeFor(org, project)
+	st, ok, err := mounted.storeIfExists(org, project)
 	if err != nil {
 		return Assignment{}, err
+	}
+	if !ok {
+		if subject == "" {
+			return Assignment{}, fmt.Errorf("flags: assign needs a subject")
+		}
+		return Assignment{}, nil
 	}
 	return assign(st, key, subject, personProps)
 }
@@ -132,8 +138,8 @@ func PutDef(org, project, key string, definition json.RawMessage, actor string) 
 // exists. The experiments primitive composes it on decide to read the current
 // assignment flag before rewriting its variant weights.
 func GetDef(org, project, key string) (definition json.RawMessage, ok bool, err error) {
-	st, err := mounted.storeFor(org, project)
-	if err != nil {
+	st, exists, err := mounted.storeIfExists(org, project)
+	if err != nil || !exists {
 		return nil, false, err
 	}
 	row, found, err := st.Get(key)

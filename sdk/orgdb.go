@@ -433,6 +433,40 @@ func (c *OrgStore[T]) For(ns namespace.Namespace) (T, error) {
 	return st, err
 }
 
+// ForExisting returns the store for ns ONLY if it already exists (cached in
+// memory, on disk, registered on hanzo-sql, or held in the durable object
+// store). When no store exists for ns, it returns (zero, false, nil) without
+// creating a PostgreSQL schema, running DDL migrations, or minting a file.
+//
+// Read and probe handlers should call ForExisting instead of For so querying an
+// org that has never written to this subsystem never lazily creates empty
+// s_<hash> schemas or tables.
+func (c *OrgStore[T]) ForExisting(ns namespace.Namespace) (T, bool, error) {
+	var zero T
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return zero, false, fmt.Errorf("%w: %s/%s", ErrStoreClosed, ns, c.subsystem)
+	}
+	if st, ok := c.byNS[ns]; ok {
+		d := c.durables[ns]
+		if d == nil || !d.PendingPromotion() {
+			c.touch(ns)
+			c.mu.Unlock()
+			return st, true, nil
+		}
+	}
+	c.mu.Unlock()
+	if !c.Has(ns) {
+		return zero, false, nil
+	}
+	st, err := c.forNS(ns)
+	if err != nil {
+		return zero, false, err
+	}
+	return st, true, nil
+}
+
 // mark records that ns was asked for, and makes it pending on disk the first
 // time, so a restart still knows which orgs have work a sweep must see.
 //
