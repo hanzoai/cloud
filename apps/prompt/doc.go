@@ -8,12 +8,12 @@
 //
 // Surface (all org-scoped; the shape console's PromptsModule consumes):
 //
-//	GET    /v1/prompt            list current prompts for the org   -> {data:[PromptMeta]}
-//	POST   /v1/prompt            create or add-a-version            -> PromptDetail
-//	GET    /v1/prompt/metrics    real per-prompt stats              -> {data:[...]}
-//	GET    /v1/prompt/catalog    the embedded read-only starter set -> {data:[...]}
-//	GET    /v1/prompt/:name      prompt detail + version history    -> PromptDetail
-//	DELETE /v1/prompt/:name      delete a prompt (+ its versions)
+//	GET    /v1/ai/prompts            list current prompts for the org   -> {data:[PromptMeta]}
+//	POST   /v1/ai/prompts            create or add-a-version            -> PromptDetail
+//	GET    /v1/ai/prompts/metrics    real per-prompt stats              -> {data:[...]}
+//	GET    /v1/ai/prompts/catalog    the embedded read-only starter set -> {data:[...]}
+//	GET    /v1/ai/prompts/:name      prompt detail + version history    -> PromptDetail
+//	DELETE /v1/ai/prompts/:name      delete a prompt (+ its versions)
 //
 // The store is SQLite in cloud.DataDir() (Base/SQLite-only mandate); it holds only
 // template text + taxonomy, never a secret.

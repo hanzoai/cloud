@@ -242,7 +242,6 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// What is in flight, counted ahead of every mount, so the drain below waits
 	// for running handlers and not for the streams clients hold open.
 	app.Use(zip.H(inflight.Count))
-
 	// A retired address answers 410 in a child too.
 	app.Use(zip.H(manifest.Retire))
 

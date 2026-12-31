@@ -802,16 +802,16 @@ func TestAnAcknowledgedOverrideIsDurable(t *testing.T) {
 // /v1/risk/datasets and this app on /v1/reference, all in the same process —
 // so a middleware installed at that parent by this app would run inside three other
 // planes' request paths, decided by nothing but mount order. The neighbour probed
-// below is /v1/ml/models, a different product entirely: the assertion is that this
+// below is /v1/ai/models, a different product entirely: the assertion is that this
 // app's middleware runs on ITS OWN leaf and on no other address, foreign or sibling.
 func TestThisAppOwnsOnlyItsOwnLeaf(t *testing.T) {
 	app := mount(t)
 	var sawPrincipal bool
-	app.Fiber().Get("/v1/ml/models", func(c fiber.Ctx) error {
+	app.Fiber().Get("/v1/ai/models", func(c fiber.Ctx) error {
 		_, sawPrincipal = principal.OrgFrom(c.Context())
 		return c.SendString("neighbour")
 	})
-	rq := httptest.NewRequest(http.MethodGet, "/v1/ml/models", nil)
+	rq := httptest.NewRequest(http.MethodGet, "/v1/ai/models", nil)
 	rq.Header.Set("X-Org-Id", "acme")
 	rq.Header.Set("X-User-Id", "u_acme")
 	resp, err := app.Test(rq, zip.TestConfig{Timeout: testTimeout, FailOnTimeout: true})

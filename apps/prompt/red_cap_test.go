@@ -17,7 +17,7 @@ func TestRed_PromptContentCapped(t *testing.T) {
 
 		// A 2 MiB prompt is now REJECTED (400), not persisted.
 		big := strings.Repeat("A", 2*1024*1024)
-		if code, _ := do(t, app, http.MethodPost, "/v1/prompt", "acme",
+		if code, _ := do(t, app, http.MethodPost, "/v1/ai/prompts", "acme",
 			map[string]any{"name": "bloat", "prompt": big}); code != http.StatusBadRequest {
 			t.Fatalf("2MB prompt want 400 (capped), got %d", code)
 		}
@@ -26,12 +26,12 @@ func TestRed_PromptContentCapped(t *testing.T) {
 		// stays small — history is metadata-only, content is not re-emitted per version.
 		small := strings.Repeat("A", 4096)
 		for i := range 30 {
-			if code, _ := do(t, app, http.MethodPost, "/v1/prompt", "acme",
+			if code, _ := do(t, app, http.MethodPost, "/v1/ai/prompts", "acme",
 				map[string]any{"name": "ok", "prompt": small}); code != http.StatusCreated {
 				t.Fatalf("version %d create want 201, got %d", i, code)
 			}
 		}
-		code, body := do(t, app, http.MethodGet, "/v1/prompt/ok", "acme", nil)
+		code, body := do(t, app, http.MethodGet, "/v1/ai/prompts/ok", "acme", nil)
 		if code != http.StatusOK {
 			t.Fatalf("detail want 200, got %d", code)
 		}

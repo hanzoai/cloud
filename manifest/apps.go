@@ -255,7 +255,7 @@ var Apps = []App{
 	{Name: "platform", Prefixes: []string{"/v1/platform", "/v1/build", "/v1/serve", "/v1/admin/platform"}, Eager: true, Embedded: true},
 	// Lazy (Embedded in-process): plane activity accounting keeps external site-edge and console instances warm without eager pinning.
 	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Embedded: true},
-	{Name: "prompt", Prefixes: []string{"/v1/prompt"}, Embedded: true, Lazy: true},
+	{Name: "prompt", Prefixes: []string{"/v1/ai/prompts"}, Embedded: true, Lazy: true},
 	// The coding endpoint answers at /v1/agent/coding. A coding run IS an agent run:
 	// the engine is in this process because it needs the live session store the
 	// run streams into, the durable workflow engine and the in-memory mailbox a routed
@@ -305,12 +305,10 @@ var Apps = []App{
 	{Name: "content", Prefixes: []string{"/v1/content"}, Embedded: true, Lazy: true},
 	// Eager: runs persistent webhooks-dispatch JetStream consumer with no HTTP wake trigger.
 	{Name: "webhook", Prefixes: []string{"/v1/webhook"}, Eager: true, Embedded: true},
-	{Name: "ml", Prefixes: []string{"/v1/ml/health", "/v1/ml/models"}, Embedded: true, Lazy: true},
+	{Name: "ml", Prefixes: []string{"/v1/ai/models", "/v1/ai/serving"}, Embedded: true, Lazy: true},
 	// risk owns /v1/risk OUTRIGHT — the per-organisation model plane that decides
-	// AND learns. It shares no prefix with the row above: `ml` is model SERVING
-	// (InferenceServices, predict) and it is live with customers on it, so the two
-	// products are two names. This row used to list /v1/ml leaves, which would have
-	// made /v1/ml/models mean "models you serve" and "models that learn" at once.
+	// AND learns. It shares no prefix with the row above: `ml` is model serving
+	// (InferenceServices, predict) at /v1/ai/models.
 	//
 	// One row and not two, and that is the sharpest structural fact here: the model
 	// is IN-PROCESS MUTABLE STATE (per-tenant mass counters). A row is a BINARY, so
@@ -602,7 +600,7 @@ var Apps = []App{
 	//
 	// Lazy (Embedded in-process): shares the embedded durable tasks engine (tasks-workflow); active jobs pin external runs until completion.
 	{Name: "auto", Prefixes: []string{"/v1/auto", "/v1/autopilot", "/v1/inbox"}, Embedded: true},
-	{Name: "engine", Prefixes: []string{"/v1/engine"}, Embedded: true, Lazy: true},
+	{Name: "engine", Prefixes: []string{"/v1/ai/engine"}, Embedded: true, Lazy: true},
 	// Embedded OCI Distribution v2 (/v2) and multi-ecosystem package registry
 	// (/v1/pkg, /v1/packages, /-, /go, /cargo, /pypi, /generic) share the registry
 	// capability alongside its typed /v1/registry control plane.

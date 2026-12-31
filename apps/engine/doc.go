@@ -2,7 +2,7 @@
 // and the GPUs under it.
 //
 // It is the serving runtime behind Hanzo's models — what it serves and what it
-// runs on, read through /v1/engine.
+// runs on, read through /v1/ai/engine.
 //
 // PRODUCT-REPO MODEL. The product lives in github.com/hanzoai/engine (Rust —
 // the LLM inference engine: `hanzo-engine serve`, the OpenAI- and Anthropic-
@@ -21,13 +21,13 @@
 // host's device inventory (the real GPUs under the runtime), and a
 // reachability lens. Cluster/job/Ray/pipeline
 // intent stays refused — those live on the cluster plane (/v1/compute/clusters,
-// /v1/ml) where they are real — and the ledger is a measured gate
+// /v1/ai/models) where they are real — and the ledger is a measured gate
 // (typed_wire_test.go intentRefused), not a comment.
 //
 // INFERENCE IS NOT HERE. The fleet's ONE inference endpoint is the OpenAI-
 // compatible /v1 surface (apps/ai + the zen claim), where requests are
 // metered and billed. This plane is the runtime's management lens; opening a
-// second, unmetered completion endpoint under /v1/engine would split billing, so
+// second, unmetered completion endpoint under /v1/ai/engine would split billing, so
 // it deliberately does not exist.
 //
 // MODEL LIFECYCLE, READ-ONLY. The engine deployment is one shared runtime with

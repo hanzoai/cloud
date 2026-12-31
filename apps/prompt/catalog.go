@@ -17,7 +17,7 @@ import (
 // hanzoai/prompts), vendored so the unified `cloud` binary ships it with no
 // external dependency. It is READ-ONLY reference content, NOT org data: an
 // org's own library stays honestly empty until a user explicitly imports a
-// starter (which is just a normal POST /v1/prompt). We never auto-populate a
+// starter (which is just a normal POST /v1/ai/prompts). We never auto-populate a
 // tenant's store — "honest by construction, no fakes".
 //
 //go:embed catalog.json
@@ -66,7 +66,7 @@ var starterCatalog = sync.OnceValues(func() ([]CatalogEntry, error) {
 // Catalog returns the read-only starter prompt library shipped with the binary —
 // reference content every tenant sees the same, NOT the caller's own prompts and
 // never mixed into them. An org's library stays honestly empty until someone
-// explicitly imports a starter, which is an ordinary POST /v1/prompt. Entries that
+// explicitly imports a starter, which is an ordinary POST /v1/ai/prompts. Entries that
 // would fail the create guards are dropped, so everything offered here can actually
 // be imported.
 func (o promptOps) catalog(_ context.Context, _ *cloud.Unit) (*catalogList, error) {

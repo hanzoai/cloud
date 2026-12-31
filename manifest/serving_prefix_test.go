@@ -19,66 +19,15 @@ import (
 	"testing"
 )
 
-// serving is the model-SERVING product: the prefix apps/ml answers, KServe
-// InferenceServices under it.
-//
-// It is named here because it is the one the fleet keeps mis-addressing INTO, and
-// for one reason: `ml` is the vague word. A plane that touches models at all reads
-// /v1/ml as the obvious home, and openapi.Product then publishes it as part of a
-// product it has nothing to do with.
-//
-// /v1/train is training (apps/train), a different product, and is not fenced here.
-var serving = []string{"/v1/ml"}
+// serving is the model-serving surface, KServe InferenceServices, which the ml
+// app alone answers.
+var serving = []string{"/v1/ai/models", "/v1/ai/serving"}
 
-// servingOwner is the ONE app those two prefixes belong to.
+// servingOwner is the ONE app those prefixes belong to.
 const servingOwner = "ml"
 
-// TestOnlyOneAppAnswersTheServingPrefixes is the gate for a mistake this
-// repository has recorded making THREE times.
-//
-// # Why the address decides the product
-//
-// openapi.Product takes an operation's product from the FIRST /v1 segment of its
-// path and nothing else, and a per-op tag cannot override it (openapi.Fold
-// assigns op.Tags from the router projection). So an address is a published
-// PRODUCT MEMBERSHIP: the fleet's tag list, the floor ratchet, the doc site's
-// headings, every generated SDK's namespace and the CLI's command tree are all
-// projections of that one segment. Choosing a path chooses a product, whether or
-// not the author meant to.
-//
-// # The three times
-//
-// apps/label addressed /v1/ml/labels, apps/reference addressed /v1/ml/reference,
-// and apps/datasets addressed /v1/ml/datasets. All three are the RISK product —
-// the labels a decision is adjudicated with, the lookup data it consults, and the
-// snapshot its model was fitted on — and all three were corrected to /v1/risk/*.
-// Each correction records the same finding in its own words: /v1/ml is a LIVE
-// product with customers on it, and a second product filed under it makes
-// /v1/ml/models mean two things at once. apps/datasets's own address_test.go says
-// the third time "stops being a recollection and becomes this gate", and it built
-// exactly that gate — for apps/datasets.
-//
-// A per-app gate cannot catch the fourth time, because the fourth time happens in
-// a fifth app that does not have one. This is the invariant stated once, on the
-// side that every app has to pass through: the ROUTING GRANT. A plane cannot
-// publish under /v1/ml without a manifest row that says so, so a row is the one
-// place the mistake is always visible.
-//
-// # What this refuses, and what it deliberately does not
-//
-// It refuses a SECOND OWNER, not a second app. Fourteen products in this fleet
-// are answered by more than one app (billing, catalog, finance, plans, platform,
-// search, usage, vector among them) and 27 apps publish into more than one
-// product, so neither "one app per product" nor "one product per app" is a fleet
-// invariant and asserting either here would be inventing a rule the fleet does
-// not keep. What holds — and what all three mistakes broke — is narrower and
-// true: the live serving prefixes have ONE owner, and a plane that is not the
-// serving plane belongs somewhere else.
-//
-// It also does not judge the NAME. `ml` being the vague word is why this keeps
-// happening, and renaming a prefix that customers call is a wire change with its
-// own cost; until that is worth paying, the ambiguity is fenced rather than
-// resolved.
+// TestOnlyOneAppAnswersTheServingPrefixes refuses a second app under the
+// serving prefixes.
 func TestOnlyOneAppAnswersTheServingPrefixes(t *testing.T) {
 	granted := 0
 	for _, a := range Apps {
@@ -91,15 +40,7 @@ func TestOnlyOneAppAnswersTheServingPrefixes(t *testing.T) {
 				if a.Name == servingOwner {
 					continue
 				}
-				t.Errorf("ROUTING GRANT: app %q claims %q, which is under the serving prefix %s.\n"+
-					"openapi.Product reads a product off the FIRST /v1 segment, so every operation this "+
-					"app publishes there joins the %s product — its tag list, its floor, its SDK "+
-					"namespace and its CLI command tree — and %s is LIVE with customers on it. That is "+
-					"one prefix answering two products, which apps/label, apps/reference and "+
-					"apps/datasets each did once and each corrected. Address the plane under the product "+
-					"it belongs to; if it genuinely is model serving, it belongs in app %q rather than "+
-					"beside it.",
-					a.Name, pre, s, strings.TrimPrefix(s, "/v1/"), s, servingOwner)
+				t.Errorf("app %q claims %q under %s, which only %q serves", a.Name, pre, s, servingOwner)
 			}
 		}
 	}
@@ -112,7 +53,7 @@ func TestOnlyOneAppAnswersTheServingPrefixes(t *testing.T) {
 	// (see TestInferenceSurfaceIsRoutable).
 	if granted == 0 {
 		t.Fatalf("no app claims anything under %v — either the serving plane lost its routing "+
-			"grant (nothing answers /v1/ml/models) or the prefix was renamed and this gate now "+
+			"grant (nothing answers /v1/ai/models) or the prefix was renamed and this gate now "+
 			"proves nothing", serving)
 	}
 	t.Logf("%d grants under %v, all held by %q", granted, serving, servingOwner)
@@ -123,14 +64,14 @@ func TestOnlyOneAppAnswersTheServingPrefixes(t *testing.T) {
 // when the owner itself disappears.
 //
 // The leaves are named individually rather than asserted as a count, because the
-// failure that matters is one address going unserved — GET /v1/ml/models
+// failure that matters is one address going unserved — GET /v1/ai/models
 // answering 404 with the pod Ready — and a count cannot say which one.
 func TestTheServingOwnerStillClaimsItsOwnLeaves(t *testing.T) {
 	for _, p := range []string{
-		"/v1/ml/models",
-		"/v1/ml/models/x",
-		"/v1/ml/models/x/predict",
-		"/v1/ml/health",
+		"/v1/ai/models",
+		"/v1/ai/models/x",
+		"/v1/ai/models/x/predict",
+		"/v1/ai/serving/health",
 	} {
 		if !claims(servingOwner, p) {
 			t.Errorf("app %q does not claim %s — the address is published in the fleet document and "+

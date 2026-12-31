@@ -224,9 +224,19 @@ var serviceAliases = map[string]string{
 	"security": "security.scan", // clients/security provider "security.scan"
 }
 
+// servicePlanes labels the planes under /v1/ai by the app that serves them, so a
+// spend cap or rate limit on that label binds there.
+var servicePlanes = map[string]string{
+	"/v1/ai/engine":  "engine",
+	"/v1/ai/models":  "compute",
+	"/v1/ai/prompts": "prompt",
+	"/v1/ai/serving": "compute",
+}
+
 // canonicalService derives the SERVER-SIDE service label for a request from its
 // route: the subsystem segment after /v1 (e.g. "/v1/ai/chat" -> "ai"), mapped
-// through serviceAliases to the canonical provider label. It is the scope's
+// through serviceAliases to the canonical provider label. A plane addressed inside
+// another capability keeps its own label (servicePlanes). It is the scope's
 // service axis — from the route, NEVER a client field, so a caller can never spoof
 // another service's cap. Empty for non-/v1 paths.
 //
@@ -239,6 +249,11 @@ var serviceAliases = map[string]string{
 // against it: a scope key must name the route, and the route is what the router
 // says it is.
 func canonicalService(path string) string {
+	for prefix, label := range servicePlanes {
+		if cloud.PathUnder(path, prefix) {
+			return label
+		}
+	}
 	p := strings.TrimPrefix(cloud.RoutePath(path), "/")
 	parts := strings.SplitN(p, "/", 3)
 	if len(parts) < 2 || parts[0] != "v1" {

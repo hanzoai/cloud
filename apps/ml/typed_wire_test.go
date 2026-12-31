@@ -39,17 +39,17 @@ var untypedByDesign = map[string]string{
 	// map[string]any every number becomes a float64, so `{"replicas":1000000}`
 	// re-marshals as 1e+06 and patches a float over an integer field. The
 	// empty-body 400 is also checked on the raw bytes, before any parse.
-	"PATCH /v1/ml/models/{name}": "an opaque RFC 7386 merge patch relayed VERBATIM to the Kubernetes API — " +
+	"PATCH /v1/ai/models/{name}": "an opaque RFC 7386 merge patch relayed VERBATIM to the Kubernetes API — " +
 		"a typed In would decode and re-encode it, and re-encoding a merge patch changes what it means " +
 		"(an integer round-trips through float64).",
 
 	// A verbatim proxy of the kserve v2 data plane.
-	"POST /v1/ml/models/{name}/predict": "the predictor's own status code, body bytes and Content-Type are " +
+	"POST /v1/ai/models/{name}/predict": "the predictor's own status code, body bytes and Content-Type are " +
 		"returned unchanged (c.Bytes(resp.StatusCode, rb)) so a model-side error surfaces honestly — a typed " +
 		"Out is one JSON shape at one declared status and can carry none of the three.",
 
 	// The real probe.
-	"GET /v1/ml/health": healthWire,
+	"GET /v1/ai/serving/health": healthWire,
 }
 
 const healthWire = "a REAL probe: 503 carries the degraded REPORT as its body " +
@@ -143,7 +143,7 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 		sort.Strings(untyped)
 		t.Errorf("operation(s) with no registry entry and no reason: %s\n"+
 			"A route that is not a typed op has no schema, no prose, no MCP tool, no CLI command and no SDK "+
-			"method. Convert it (zip.Get/Post/... on the /v1/ml group), or add it to "+
+			"method. Convert it (zip.Get/Post/... on the /v1/ai group), or add it to "+
 			"untypedByDesign with the reason typing it would move the wire.", strings.Join(untyped, ", "))
 	}
 	// The reasons must describe operations that exist, or the list is stale prose.
@@ -255,9 +255,9 @@ func TestTypedReadsRefuseAnUnvalidatedPrincipal(t *testing.T) {
 	// fail-closed 503 standing in front of it.
 	app := wireApp(t, dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(), listKinds()))
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodGet, "/v1/ml/models"},
-		{http.MethodGet, "/v1/ml/models/m1"},
-		{http.MethodDelete, "/v1/ml/models/m1"},
+		{http.MethodGet, "/v1/ai/models"},
+		{http.MethodGet, "/v1/ai/models/m1"},
+		{http.MethodDelete, "/v1/ai/models/m1"},
 	} {
 		// An X-Org-Id with no X-User-Id is exactly the forged-header case: the
 		// header survived ingress but no credential minted it.
@@ -273,9 +273,9 @@ func TestTypedReadsRefuseAnUnvalidatedPrincipal(t *testing.T) {
 // pins that ORDER, which is the part a reordering would silently move.
 func TestTypedReadsFailClosedWithoutKubernetes(t *testing.T) {
 	app := wireApp(t, nil) // no client resolved — the posture Mount logs and carries
-	code, body := req(t, app, http.MethodGet, "/v1/ml/models", "acme", "u_acme")
+	code, body := req(t, app, http.MethodGet, "/v1/ai/models", "acme", "u_acme")
 	if code != http.StatusServiceUnavailable {
-		t.Fatalf("GET /v1/ml/models = %d %s, want 503 with no kubernetes client", code, body)
+		t.Fatalf("GET /v1/ai/models = %d %s, want 503 with no kubernetes client", code, body)
 	}
 	// A refusal is an RFC 9457 problem document, so the sentence is `detail`.
 	var e struct {

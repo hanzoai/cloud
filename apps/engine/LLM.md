@@ -1,4 +1,4 @@
-# apps/engine — Hanzo Engine on /v1/engine (typed passthrough to the serving runtime)
+# apps/engine — Hanzo Engine on /v1/ai/engine (typed passthrough to the serving runtime)
 
 Hanzo Engine is the inference runtime product: github.com/hanzoai/engine, the
 Rust LLM engine (`hanzo-engine serve` — the OpenAI- and Anthropic-compatible server,
@@ -15,10 +15,10 @@ serving a real model on this box) before it shipped.
 
 | op | upstream call |
 |---|---|
-| GET /v1/engine/status | /health + build.git_revision from /v1/system/info (honest reachability lens) |
-| GET /v1/engine/models | GET /v1/models (the server's model table, load status included) |
-| GET /v1/engine/model?model= | POST /v1/models/status (a READ on this plane; the id rides our query, the upstream body) |
-| GET /v1/engine/system | GET /v1/system/info (OS/CPU/memory/accelerator inventory + build capabilities) |
+| GET /v1/ai/engine/status | /health + build.git_revision from /v1/system/info (honest reachability lens) |
+| GET /v1/ai/engine/models | GET /v1/models (the server's model table, load status included) |
+| GET /v1/ai/engine/model?model= | POST /v1/models/status (a READ on this plane; the id rides our query, the upstream body) |
+| GET /v1/ai/engine/system | GET /v1/system/info (OS/CPU/memory/accelerator inventory + build capabilities) |
 
 Responses relay the product's own payloads VERBATIM (`engineResult`, a
 RawMessage relay — the flowResult pattern): a model list is the server's
@@ -33,7 +33,7 @@ so the one-model op addresses by QUERY, never a path segment.
 
 The fleet's ONE inference endpoint is the OpenAI-compatible /v1 surface (apps/ai
 + the zen claim), where requests are metered and billed. A second completion
-endpoint under /v1/engine would split billing, so it deliberately does not exist —
+endpoint under /v1/ai/engine would split billing, so it deliberately does not exist —
 the ledger pins it.
 
 ## Tenancy
@@ -82,9 +82,9 @@ family 404s on the live router and is absent from the document):
 - ray — no Ray operator backs the fleet; the engine is a single process.
 - pipelines — no backend; the engine executes inference, not DAGs.
 - gpus — fleet-wide inventory needs the cluster plane; the engine's own host
-  devices are served at /v1/engine/system.
-- serve/endpoints — /v1/ml/models (kserve InferenceService) owns serving-
-  endpoint CRUD; the engine's own table is the /v1/engine/models lens.
+  devices are served at /v1/ai/engine/system.
+- serve/endpoints — /v1/ai/models (kserve InferenceService) owns serving-
+  endpoint CRUD; the engine's own table is the /v1/ai/engine/models lens.
 - models/unload (+reload/tune/re_isq), system/doctor, chat — real upstream
   surface refused here: shared-runtime mutations, load diagnostics on shared
   capacity, and a second unmetered inference endpoint. See the ledger prose.

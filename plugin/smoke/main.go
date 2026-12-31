@@ -81,7 +81,7 @@ var probes = []probe{
 	{"traffic-globe", http.MethodGet, "/v1/ai/traffic/globe", classPublic},
 	{"models", http.MethodGet, "/v1/models", classPublic},
 	{"templates", http.MethodGet, "/v1/template", classPublic},
-	{"prompts-catalog", http.MethodGet, "/v1/prompt/catalog", classPublic},
+	{"prompts-catalog", http.MethodGet, "/v1/ai/prompts/catalog", classPublic},
 	{"health", http.MethodGet, "/v1/health", classHealth},
 	{"kms-health", http.MethodGet, "/v1/kms/health", classPublic},
 	{"deploy-health", http.MethodGet, "/v1/deploy/health", classPublic},

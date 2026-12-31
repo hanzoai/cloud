@@ -1,7 +1,7 @@
 package ml
 
 // Integration tests proving the per-org billing gate is wired into the compute
-// create path (POST /v1/ml/models): an unfunded org cannot run free GPU compute
+// create path (POST /v1/ai/models): an unfunded org cannot run free GPU compute
 // (402 before any k8s object is created), and a funded org is charged on its OWN
 // org ledger. The metering client's default org is "hanzo", so "billed acme"
 // also proves the caller org — not the default — is charged.
@@ -74,9 +74,9 @@ func postModel(t *testing.T, s *cloud.Service[state], org string) *http.Response
 	// would be asserting the wrong body.
 	app.Use(cloud.Bridge())
 	app.Use(cloud.DenyEnvelope())
-	app.Post("/v1/ml/models", ops{s: s}.createModel, zip.WithStatus(http.StatusCreated))
+	app.Post("/v1/ai/models", ops{s: s}.createModel, zip.WithStatus(http.StatusCreated))
 	body := `{"name":"model1","spec":{"predictor":{"model":{"modelFormat":{"name":"sklearn"}}}}}`
-	req, _ := http.NewRequest("POST", "/v1/ml/models", strings.NewReader(body))
+	req, _ := http.NewRequest("POST", "/v1/ai/models", strings.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	if org != "" {
 		req.Header.Set("X-Org-Id", org)

@@ -32,6 +32,7 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"sort"
@@ -1751,6 +1752,25 @@ var allowedPlatformPrefixes = []string{
 	"/v1/inbox",
 }
 
+// deniedPlatformPrefixes are planes under an allowed prefix that a flow may not
+// call: model serving and the shared engine.
+var deniedPlatformPrefixes = []string{"/v1/ai/engine", "/v1/ai/models", "/v1/ai/serving"}
+
+// deniedPlatformPath reports whether p, decoded and cleaned as a router may read
+// it, is under a denied prefix.
+func deniedPlatformPath(p string) bool {
+	if decoded, err := url.PathUnescape(p); err == nil {
+		p = decoded
+	}
+	p = strings.ToLower(path.Clean(p))
+	for _, prefix := range deniedPlatformPrefixes {
+		if p == prefix || strings.HasPrefix(p, prefix+"/") {
+			return true
+		}
+	}
+	return false
+}
+
 func validatePlatformPath(raw string) (string, error) {
 	p := strings.TrimSpace(raw)
 	if p == manifest.MCPPath {
@@ -1764,8 +1784,11 @@ func validatePlatformPath(raw string) (string, error) {
 		return "", fmt.Errorf("invalid platform endpoint %q", p)
 	}
 	pathOnly := p
-	if idx := strings.IndexByte(pathOnly, '?'); idx >= 0 {
+	if idx := strings.IndexAny(pathOnly, "?#"); idx >= 0 {
 		pathOnly = pathOnly[:idx]
+	}
+	if deniedPlatformPath(pathOnly) {
+		return "", fmt.Errorf("platform endpoint %q is not an action plane", pathOnly)
 	}
 	for _, prefix := range allowedPlatformPrefixes {
 		if pathOnly == prefix || strings.HasPrefix(pathOnly, prefix+"/") {

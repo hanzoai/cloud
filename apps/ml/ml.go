@@ -123,7 +123,7 @@ type state struct {
 	holders nsHolders
 }
 
-// Mount wires the /v1/ml/* surface onto app per HIP-0106. The
+// Mount wires the /v1/ai/models surface onto app per HIP-0106. The
 // "compute"-product meter, the k8s client bring-up and the shared fleet registry
 // make this a direct construction (cloud.NewBase), not cloud.Use.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -174,7 +174,7 @@ func mount(s *cloud.Service[state], app cloud.Router) {
 	// list.
 	o := ops{s: s}
 
-	gml := app.Group("/v1/ml")
+	gml := app.Group("/v1/ai")
 	// Models (kserve InferenceService).
 	gml.Get("/models", o.listModels)
 	gml.Post("/models", o.createModel, zip.WithStatus(http.StatusCreated))
@@ -196,7 +196,7 @@ func mount(s *cloud.Service[state], app cloud.Router) {
 	// (status/k8s/error/crds + the serving plane's runtime count), which is the
 	// point of a real probe. A typed op can only reach a non-2xx by returning an
 	// error, and zip renders that as its own envelope, dropping the report.
-	gml.Raw(http.MethodGet, "/health", health(s, "ml", runtimeGVR, isvcGVR))
+	gml.Raw(http.MethodGet, "/serving/health", health(s, "ml", runtimeGVR, isvcGVR))
 }
 
 // The prose for the four routes above that are untyped BY DESIGN. Their reasons
@@ -206,7 +206,7 @@ func mount(s *cloud.Service[state], app cloud.Router) {
 // wire facts they belong to.
 func init() {
 	// --- create: the one that carries the in-band billing denial ---
-	spec.Describe("/v1/ml/models", http.MethodPost,
+	spec.Describe("/v1/ai/models", http.MethodPost,
 		"Deploy an inference model",
 		"Deploys a model into the caller's own tenant namespace and answers the created "+
 			"resource, 201. The spec is the kserve InferenceService spec, relayed as given, so "+
@@ -225,7 +225,7 @@ func init() {
 			"be a DNS-1123 label; a name already taken in the tenant's namespace is a 409.")
 
 	// --- the verbatim merge patch ---
-	spec.Describe("/v1/ml/models/:name", http.MethodPatch,
+	spec.Describe("/v1/ai/models/:name", http.MethodPatch,
 		"Change a deployed model in place",
 		"Applies a JSON merge patch to one of the caller org's deployed models and answers "+
 			"the updated resource — the way to change a model's image, replica count or "+
@@ -241,7 +241,7 @@ func init() {
 			"back 422 with its reason rather than being silently dropped.")
 
 	// --- the inference proxy ---
-	spec.Describe("/v1/ml/models/:name/predict", http.MethodPost,
+	spec.Describe("/v1/ai/models/:name/predict", http.MethodPost,
 		"Run inference against one of your deployed models",
 		"Sends the request body to the named model's predictor and answers the predictor's "+
 			"reply — its status code, its body bytes and its Content-Type, all unchanged. This "+
@@ -259,7 +259,7 @@ func init() {
 			"a fixed ceiling.")
 
 	// --- the real probe ---
-	spec.Describe("/v1/ml/health", http.MethodGet,
+	spec.Describe("/v1/ai/serving/health", http.MethodGet,
 		"Whether model serving can actually work right now",
 		"Reports whether the model-serving plane is genuinely usable: that the Kubernetes "+
 			"API answers, that the InferenceService CRD is actually served by this cluster, "+

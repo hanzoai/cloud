@@ -151,6 +151,10 @@ func DispatchPoAIReceipt(ctx context.Context, rec ComputeOpReceipt) {
 	enqueuePoAIReceipt(ctx, sink, rec)
 }
 
+// poaiQuietPrefixes are planes under /v1/ai whose reads compute nothing. Their
+// writes are receipted by the rule above the prefix lists.
+var poaiQuietPrefixes = []string{"/v1/ai/engine", "/v1/ai/models", "/v1/ai/prompts", "/v1/ai/serving"}
+
 // poaiComputePrefixes names compute/AI/network/device/settlement surfaces whose
 // succeeded ops emit PoAI compute receipts even when downstream-metered.
 var poaiComputePrefixes = []string{
@@ -172,6 +176,11 @@ func isPoAIReceiptOp(op zip.Op) bool {
 	}
 	if DefaultPrice(op.Method, p) > 0 || Consumes(op.Method, p) {
 		return true
+	}
+	for _, prefix := range poaiQuietPrefixes {
+		if PathUnder(p, prefix) {
+			return false
+		}
 	}
 	for _, prefix := range poaiComputePrefixes {
 		if PathUnder(p, prefix) {

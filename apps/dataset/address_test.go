@@ -19,7 +19,7 @@ package dataset
 // The hazard is unchanged, and the new rule guards it from the other side. The
 // first cut of this plane addressed /v1/ml/datasets — five paths, seven
 // operations — beside the KServe model-SERVING plane's own four paths under
-// /v1/ml, which is live and has customers on it. One prefix, two products. Nothing
+// /v1/ai/models, which is live and has customers on it. One prefix, two products. Nothing
 // in the fleet said so: the floor ratchet read `ml: 7 -> 14` as growth, because it
 // refuses a shrink and only a shrink.
 //

@@ -1,6 +1,6 @@
 package ml
 
-// health_test.go holds ONE property: /v1/ml/health reports the serving plane's
+// health_test.go holds ONE property: /v1/ai/serving/health reports the serving plane's
 // CAPACITY, not only that its CRD is served.
 //
 // The property exists because kserve admits an InferenceService with no runtime to
@@ -51,7 +51,7 @@ func runtimeObj(name string) *unstructured.Unstructured {
 	return u
 }
 
-// probe reads /v1/ml/health against a cluster holding
+// probe reads /v1/ai/serving/health against a cluster holding
 // exactly the given objects, and returns the status code with the decoded report.
 func probe(t *testing.T, path string, objs ...runtime.Object) (int, map[string]any) {
 	t.Helper()
@@ -69,9 +69,9 @@ func probe(t *testing.T, path string, objs ...runtime.Object) (int, map[string]a
 // differently — and the count has to reach the report, since that number is what
 // an operator reads to see the purge went one runtime too far.
 func TestServingHealthReportsRuntimeCapacity(t *testing.T) {
-	code, rep := probe(t, "/v1/ml/health")
+	code, rep := probe(t, "/v1/ai/serving/health")
 	if code != http.StatusServiceUnavailable {
-		t.Fatalf("GET /v1/ml/health with zero serving runtimes = %d %v, want 503: an "+
+		t.Fatalf("GET /v1/ai/serving/health with zero serving runtimes = %d %v, want 503: an "+
 			"InferenceService admitted here never schedules", code, rep)
 	}
 	if rep["status"] != "degraded" {
@@ -81,9 +81,9 @@ func TestServingHealthReportsRuntimeCapacity(t *testing.T) {
 		t.Fatalf("zero-runtime report %v does not carry a readable count of 0", rep)
 	}
 
-	code, rep = probe(t, "/v1/ml/health", runtimeObj("kserve-mlserver"))
+	code, rep = probe(t, "/v1/ai/serving/health", runtimeObj("kserve-mlserver"))
 	if code != http.StatusOK {
-		t.Fatalf("GET /v1/ml/health with one serving runtime = %d %v, want 200", code, rep)
+		t.Fatalf("GET /v1/ai/serving/health with one serving runtime = %d %v, want 200", code, rep)
 	}
 	if rep["status"] != "ok" {
 		t.Fatalf("one-runtime report %v is not ok", rep)
@@ -106,9 +106,9 @@ func TestServingHealthSeparatesAnUnreadableRuntimeListFromAnEmptyOne(t *testing.
 			schema.GroupResource{Group: runtimeGVR.Group, Resource: runtimeGVR.Resource}, "",
 			errors.New(`clusterservingruntimes is forbidden: User "system:serviceaccount:hanzo:cloud" cannot list resource`))
 	})
-	code, body := req(t, wireApp(t, dyn), http.MethodGet, "/v1/ml/health", "", "")
+	code, body := req(t, wireApp(t, dyn), http.MethodGet, "/v1/ai/serving/health", "", "")
 	if code != http.StatusServiceUnavailable {
-		t.Fatalf("GET /v1/ml/health with an unreadable runtime list = %d %s, want 503", code, body)
+		t.Fatalf("GET /v1/ai/serving/health with an unreadable runtime list = %d %s, want 503", code, body)
 	}
 	var rep map[string]any
 	if err := json.Unmarshal(body, &rep); err != nil {

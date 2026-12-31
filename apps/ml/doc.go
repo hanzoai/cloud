@@ -1,6 +1,6 @@
 // Package ml is model serving: deploy a model behind an endpoint and call it.
 //
-// The /v1/ml/* routes are a thin, tenant-scoped bridge that turns ONE kserve
+// The /v1/ai/models routes are a thin, tenant-scoped bridge that turns ONE kserve
 // CustomResource into a small REST API. No ML logic is reimplemented here —
 // kserve owns reconciliation; this subsystem only translates REST <-> the
 // Kubernetes API and enforces tenant isolation.
@@ -9,9 +9,9 @@
 // user-facing model catalog lives in the hub, never here, so no upstream model
 // identity is ever introduced by this layer):
 //
-//	/v1/ml/models   InferenceService   serving.kserve.io/v1beta1
+//	/v1/ai/models   InferenceService   serving.kserve.io/v1beta1
 //
-// Plus one leaf surface: POST /v1/ml/models/{name}/predict proxies the request
+// Plus one leaf surface: POST /v1/ai/models/{name}/predict proxies the request
 // body to the model's kserve v2 data plane (/v2/models/{name}/infer at the
 // InferenceService's cluster-internal address).
 //

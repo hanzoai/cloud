@@ -2,7 +2,7 @@
 // fraud, who said so, and when they could first have said it.
 //
 // It closes the loop the model plane cannot close for itself. /v1/risk decides,
-// /v1/ml learns — and learning needs an answer key that arrives LATE, from
+// /v1/ai/models learns — and learning needs an answer key that arrives LATE, from
 // several places, sometimes in disagreement:
 //
 //	chargeoff   our own books writing a balance off

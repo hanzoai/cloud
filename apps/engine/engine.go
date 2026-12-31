@@ -75,7 +75,7 @@ var httpClient = &http.Client{
 // plane holds no store and runs no goroutine.
 type state struct{}
 
-// Mount wires /v1/engine/* onto app: a typed read lens over the engine
+// Mount wires /v1/ai/engine/* onto app: a typed read lens over the engine
 // deployment, resolved per request.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	return cloud.Use(app, deps, "engine",
@@ -96,7 +96,7 @@ type ops struct{ s *cloud.Service[state] }
 //
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
-// routes registers the served /v1/engine surface: typed ops, nothing
+// routes registers the served /v1/ai/engine surface: typed ops, nothing
 // untyped. Ops are declared on the GROUP, so each op's path is the group's
 // prefix composed with its leaf — the identity every projection (document,
 // MCP tool, CLI command, SDK method) keys on.
@@ -121,7 +121,7 @@ type ops struct{ s *cloud.Service[state] }
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := ops{s: s}
 
-	g := app.Group("/v1/engine")
+	g := app.Group("/v1/ai/engine")
 	g.Get("/replicas", o.replicas,
 		zip.WithOperationID("engineReplicas"),
 		zip.WithSummary("Read shared AI worker placement and health (SuperAdmin)"))

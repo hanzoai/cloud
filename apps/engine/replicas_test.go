@@ -40,7 +40,7 @@ func TestReplicaControlRequiresOperatorAndUsesNativeRouter(t *testing.T) {
 			if user == "" {
 				want = 401
 			}
-			status, _ := do(t, app, method, "/v1/engine/replicas", user, "acme", body)
+			status, _ := do(t, app, method, "/v1/ai/engine/replicas", user, "acme", body)
 			if status != want {
 				t.Fatalf("non-operator %s as %q = %d, want %d", method, user, status, want)
 			}
@@ -50,7 +50,7 @@ func TestReplicaControlRequiresOperatorAndUsesNativeRouter(t *testing.T) {
 		t.Fatal("unauthorized request reached worker management")
 	}
 	for _, method := range []string{http.MethodGet, http.MethodPut} {
-		req := httptest.NewRequest(method, "/v1/engine/replicas", strings.NewReader(body))
+		req := httptest.NewRequest(method, "/v1/ai/engine/replicas", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
 		req.Header.Set("X-User-Id", "operator")
 		req.Header.Set("X-Org-Id", "acme")
@@ -81,7 +81,7 @@ func TestReplicaControlRefusesMissingAndLegacyRouter(t *testing.T) {
 		status int
 	}{{"", 503}, {srv.URL, 502}} {
 		t.Setenv("ENGINE_ROUTER_UPSTREAM", tc.url)
-		req := httptest.NewRequest(http.MethodGet, "/v1/engine/replicas", nil)
+		req := httptest.NewRequest(http.MethodGet, "/v1/ai/engine/replicas", nil)
 		req.Header.Set("X-User-Id", "operator")
 		req.Header.Set("X-User-IsAdmin", "true")
 		resp, err := app.Test(req, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})

@@ -19,11 +19,11 @@ import (
 )
 
 // nameRE constrains a prompt name to a safe identifier. The name is the
-// org-unique handle AND the URL path segment (/v1/prompt/:name), so this is
+// org-unique handle AND the URL path segment (/v1/ai/prompts/:name), so this is
 // the injection/traversal guard at the boundary.
 var nameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
-// reserved names would collide with static sub-routes under /v1/prompt.
+// reserved names would collide with static sub-routes under /v1/ai/prompts.
 var reserved = map[string]bool{"metrics": true, "new": true, "catalog": true}
 
 const (
@@ -68,7 +68,7 @@ var mounted *cloud.Service[state]
 // numbers + taxonomy + last-updated.
 type promptMeta struct {
 	// Name is the prompt's org-unique handle and the URL segment it is fetched by:
-	// GET /v1/prompt/<name>.
+	// GET /v1/ai/prompts/<name>.
 	Name string `json:"name"`
 	// Type labels the template's kind, "text" unless the creator said otherwise. It
 	// is the CURRENT version's type; earlier versions may carry a different one.
@@ -202,10 +202,10 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 // to compose.
 //
 // The collection routes are the group's own address: an empty leaf declares
-// /v1/prompt, not /v1/prompt/.
+// /v1/ai/prompts, not /v1/ai/prompts/.
 func routes(app cloud.Router, s *cloud.Service[state]) {
 	o := promptOps{s: s}
-	g := app.Group("/v1/prompt")
+	g := app.Group("/v1/ai/prompts")
 	g.Get("", o.list)
 	g.Post("", o.create, zip.WithStatus(http.StatusCreated))
 	g.Get("/metrics", o.metrics)
@@ -242,7 +242,7 @@ type metricList struct {
 
 // catalogList is the read-only starter library.
 type catalogList struct {
-	// Data is every starter prompt, each importable as-is with POST /v1/prompt.
+	// Data is every starter prompt, each importable as-is with POST /v1/ai/prompts.
 	Data []CatalogEntry `json:"data"`
 }
 

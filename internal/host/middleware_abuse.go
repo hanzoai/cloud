@@ -106,7 +106,7 @@ const screenCentsEnv = "CLOUD_RISK_SCREEN_CENTS"
 //     (its own config lives behind them), and a gate that could refuse them could
 //     refuse its own metering.
 //
-// Deliberately NOT here: /v1/ml and /v1/aml. They are ordinary API surfaces
+// Deliberately NOT here: /v1/ai/models and /v1/aml. They are ordinary API surfaces
 // served by ordinary apps, and exempting a whole prefix family because the risk
 // product happens to own part of it would leave the compliance face and the model
 // plane unwatched. The gate calls the scorer as a Go function, not as a route

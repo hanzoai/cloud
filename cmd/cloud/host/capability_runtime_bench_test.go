@@ -200,7 +200,7 @@ func TestCapabilityRuntimeLifecycleAndPSSAudit(t *testing.T) {
 	// forged X-Org-Id / X-User-Id headers MUST be stripped and refused (401/403).
 	for _, path := range []string{
 		"/v1/settings/pref",
-		"/v1/prompt",
+		"/v1/ai/prompts",
 		"/v1/entitlement/orgs/acme",
 		"/v1/compliance/records",
 		"/v1/devices",
@@ -317,7 +317,7 @@ func TestPerCapabilityIncrementalPSSAudit(t *testing.T) {
 		{
 			name: "prompt",
 			warmProbe: func(t *testing.T, app *zip.App) {
-				resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/prompt/catalog", nil))
+				resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/v1/ai/prompts/catalog", nil))
 				if err != nil {
 					t.Fatalf("warm prompt: %v", err)
 				}

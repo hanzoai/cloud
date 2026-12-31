@@ -2,14 +2,14 @@
 // VERSIONED, IMMUTABLE snapshot of one tenant's own event surface, and this is
 // where it is declared, materialised, described, exported and disposed of.
 //
-// THE ADDRESS IS THE PRODUCT, and that is why it is /v1/risk and not /v1/ml.
+// THE ADDRESS IS THE PRODUCT, and that is why it is /v1/risk and not /v1/ai/models.
 // openapi.Product reads an operation's product off the FIRST /v1 segment of its
 // path and nothing else, so an address is a published product membership: the
 // fleet's tag list, the floor ratchet, the doc headings, every generated SDK's
 // namespace and the CLI's command tree are projections of that one segment. The
 // rows here feed the RISK model, which learns in-process from the org's own
-// events; they are not served by KServe. /v1/ml is the model-SERVING plane
-// (apps/ml: InferenceServices, /v1/ml/models, /v1/ml/models/{name}/predict) — a
+// events; they are not served by KServe. /v1/ai/models is the model-SERVING plane
+// (apps/ml: InferenceServices, /v1/ai/models, /v1/ai/models/{name}/predict) — a
 // different live product with its own consumers — so publishing seven dataset
 // operations there filed them into it, and nothing in the fleet said so: the
 // floor ratchet read `ml: 7 -> 14` as growth, because it refuses a shrink and

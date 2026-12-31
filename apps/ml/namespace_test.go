@@ -66,7 +66,7 @@ func clusterOf(objs ...runtime.Object) *dynamicfake.FakeDynamicClient {
 // model names.
 func listAs(t *testing.T, app *zip.App, org, project string) (int, []string) {
 	t.Helper()
-	r := httptest.NewRequest(http.MethodGet, "/v1/ml/models", nil)
+	r := httptest.NewRequest(http.MethodGet, "/v1/ai/models", nil)
 	r.Header.Set("X-Org-Id", org)
 	r.Header.Set("X-User-Id", "u_"+org)
 	if project != "" {
@@ -243,7 +243,7 @@ func TestBindConfirmsALegacyHolderLive(t *testing.T) {
 	if code, got = listAs(t, app, "acme", "foo"); code != http.StatusOK || len(got) != 0 {
 		t.Fatalf("acme/foo lists %d %v after the move, want 200 []", code, got)
 	}
-	r := httptest.NewRequest(http.MethodDelete, "/v1/ml/models/theirs", nil)
+	r := httptest.NewRequest(http.MethodDelete, "/v1/ai/models/theirs", nil)
 	r.Header.Set("X-Org-Id", "acme")
 	r.Header.Set("X-User-Id", "u_acme")
 	r.Header.Set("X-Project-Id", "foo")

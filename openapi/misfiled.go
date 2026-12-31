@@ -129,6 +129,9 @@ func misfiled(path, app string) (string, bool) {
 	case app == "code" && (r == "/v1/lsp" || r == "/v1/review"):
 		// /v1/lsp and /v1/review are folded into code (Wave 3).
 		return r, false
+	case r == "/v1/ai" && (app == "engine" || app == "ml" || app == "prompt"):
+		// The engine, model-serving and prompt planes are addressed under ai.
+		return r, false
 	case app == "platform" && r == "/v1/serve":
 		// /v1/serve is the canonical language-agnostic project serve verb hosted alongside /v1/build inside platform.
 		return r, false

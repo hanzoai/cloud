@@ -92,7 +92,7 @@ func TestEveryTypedOpIsDescribed(t *testing.T) {
 
 // TestTheSurfaceIsTheDeclaredPrefix holds that this app answers on exactly one
 // address family and takes nothing that belongs to the ml app one prefix over —
-// the manifest routes /v1/reference here and /v1/ml/models and /v1/ml/health
+// the manifest routes /v1/reference here and /v1/ai/models and /v1/ai/serving/health
 // there, and zip refuses two owners for one path at compose time.
 func TestTheSurfaceIsTheDeclaredPrefix(t *testing.T) {
 	served, _ := surface(t)
@@ -102,7 +102,7 @@ func TestTheSurfaceIsTheDeclaredPrefix(t *testing.T) {
 			t.Errorf("%s is outside this app's declared prefix", key)
 		}
 	}
-	for _, foreign := range []string{"GET /v1/ml/models", "GET /v1/ml/health"} {
+	for _, foreign := range []string{"GET /v1/ai/models", "GET /v1/ai/serving/health"} {
 		if served[foreign] {
 			t.Errorf("this app serves %s, which belongs to the ml app", foreign)
 		}

@@ -1042,3 +1042,19 @@ func TestRunAgent_ExplicitPinnedModelDoesNotFallback(t *testing.T) {
 		t.Fatalf("models tried = %v, want only [anthropic/claude-opus-4-6]", seenModels)
 	}
 }
+
+// Model serving and the engine sit under an allowed prefix and stay refused,
+// however the path is spelled.
+func TestPlatformPathRefusesModelPlanes(t *testing.T) {
+	for _, p := range []string{
+		"/v1/ai/models", "/v1/ai/models/m1/predict", "/v1/ai/engine/replicas", "/v1/ai/serving/health",
+		"/v1/ai/models#x", "/v1/ai/models?x=1", "/v1/ai//models", "/v1/ai/./models", "/v1/ai/%6Dodels",
+	} {
+		if _, err := validatePlatformPath(p); err == nil {
+			t.Errorf("validatePlatformPath(%q) allowed", p)
+		}
+	}
+	if _, err := validatePlatformPath("/v1/ai/prompts"); err != nil {
+		t.Errorf("validatePlatformPath(/v1/ai/prompts): %v", err)
+	}
+}

@@ -13,7 +13,7 @@ prefix, `/v1/risk/reference`), preceding `risk`'s bare `/v1/risk`, so
 longest-prefix separates them and neither row moves. It addresses under the risk
 product for the same reason `label` does: `spec.Product` reads the product off
 the first `/v1` segment, and these six operations belong to the risk product and
-not to the KServe model-SERVING product on `/v1/ml`. Six operations, all typed.
+not to the KServe model-SERVING product on `/v1/ai/models`. Six operations, all typed.
 
 **The unit of version and freshness is the SOURCE, not the set.** A set is the
 union of its publishers, and each carries its own version, its own as-of and its

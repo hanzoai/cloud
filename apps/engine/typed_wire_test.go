@@ -42,24 +42,24 @@ import (
 
 // intentRefused is the CLOSED ledger of authored-intent families this plane
 // deliberately does NOT serve, keyed by a representative path from the
-// deleted spec (relative to /v1/engine), plus the product's own admin surface
+// deleted spec (relative to /v1/ai/engine), plus the product's own admin surface
 // that a shared runtime cannot expose per-org.
 var intentRefused = map[string]string{
 	// Cluster-manager surface the authored spec carried and this product (the
 	// hanzoai/engine serving runtime) has never served — each family lives on
 	// the cluster plane where it is real.
-	"/v1/engine/clusters":        "GPU cluster registration is the cluster plane: /v1/compute/clusters (apps/visor) merges managed clusters with the BYO fleet registry; the engine is the serving runtime, not a cluster manager",
-	"/v1/engine/jobs":            "fine-tuning is the hanzoai/ai broker at /v1/finetune/jobs; the engine runs no job queue",
-	"/v1/engine/ray/clusters":    "no Ray operator backs the fleet; the engine is a single-process runtime, not a Ray head",
-	"/v1/engine/pipelines":       "ML pipeline orchestration has no backend behind this product; the engine executes inference, not DAGs",
-	"/v1/engine/gpus":            "fleet-wide GPU inventory needs the cluster plane; the engine reports only its own host's devices, served at /v1/engine/system",
-	"/v1/engine/serve/endpoints": "serving-endpoint CRUD with autoscaling is /v1/ml/models (kserve InferenceService); the engine's own serve table is the /v1/engine/models lens",
+	"/v1/ai/engine/clusters":        "GPU cluster registration is the cluster plane: /v1/compute/clusters (apps/visor) merges managed clusters with the BYO fleet registry; the engine is the serving runtime, not a cluster manager",
+	"/v1/ai/engine/jobs":            "fine-tuning is the hanzoai/ai broker at /v1/finetune/jobs; the engine runs no job queue",
+	"/v1/ai/engine/ray/clusters":    "no Ray operator backs the fleet; the engine is a single-process runtime, not a Ray head",
+	"/v1/ai/engine/pipelines":       "ML pipeline orchestration has no backend behind this product; the engine executes inference, not DAGs",
+	"/v1/ai/engine/gpus":            "fleet-wide GPU inventory needs the cluster plane; the engine reports only its own host's devices, served at /v1/ai/engine/system",
+	"/v1/ai/engine/serve/endpoints": "serving-endpoint CRUD with autoscaling is /v1/ai/models (kserve InferenceService); the engine's own serve table is the /v1/ai/engine/models lens",
 	// Product surface that exists upstream but is refused HERE: the engine
 	// deployment is ONE shared runtime with no per-org primitive, so its
 	// mutations are platform operations, not tenant ops.
-	"/v1/engine/models/unload": "load/unload/reload/tune/requantize mutate the one shared runtime — an org-scoped route would hand each tenant every other tenant's availability; mutations wait for per-org engine instances",
-	"/v1/engine/system/doctor": "the doctor runs load diagnostics on shared serving capacity; an org-triggered benchmark is a denial lever, not a read",
-	"/v1/engine/chat":          "inference is the fleet's ONE metered endpoint — the OpenAI-compatible /v1 surface (apps/ai + the zen claim); a second completion endpoint here would split billing",
+	"/v1/ai/engine/models/unload": "load/unload/reload/tune/requantize mutate the one shared runtime — an org-scoped route would hand each tenant every other tenant's availability; mutations wait for per-org engine instances",
+	"/v1/ai/engine/system/doctor": "the doctor runs load diagnostics on shared serving capacity; an org-triggered benchmark is a denial lever, not a read",
+	"/v1/ai/engine/chat":          "inference is the fleet's ONE metered endpoint — the OpenAI-compatible /v1 surface (apps/ai + the zen claim); a second completion endpoint here would split billing",
 }
 
 // ── fake upstream: the measured engine wire ─────────────────────────────────
@@ -276,10 +276,10 @@ func TestIntentStaysRefused(t *testing.T) {
 func TestNoPrincipalIs403AndNoUpstreamByte(t *testing.T) {
 	app, f := harness(t)
 	for _, path := range []string{
-		"/v1/engine/status",
-		"/v1/engine/models",
-		"/v1/engine/model?model=" + fakeModel,
-		"/v1/engine/system",
+		"/v1/ai/engine/status",
+		"/v1/ai/engine/models",
+		"/v1/ai/engine/model?model=" + fakeModel,
+		"/v1/ai/engine/system",
 	} {
 		status, body := do(t, app, http.MethodGet, path, "", "victim", "")
 		if status != http.StatusUnauthorized {
@@ -303,10 +303,10 @@ func TestNoPrincipalIs403AndNoUpstreamByte(t *testing.T) {
 func TestOrgLessButValidatedIsServed(t *testing.T) {
 	app, _ := harness(t)
 	for _, path := range []string{
-		"/v1/engine/status",
-		"/v1/engine/models",
-		"/v1/engine/model?model=" + fakeModel,
-		"/v1/engine/system",
+		"/v1/ai/engine/status",
+		"/v1/ai/engine/models",
+		"/v1/ai/engine/model?model=" + fakeModel,
+		"/v1/ai/engine/system",
 	} {
 		status, body := do(t, app, http.MethodGet, path, "u1", "", "")
 		if status != http.StatusOK {
@@ -323,16 +323,16 @@ func TestOrgLessButValidatedIsServed(t *testing.T) {
 func TestModelsLensRelaysTheMeasuredWire(t *testing.T) {
 	app, f := harness(t)
 
-	status, body := do(t, app, http.MethodGet, "/v1/engine/models", "u1", "acme", "")
+	status, body := do(t, app, http.MethodGet, "/v1/ai/engine/models", "u1", "acme", "")
 	if status != http.StatusOK || !strings.Contains(body, `"object":"list"`) || !strings.Contains(body, `"status":"loaded"`) {
 		t.Fatalf("models = %d %s", status, body)
 	}
 
-	status, body = do(t, app, http.MethodGet, "/v1/engine/model?model="+fakeModel, "u1", "acme", "")
+	status, body = do(t, app, http.MethodGet, "/v1/ai/engine/model?model="+fakeModel, "u1", "acme", "")
 	if status != http.StatusOK || !strings.Contains(body, `"status":"loaded"`) {
 		t.Fatalf("model(loaded) = %d %s", status, body)
 	}
-	status, body = do(t, app, http.MethodGet, "/v1/engine/model?model=ghost", "u1", "acme", "")
+	status, body = do(t, app, http.MethodGet, "/v1/ai/engine/model?model=ghost", "u1", "acme", "")
 	if status != http.StatusOK || !strings.Contains(body, `"status":"not_found"`) {
 		t.Fatalf("model(unknown) = %d %s — the product's own not_found must relay", status, body)
 	}
@@ -355,7 +355,7 @@ func TestModelsLensRelaysTheMeasuredWire(t *testing.T) {
 // An empty model id is refused before any upstream byte.
 func TestModelRequiresAnId(t *testing.T) {
 	app, f := harness(t)
-	status, _ := do(t, app, http.MethodGet, "/v1/engine/model", "u1", "acme", "")
+	status, _ := do(t, app, http.MethodGet, "/v1/ai/engine/model", "u1", "acme", "")
 	if status != http.StatusBadRequest {
 		t.Fatalf("model without id = %d, want 400", status)
 	}
@@ -370,7 +370,7 @@ func TestModelRequiresAnId(t *testing.T) {
 // capability flags reach the caller exactly as the engine reports them.
 func TestSystemRelaysDeviceInventory(t *testing.T) {
 	app, _ := harness(t)
-	status, body := do(t, app, http.MethodGet, "/v1/engine/system", "u1", "acme", "")
+	status, body := do(t, app, http.MethodGet, "/v1/ai/engine/system", "u1", "acme", "")
 	if status != http.StatusOK {
 		t.Fatalf("system = %d %s", status, body)
 	}
@@ -399,7 +399,7 @@ func TestRelayIsVerbatim(t *testing.T) {
 // the credential never appears in a response body.
 func TestCredentialRidesUpstreamOnly(t *testing.T) {
 	app, f := harness(t)
-	status, body := do(t, app, http.MethodGet, "/v1/engine/models", "u1", "acme", "")
+	status, body := do(t, app, http.MethodGet, "/v1/ai/engine/models", "u1", "acme", "")
 	if status != http.StatusOK {
 		t.Fatalf("models = %d %s", status, body)
 	}
@@ -425,7 +425,7 @@ func TestUpstreamCredentialRefusalIs503(t *testing.T) {
 	f.mu.Lock()
 	f.deny = true
 	f.mu.Unlock()
-	status, body := do(t, app, http.MethodGet, "/v1/engine/models", "u1", "acme", "")
+	status, body := do(t, app, http.MethodGet, "/v1/ai/engine/models", "u1", "acme", "")
 	if status != http.StatusServiceUnavailable {
 		t.Fatalf("credential refusal surfaced as %d (%s), want 503", status, body)
 	}
@@ -439,7 +439,7 @@ func TestUpstreamCredentialRefusalIs503(t *testing.T) {
 // nothing listens.
 func TestStatusIsAnHonestLens(t *testing.T) {
 	app, _ := harness(t)
-	status, body := do(t, app, http.MethodGet, "/v1/engine/status", "u1", "acme", "")
+	status, body := do(t, app, http.MethodGet, "/v1/ai/engine/status", "u1", "acme", "")
 	if status != http.StatusOK || !strings.Contains(body, `"reachable":true`) || !strings.Contains(body, fakeRevision) {
 		t.Fatalf("status(up) = %d %s", status, body)
 	}
@@ -451,7 +451,7 @@ func TestStatusIsAnHonestLens(t *testing.T) {
 	if err := Use(down, cloud.Deps{}); err != nil {
 		t.Fatalf("Use:  %v", err)
 	}
-	status, body = do(t, down, http.MethodGet, "/v1/engine/status", "u1", "acme", "")
+	status, body = do(t, down, http.MethodGet, "/v1/ai/engine/status", "u1", "acme", "")
 	if status != http.StatusOK || !strings.Contains(body, `"reachable":false`) {
 		t.Fatalf("status(down) = %d %s, want an honest reachable:false", status, body)
 	}

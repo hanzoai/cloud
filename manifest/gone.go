@@ -10,6 +10,11 @@ import (
 // dead are the addresses that answer 410.
 var dead = []string{
 	"/v1/admin/treasury",
+	"/v1/engine",
+	"/v1/engines",
+	"/v1/ml",
+	"/v1/prompt",
+	"/v1/prompts",
 	"/v1/resp",
 	"/v1/tax",
 	"/v1/treasury",

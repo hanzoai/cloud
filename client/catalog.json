@@ -4896,21 +4896,21 @@
  "metrics": [],
  "ml": [
   {
-   "id": "delete_ml_models_by_name",
+   "id": "delete_ai_models_by_name",
    "doc": "Deletes a deployed inference model. kserve owns the teardown: the\nInferenceService goes away and the serving deployment behind it follows, so the\nmodel stops answering predict calls. Answers 204, or 404 for a name the\ncaller's org does not own."
   },
   {
-   "id": "get_ml_models",
+   "id": "get_ai_models",
    "doc": "Lists the inference models deployed in the caller's org. Each entry\ncarries the model's name, when Kubernetes admitted it, and kserve's live status\n— the spec is on the single-model read. An org that has deployed nothing gets\nan empty list.",
    "read": true
   },
   {
-   "id": "get_ml_models_by_name",
+   "id": "get_ai_models_by_name",
    "doc": "Returns one deployed inference model. Its spec comes with it, and\nkserve's live status, which is where readiness and the serving address appear.\nA name the caller's org does not own answers 404, exactly as an unknown name\ndoes, so a probe learns nothing about another tenant's models.",
    "read": true
   },
   {
-   "id": "post_ml_models",
+   "id": "post_ai_models",
    "doc": "Deploys one inference model for the caller's org, and answers 201\nwith the model as Kubernetes admitted it.\n\nThe `spec` is a kserve InferenceService spec, passed through unchanged — this\nplane owns the tenancy, the billing and the namespace, and kserve owns what a\nmodel IS. An unfunded org is refused BEFORE anything is created, so nobody runs\nfree GPU compute and nobody is charged for a resource that was never made."
   }
  ],
@@ -7226,31 +7226,31 @@
  ],
  "prompt": [
   {
-   "id": "delete_prompt_by_name",
+   "id": "delete_ai_prompts_by_name",
    "doc": "Delete removes one of the caller org's prompts and every version of it, answering\n204. It is scoped to the caller's org, so a name another tenant owns is the same\n404 an unknown name gives. There is no undo: the version history goes with it."
   },
   {
-   "id": "get_prompt",
+   "id": "get_ai_prompts",
    "doc": "Returns the caller org's prompt library as one row per prompt: its name,\ntype, every version number it has, its taxonomy and when it last changed. The\ntemplate bodies are deliberately absent — fetch one prompt to read its text.",
    "read": true
   },
   {
-   "id": "get_prompt_by_name",
+   "id": "get_ai_prompts_by_name",
    "doc": "Returns one of the caller org's prompts: its CURRENT template text plus the\nmetadata of every version it has had. The history carries version numbers, types\nand timestamps only — not each version's body — so a long history cannot inflate\nthis response. A name the caller's org does not own is 404, whoever owns it.",
    "read": true
   },
   {
-   "id": "get_prompt_catalog",
-   "doc": "Returns the read-only starter prompt library shipped with the binary —\nreference content every tenant sees the same, NOT the caller's own prompts and\nnever mixed into them. An org's library stays honestly empty until someone\nexplicitly imports a starter, which is an ordinary POST /v1/prompt. Entries that\nwould fail the create guards are dropped, so everything offered here can actually\nbe imported.",
+   "id": "get_ai_prompts_catalog",
+   "doc": "Returns the read-only starter prompt library shipped with the binary —\nreference content every tenant sees the same, NOT the caller's own prompts and\nnever mixed into them. An org's library stays honestly empty until someone\nexplicitly imports a starter, which is an ordinary POST /v1/ai/prompts. Entries that\nwould fail the create guards are dropped, so everything offered here can actually\nbe imported.",
    "read": true
   },
   {
-   "id": "get_prompt_metrics",
+   "id": "get_ai_prompts_metrics",
    "doc": "Returns real per-prompt statistics for the caller's org: how many versions\neach prompt has, which one is current, and when it was created and last changed.\nEvery number is counted from the store — nothing here is estimated or fabricated.",
    "read": true
   },
   {
-   "id": "post_prompt",
+   "id": "post_ai_prompts",
    "doc": "Records a prompt for the caller's org and answers 201 with it. A name the\norg already uses is NOT an error and NOT an overwrite: it appends a new version,\nso the library keeps real, inspectable history and the response carries the whole\nversion list. The name is also the URL segment the prompt is fetched by, which is\nwhy its shape is constrained and a handful of names are reserved."
   }
  ],

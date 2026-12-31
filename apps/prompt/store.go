@@ -81,7 +81,7 @@ func (s *Store) migrate() error {
 	d := dialect.Of(s.db)
 	if err := d.Migrate(ctx, s.db, func(tx *sql.Tx) error {
 		// Self-heal from the superseded clients/prompt facade. That earlier owner of
-		// /v1/prompt (removed when clients/prompts became the ONE owner) created a
+		// /v1/ai/prompts (removed when clients/prompts became the ONE owner) created a
 		// `prompts` table in the SAME database with a versioned-rows
 		// layout that has NO `id` column. Plain CREATE TABLE IF NOT EXISTS no-ops on
 		// it, leaving our `SELECT id,... FROM prompts` to fail 500 "no such column:

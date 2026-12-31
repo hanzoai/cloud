@@ -17,7 +17,7 @@ package label
 // openapi.Fold takes an operation's product tag from the FIRST /v1 segment of its
 // path and nothing else (openapi.Product), so the address is not a routing detail
 // that a tag can override — it is the published product. An address under
-// `/v1/ml` would therefore have filed these seven operations into the KServe
+// `/v1/ai/models` would therefore have filed these seven operations into the KServe
 // model-SERVING product, which is a different product with its own four paths,
 // its own consumers and its own SDK namespace; the floor ratchet would have read
 // `ml: 7 -> 14` and passed, because it only refuses a shrink.

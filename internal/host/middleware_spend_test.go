@@ -80,7 +80,7 @@ func spendProbe(commerce cloud.CommerceClient) *zip.App {
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
 	app.Use(SpendGate(commerce))
 	h := func(c *zip.Ctx) error { return c.JSON(200, map[string]string{"ok": "served"}) }
-	for _, p := range []string{"/v1/chat/completions", "/v1/models", "/v1/billing/credit", "/v1/ml/train", "/v1/health"} {
+	for _, p := range []string{"/v1/chat/completions", "/v1/models", "/v1/billing/credit", "/v1/ai/models", "/v1/health"} {
 		app.Raw(http.MethodPost, p, h)
 		app.Raw(http.MethodGet, p, h)
 	}
@@ -119,7 +119,7 @@ var member = map[string]string{
 // as "do not gate". Pricing at zero therefore silently un-AUTHORIZED the path. If
 // these two ever agree again, the leak is back.
 func TestBillableIsNotPrice(t *testing.T) {
-	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/ai/chat", "/v1/ml/train"} {
+	for _, path := range []string{"/v1/chat/completions", "/v1/messages", "/v1/ai/chat", "/v1/ai/models"} {
 		if priced := cloud.DefaultPrice(http.MethodPost, path); priced != 0 {
 			t.Fatalf("%s: DefaultPrice = %d, want 0 (the subsystem self-meters)", path, priced)
 		}
@@ -145,7 +145,7 @@ func TestBillable(t *testing.T) {
 		{"POST", "/v1/ai/chat", true, "ai's own tree"},
 
 		// The non-LLM auth-not-balance gap — the same predicate, not a second one.
-		{"POST", "/v1/ml/train", true, "provisioned compute"},
+		{"POST", "/v1/ai/models", true, "provisioned compute"},
 		// The address storage actually serves. It read /v1/s3/bucket, singular,
 		// which reaches no app: it was billable only because provisioning's row
 		// claimed the bare /v1/s3 with no route behind it, so a routing claim
@@ -157,7 +157,7 @@ func TestBillable(t *testing.T) {
 		// Reads are NEVER billable. Gating them has already caused one outage, and a
 		// balance view that 402s is unusable.
 		{"GET", "/v1/chat/completions", false, "a read never spends"},
-		{"HEAD", "/v1/ml/train", false, "a read never spends"},
+		{"HEAD", "/v1/ai/models", false, "a read never spends"},
 		{"OPTIONS", "/v1/chat/completions", false, "CORS preflight must never 402"},
 
 		// Except where the READ IS the paid unit. These four spend a provider's money
@@ -213,7 +213,7 @@ func TestBillable(t *testing.T) {
 
 		// Not metered: telemetry ingest and liveness spend nobody's money.
 		{"POST", "/v1/o11y/ingest", false, "telemetry ingest is not user-billable"},
-		{"POST", "/v1/ml/health", false, "a probe is never billed"},
+		{"POST", "/v1/ai/serving/health", false, "a probe is never billed"},
 	}
 	for _, tc := range cases {
 		if got := Billable(tc.method, tc.path); got != tc.want {
@@ -351,7 +351,7 @@ func TestSpendGate(t *testing.T) {
 		{
 			name:     "non-LLM provisioning is gated by the same predicate",
 			enforced: true, plans: &planStub{}, ledger: &spendLedger{credit: atto(0)},
-			hdr: member, path: "/v1/ml/train", want: http.StatusPaymentRequired, reason: ReasonUnpaid,
+			hdr: member, path: "/v1/ai/models", want: http.StatusPaymentRequired, reason: ReasonUnpaid,
 		},
 	}
 

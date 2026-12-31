@@ -60,23 +60,23 @@ func TestHTTPGateIsolationAndVersioning(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 
-		if code, _ := do(t, app, http.MethodGet, "/v1/prompt", "", nil); code != http.StatusUnauthorized {
+		if code, _ := do(t, app, http.MethodGet, "/v1/ai/prompts", "", nil); code != http.StatusUnauthorized {
 			t.Fatalf("no-org list want 401, got %d", code)
 		}
 
 		// maxpower creates a prompt (content field is `prompt`, per the FE contract).
-		if code, _ := do(t, app, http.MethodPost, "/v1/prompt", "maxpower",
+		if code, _ := do(t, app, http.MethodPost, "/v1/ai/prompts", "maxpower",
 			map[string]any{"name": "greeting", "type": "text", "prompt": "hello", "tags": []string{"a"}}); code != http.StatusCreated {
 			t.Fatalf("create want 201, got %d", code)
 		}
 		// Re-create same name → a new version.
-		if code, _ := do(t, app, http.MethodPost, "/v1/prompt", "maxpower",
+		if code, _ := do(t, app, http.MethodPost, "/v1/ai/prompts", "maxpower",
 			map[string]any{"name": "greeting", "type": "text", "prompt": "hello v2"}); code != http.StatusCreated {
 			t.Fatalf("re-create want 201, got %d", code)
 		}
 
 		// List shape is {data:[PromptMeta]} with versions [2,1].
-		code, body := do(t, app, http.MethodGet, "/v1/prompt", "maxpower", nil)
+		code, body := do(t, app, http.MethodGet, "/v1/ai/prompts", "maxpower", nil)
 		if code != http.StatusOK {
 			t.Fatalf("list want 200, got %d", code)
 		}
@@ -94,17 +94,17 @@ func TestHTTPGateIsolationAndVersioning(t *testing.T) {
 		}
 
 		// acme sees none; cannot read maxpower's prompt.
-		code, body = do(t, app, http.MethodGet, "/v1/prompt", "acme", nil)
+		code, body = do(t, app, http.MethodGet, "/v1/ai/prompts", "acme", nil)
 		_ = json.Unmarshal(body, &listed)
 		if code != http.StatusOK || len(listed.Data) != 0 {
 			t.Fatalf("acme must see zero prompts, got %d %+v", code, listed.Data)
 		}
-		if code, _ := do(t, app, http.MethodGet, "/v1/prompt/greeting", "acme", nil); code != http.StatusNotFound {
+		if code, _ := do(t, app, http.MethodGet, "/v1/ai/prompts/greeting", "acme", nil); code != http.StatusNotFound {
 			t.Fatalf("acme GET maxpower prompt want 404, got %d", code)
 		}
 
 		// metrics is a real per-prompt rollup, not shadowed by :name.
-		code, body = do(t, app, http.MethodGet, "/v1/prompt/metrics", "maxpower", nil)
+		code, body = do(t, app, http.MethodGet, "/v1/ai/prompts/metrics", "maxpower", nil)
 		if code != http.StatusOK || !bytes.Contains(body, []byte("greeting")) {
 			t.Fatalf("metrics want 200 with greeting, got %d %s", code, body)
 		}
