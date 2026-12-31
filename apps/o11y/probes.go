@@ -31,6 +31,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	dsdriver "hanzo.ai/cloud/internal/driver/datastore"
@@ -333,10 +334,11 @@ func probeHTTPTransport() http.RoundTripper {
 }
 
 type datastoreProbeTransport struct {
-	def         http.RoundTripper
-	ds          http.RoundTripper
-	zap         *dsdriver.ZAPClient
-	explicitZAP bool
+	def                   http.RoundTripper
+	ds                    http.RoundTripper
+	zap                   *dsdriver.ZAPClient
+	explicitZAP           bool
+	zapQueryIDUnsupported atomic.Bool
 }
 
 func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -350,7 +352,7 @@ func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, 
 			}
 		}
 		if strings.HasPrefix(req.URL.Hostname(), "datastore") {
-			if t.zap != nil {
+			if t.zap != nil && !t.zapQueryIDUnsupported.Load() {
 				err := t.zap.Ping(req.Context())
 				if err == nil {
 					return &http.Response{
@@ -364,9 +366,14 @@ func (t *datastoreProbeTransport) RoundTrip(req *http.Request) (*http.Response, 
 						Request:    req,
 					}, nil
 				}
-				if !dsdriver.IsQueryIDEmptyErr(err) || t.explicitZAP || cloudzt.RequirePQ() {
+				canFallback := !cloudzt.RequirePQ() || (t.ds != nil && req.URL.Scheme == "https")
+				if !dsdriver.IsQueryIDEmptyErr(err) || !canFallback {
 					return nil, err
 				}
+				// Remember that this Datastore ZAP server lacks server-side
+				// query_id generation (ClickHouse Code 49) so we stop spamming
+				// failed SELECT 1 RPCs into system.query_log every 30s.
+				t.zapQueryIDUnsupported.Store(true)
 			}
 			if t.ds != nil && req.URL.Scheme == "https" {
 				return t.ds.RoundTrip(req)

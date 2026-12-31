@@ -8,6 +8,8 @@ package datastore
 import (
 	"sync"
 	"testing"
+
+	"hanzo.ai/cloud/internal/driver/pq"
 )
 
 func TestInternalZAPEndpointPromotion(t *testing.T) {
@@ -129,6 +131,77 @@ func TestIsQueryIDEmptyErr(t *testing.T) {
 	}
 	if IsQueryIDEmptyErr(nil) {
 		t.Fatal("unexpected match on nil error")
+	}
+}
+
+func TestCanFallbackOnQueryIDEmpty(t *testing.T) {
+	t.Run("explicit ZAP override with secure native ADDR allows fallback even under RequirePQ", func(t *testing.T) {
+		for _, reqPQ := range []string{"", "false", "true"} {
+			t.Setenv(pq.RequirePQEnv, reqPQ)
+			if !canFallbackOnQueryIDEmpty(true, "tcps://datastore:9440") {
+				t.Fatalf("RequirePQ=%q: want true for tcps://datastore:9440", reqPQ)
+			}
+		}
+	})
+
+	t.Run("plaintext native ADDR denied when RequirePQ=true", func(t *testing.T) {
+		t.Setenv(pq.RequirePQEnv, "true")
+		if canFallbackOnQueryIDEmpty(true, "127.0.0.1:9000") {
+			t.Fatal("want false for plaintext fallback when HANZO_ZAP_REQUIRE_PQ=true")
+		}
+		t.Setenv(pq.RequirePQEnv, "false")
+		if !canFallbackOnQueryIDEmpty(true, "127.0.0.1:9000") {
+			t.Fatal("want true for plaintext fallback when HANZO_ZAP_REQUIRE_PQ=false")
+		}
+	})
+
+	t.Run("no fallback when rawAddr is empty or ZAP-only or not using ZAP", func(t *testing.T) {
+		t.Setenv(pq.RequirePQEnv, "")
+		if canFallbackOnQueryIDEmpty(true, "") {
+			t.Fatal("want false when rawAddr is empty")
+		}
+		if canFallbackOnQueryIDEmpty(true, "zap+pq://datastore-zap.zt:9996") {
+			t.Fatal("want false when rawAddr is itself a ZAP URL")
+		}
+		if canFallbackOnQueryIDEmpty(false, "tcps://datastore:9440") {
+			t.Fatal("want false when useZAP is false")
+		}
+	})
+}
+
+func TestMirrorFallbackOnQueryIDEmptyWithExplicitZAPOverride(t *testing.T) {
+	t.Setenv(envHanzoPQTLSDIR, t.TempDir())
+	t.Setenv(envAuditZAPAddr, "zap+pq://datastore-zap.zt:9996")
+	t.Setenv("CLOUD_AUDIT_DATASTORE_ADDR", "127.0.0.1:9000")
+	t.Setenv("CLOUD_AUDIT_DATASTORE_DB", "hanzo")
+	t.Setenv("CLOUD_AUDIT_DATASTORE_TABLE", "audit_log")
+	t.Setenv("CLOUD_AUDIT_DATASTORE_TLS", "false")
+	t.Setenv(pq.RequirePQEnv, "false")
+
+	raw, err := New(nil)
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	m := raw.(*mirror)
+	defer func() { _ = m.Close() }()
+	if m.zap == nil {
+		t.Fatal("expected initial ZAP client when CLOUD_AUDIT_DATASTORE_ZAP_ADDR is set")
+	}
+	if !m.canFallback {
+		t.Fatal("expected canFallback=true when non-ZAP CLOUD_AUDIT_DATASTORE_ADDR is present alongside CLOUD_AUDIT_DATASTORE_ZAP_ADDR")
+	}
+	if m.fallbackIfQueryIDEmpty(errMsg("connection refused")) {
+		t.Fatal("unrelated error must not trigger Code 49 fallback")
+	}
+	if !m.fallbackIfQueryIDEmpty(errMsg("datastore zap: Code: 49. DB::Exception: Query id cannot be empty. (LOGICAL_ERROR)")) {
+		t.Fatal("Code 49 Query id cannot be empty must trigger fallback to native endpoint")
+	}
+	conn, zc := m.clients()
+	if zc != nil || conn == nil {
+		t.Fatalf("after fallback: zap=%v conn=%v, want zap=nil conn!=nil", zc, conn)
+	}
+	if m.fallbackIfQueryIDEmpty(errMsg("datastore zap: Query id cannot be empty")) {
+		t.Fatal("fallback must only trigger once")
 	}
 }
 

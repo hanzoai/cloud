@@ -824,3 +824,186 @@ func TestDatastoreProbeUsesPurePQZAPAndCachesTransport(t *testing.T) {
 		t.Fatalf("ZAP pings = %d, want 1", pings.Load())
 	}
 }
+
+func o11yExceptionReturn(answerID uint32, reason string) []byte {
+	n := len(reason) + 1 // NUL-terminated Cap'n Proto Text
+	dw := (n + 7) / 8
+	w := make([]uint64, 7+dw)
+	w[0] = (1 << 32) | (1 << 48)
+	w[1] = 3 // rpcMsgReturn
+	w[2] = (2 << 32) | (1 << 48)
+	w[3] = uint64(answerID) | (1 << 48) // which = rpcRetException (1) at byte 6
+	w[5] = (0 << 32) | (1 << 48)        // Exception(0 data, 1 ptr) at word 6
+	w[6] = 1 | (2 << 32) | (uint64(n) << 35)
+	for i := 0; i < len(reason); i += 8 {
+		var v uint64
+		for j := i; j < min(i+8, len(reason)); j++ {
+			v |= uint64(reason[j]) << uint((j-i)*8)
+		}
+		w[7+i/8] = v
+	}
+	return o11yFrameWords(w)
+}
+
+type probeRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f probeRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestDatastoreProbeTransportLatchesCode49Fallback(t *testing.T) {
+	t.Cleanup(resetProbeTransportCache)
+	resetProbeTransportCache()
+
+	caKey, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTmpl := &x509.Certificate{
+		SerialNumber:          big.NewInt(1),
+		Subject:               pkix.Name{CommonName: "o11y-probe-c49-ca"},
+		NotBefore:             time.Now().Add(-time.Hour),
+		NotAfter:              time.Now().Add(24 * time.Hour),
+		KeyUsage:              x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+		IsCA:                  true,
+		BasicConstraintsValid: true,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caParsed, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER})
+	caPool := x509.NewCertPool()
+	caPool.AddCert(caParsed)
+
+	issue := func(serial int64, cn string, eku x509.ExtKeyUsage) (tls.Certificate, []byte, []byte) {
+		key, err := mldsa.GenerateKey(mldsa.MLDSA65())
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber: big.NewInt(serial),
+			Subject:      pkix.Name{CommonName: cn},
+			NotBefore:    time.Now().Add(-time.Hour),
+			NotAfter:     time.Now().Add(24 * time.Hour),
+			KeyUsage:     x509.KeyUsageDigitalSignature,
+			ExtKeyUsage:  []x509.ExtKeyUsage{eku},
+			DNSNames:     []string{"localhost"},
+			IPAddresses:  []net.IP{net.ParseIP("127.0.0.1")},
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, caParsed, key.Public(), caKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keyDER, err := x509.MarshalPKCS8PrivateKey(key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key, Leaf: parsed},
+			pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}),
+			pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: keyDER})
+	}
+	srvCert, _, _ := issue(2, "datastore.hanzo.svc", x509.ExtKeyUsageServerAuth)
+	_, cliCertPEM, cliKeyPEM := issue(3, "o11y.hanzo.svc", x509.ExtKeyUsageClientAuth)
+
+	dir := t.TempDir()
+	_ = os.WriteFile(filepath.Join(dir, "ca.crt"), caPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "tls.crt"), cliCertPEM, 0o600)
+	_ = os.WriteFile(filepath.Join(dir, "tls.key"), cliKeyPEM, 0o600)
+
+	rawLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqLn := transport.WrapPurePQListener(rawLn, &tls.Config{
+		Certificates: []tls.Certificate{srvCert},
+		ClientCAs:    caPool,
+		ClientAuth:   tls.RequireAndVerifyClientCert,
+	})
+	defer pqLn.Close()
+
+	var zapPings atomic.Int32
+	go func() {
+		for {
+			c, err := pqLn.Accept()
+			if err != nil {
+				return
+			}
+			go func(nc net.Conn) {
+				defer nc.Close()
+				tc, ok := nc.(*tls.Conn)
+				if !ok || tc.Handshake() != nil {
+					return
+				}
+				br := bufio.NewReader(tc)
+				for {
+					var hdr [8]byte
+					if _, err := io.ReadFull(br, hdr[:]); err != nil {
+						return
+					}
+					words := binary.LittleEndian.Uint32(hdr[4:8])
+					seg := make([]byte, uint64(words)*8)
+					if _, err := io.ReadFull(br, seg); err != nil {
+						return
+					}
+					which := binary.LittleEndian.Uint16(seg[8:10])
+					switch which {
+					case 8: // Bootstrap
+						qid := binary.LittleEndian.Uint32(seg[24:28])
+						_, _ = tc.Write(o11yCapReturn(qid, 1))
+					case 2: // Call (execQuery -> ClickHouse Code 49)
+						qid := binary.LittleEndian.Uint32(seg[24:28])
+						zapPings.Add(1)
+						_, _ = tc.Write(o11yExceptionReturn(qid, "Code: 49. DB::Exception: Query id cannot be empty. (LOGICAL_ERROR)"))
+					}
+				}
+			}(c)
+		}
+	}()
+
+	t.Setenv("HANZO_PQ_TLS_DIR", dir)
+	t.Setenv("O11Y_DATASTORE_DSN", "zap+pq://"+pqLn.Addr().String()+"/event")
+	t.Setenv("O11Y_DATASTORE_TLS_DIR", dir)
+
+	probe := probeHTTPTransport().(*datastoreProbeTransport)
+	var fallbackCalls atomic.Int32
+	fallbackRT := probeRoundTripFunc(func(req *http.Request) (*http.Response, error) {
+		fallbackCalls.Add(1)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Status:     "200 OK",
+			Body:       io.NopCloser(strings.NewReader("Ok.\n")),
+			Request:    req,
+		}, nil
+	})
+	probe.ds = fallbackRT
+	probe.def = fallbackRT
+	probe.explicitZAP = true
+
+	for i := range 3 {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, datastoreMTLSProbeURL, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := probe.RoundTrip(req)
+		if err != nil {
+			t.Fatalf("probe %d: unexpected error: %v", i, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("probe %d: status=%d, want 200", i, resp.StatusCode)
+		}
+	}
+	if got := zapPings.Load(); got != 1 {
+		t.Fatalf("ZAP pings = %d, want 1 (must latch fallback after Code 49)", got)
+	}
+	if got := fallbackCalls.Load(); got != 3 {
+		t.Fatalf("fallback HTTPS calls = %d, want 3", got)
+	}
+}

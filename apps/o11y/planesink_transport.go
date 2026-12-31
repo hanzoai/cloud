@@ -50,10 +50,8 @@ func planeSinkDSN() string {
 // ZAP (:9996) by default; loopback/dev DSNs keep github.com/hanzo-ds/go (and
 // fail closed when HANZO_ZAP_REQUIRE_PQ=true without TLS).
 func newDatastoreSink(ctx context.Context, dsn string) (*datastoreSink, error) {
-	origDSN := dsn
-	explicitZAP := dsdriver.IsZAPURL(dsn)
+	origDSN := strings.TrimSpace(dsn)
 	if z := strings.TrimSpace(env.Or("O11Y_DATASTORE_ZAP_DSN", "")); z != "" {
-		explicitZAP = true
 		if promoted, ok := dsdriver.InternalZAPEndpoint(z); ok {
 			dsn = promoted
 		} else {
@@ -67,7 +65,9 @@ func newDatastoreSink(ctx context.Context, dsn string) (*datastoreSink, error) {
 		}
 		if err := zc.Ping(ctx); err != nil {
 			_ = zc.Close()
-			if !dsdriver.IsQueryIDEmptyErr(err) || explicitZAP || cloudzt.RequirePQ() {
+			canFallback := origDSN != "" && !dsdriver.IsZAPURL(origDSN) &&
+				(!cloudzt.RequirePQ() || dsdriver.IsSecureAddr(origDSN))
+			if !dsdriver.IsQueryIDEmptyErr(err) || !canFallback {
 				return nil, fmt.Errorf("ping datastore zap: %w", err)
 			}
 			dsn = origDSN

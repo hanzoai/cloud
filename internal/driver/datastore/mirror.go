@@ -42,7 +42,23 @@ type mirror struct {
 	db          string
 	canFallback bool
 	table       string // db.table
+	log         luxlog.Logger
 	made        atomic.Bool
+}
+
+// canFallbackOnQueryIDEmpty reports whether a ZAP-configured mirror has a valid
+// non-ZAP native Datastore fallback address to use when the Datastore ZAP server
+// rejects RPCs with ClickHouse Code 49 ("Query id cannot be empty"). Even when
+// CLOUD_AUDIT_DATASTORE_ZAP_ADDR is explicitly configured alongside a secure
+// CLOUD_AUDIT_DATASTORE_ADDR (e.g. tcps://datastore:9440 Pure-PQ mTLS 1.3),
+// falling back on the server-side Code 49 defect preserves audit mirroring
+// without relaxing post-quantum transport policy.
+func canFallbackOnQueryIDEmpty(useZAP bool, rawAddr string) bool {
+	raw := strings.TrimSpace(rawAddr)
+	if !useZAP || raw == "" || IsZAPURL(raw) {
+		return false
+	}
+	return !pq.RequirePQ() || IsSecureAddr(raw)
 }
 
 // tokenHolds is how long after its first try a batch is still recognised by its token
@@ -76,20 +92,20 @@ func auditEnvOr(suffix, def string) string {
 //	CLOUD_AUDIT_DATASTORE_USER      user
 //	CLOUD_AUDIT_DATASTORE_PASSWORD  password (KMS-backed secret)
 func New(log luxlog.Logger) (audit.Mirror, error) {
-	rawAddr := auditEnv("ADDR")
+	rawAddr := strings.TrimSpace(auditEnv("ADDR"))
 	addr, useZAP := ResolveAuditEndpoint(rawAddr)
 	if addr == "" {
 		return nil, nil // no datastore configured — local chain only.
 	}
 	db := auditEnvOr("DB", "hanzo")
 	table := auditEnvOr("TABLE", "audit_log")
-	explicitZAP := strings.TrimSpace(auditEnv("ZAP_ADDR")) != "" || IsZAPURL(rawAddr)
 
 	m := &mirror{
 		rawAddr:     rawAddr,
 		db:          db,
-		canFallback: useZAP && !explicitZAP && !pq.RequirePQ(),
+		canFallback: canFallbackOnQueryIDEmpty(useZAP, rawAddr),
 		table:       db + "." + table,
+		log:         log,
 	}
 	if useZAP {
 		opts, parseErr := ParseZAPURL(addr)
@@ -215,6 +231,9 @@ func (m *mirror) fallbackIfQueryIDEmpty(err error) bool {
 	}
 	m.conn = conn
 	m.canFallback = false
+	if m.log != nil {
+		m.log.Warn("audit OLAP mirror: datastore ZAP rejected empty query_id (Code 49); falling back to native endpoint", "addr", m.rawAddr)
+	}
 	return true
 }
 
@@ -375,10 +394,14 @@ func (m *mirror) pairs(ctx context.Context, query string, args ...any) (out [][2
 	conn, zc := m.clients()
 	if zc != nil {
 		rows, err := zc.Query(ctx, query, args...)
-		for _, row := range rows {
-			out = append(out, [2]string{fmt.Sprint(row["a"]), fmt.Sprint(row["b"])})
+		if err != nil && m.fallbackIfQueryIDEmpty(err) {
+			conn, _ = m.clients()
+		} else {
+			for _, row := range rows {
+				out = append(out, [2]string{fmt.Sprint(row["a"]), fmt.Sprint(row["b"])})
+			}
+			return out, err
 		}
-		return out, err
 	}
 	rows, err := conn.Query(ctx, query, args...)
 	if err != nil {
@@ -487,8 +510,9 @@ func NewDirectOwner(log luxlog.Logger) (audit.Owner, error) {
 	m := &mirror{
 		rawAddr:     rawAddr,
 		db:          db,
-		canFallback: false,
+		canFallback: canFallbackOnQueryIDEmpty(useZAP, rawAddr),
 		table:       db + "." + table,
+		log:         log,
 	}
 	if useZAP {
 		opts, parseErr := ParseZAPURL(addr)
