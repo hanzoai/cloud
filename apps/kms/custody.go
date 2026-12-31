@@ -43,6 +43,9 @@ import "strings"
 // in its own process, and the store would never hear of it.
 // TestEveryOrgSubtreeAnAppSealsIsCustodied holds it to the refs the apps build.
 var custodied = map[string]holding{
+	// apps/git (run.go): org- and repo-level Actions secret bundles under
+	// orgs/<org>/actions/secrets and orgs/<org>/actions/repos/<repo>/secrets.
+	"actions": {app: "git"},
 	// apps/admin (provider_keys.go): per-org and per-user AI provider API key overrides
 	// (OpenRouter, NVIDIA, etc.), sealed and read back by admin/ai on the plane.
 	"ai-keys": {app: "admin"},
