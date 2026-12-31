@@ -253,7 +253,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/billing GET /v1/billing/groups/:group/summary", zip.Doc{
 		Description: "Returns the consolidated real-time billing rollup\nacross the queried group node and its entire descendant subtree, walking UP\nparent_org to resolve effective payer inheritance and evaluating monthly\nspend caps at every node in the subtree. Fail-closed 403 for callers who are\nneither SuperAdmin nor owner of the group or an ancestor.",
 		Fields: map[string]string{
-			"BillingGroupNodeSummary.capExceeded":            "CapExceeded is true when MonthlyCapCents > 0 and SpendCents > MonthlyCapCents.",
+			"BillingGroupNodeSummary.capExceeded":            "CapExceeded is true when MonthlyCapCents > 0 and exact rolled-up USD spend exceeds MonthlyCapCents.",
 			"BillingGroupNodeSummary.depth":                  "Depth is this node's depth relative to the queried group (queried node = 0).",
 			"BillingGroupNodeSummary.kind":                   "Kind is \"group\", \"org\", or \"mirror\".",
 			"BillingGroupNodeSummary.monthlyCapCents":        "MonthlyCapCents is this node's monthly spend cap in USD cents (0 = uncapped).",

@@ -3,17 +3,23 @@
 package billing
 
 import (
+	"context"
 	"crypto/mldsa"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/finance"
 	credit "hanzo.ai/cloud/money"
+	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
 
@@ -321,31 +327,38 @@ func TestBillingGroupSecurityCycleDepthAndSingleOrgCompat(t *testing.T) {
 		t.Fatalf("unauth GET summary = %d, want 401", code)
 	}
 
-	// 2. Non-SuperAdmin can create their own billing group and attach their OWN org as org admin,
-	//    but CANNOT hijack another org, attach multiple distinct orgs, or let a non-admin attach.
+	// 2. Non-SuperAdmin can configure ONLY their own org's billing node as org admin,
+	//    NEVER squat arbitrary top-level group slugs, hijack other orgs, attach multiple
+	//    distinct orgs, or let a plain member configure billing groups.
 	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", memberTok, "acme-org", `{"orgs":[{"org":"acme-org"}]}`); code != http.StatusForbidden {
 		t.Fatalf("plain member attach = %d, want 403", code)
 	}
-	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", aliceTok, "acme-org", `{"orgs":[{"org":"victim-org"}]}`); code != http.StatusForbidden {
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", aliceTok, "acme-org", `{"payerAccountId":"acct_acme","orgs":[{"org":"acme-org"}]}`); code != http.StatusForbidden {
+		t.Fatalf("non-super arbitrary umbrella group creation = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", aliceTok, "acme-org", `{"kind":"org","orgs":[{"org":"victim-org"}]}`); code != http.StatusForbidden {
 		t.Fatalf("cross-tenant org attach = %d, want 403", code)
 	}
-	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", aliceTok, "acme-org", `{"orgs":[{"org":"acme-org"},{"org":"other-org"}]}`); code != http.StatusForbidden {
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", aliceTok, "acme-org", `{"kind":"org","orgs":[{"org":"other-org-a"},{"org":"other-org-b"}]}`); code != http.StatusForbidden {
 		t.Fatalf("multi-org attach by non-super = %d, want 403", code)
 	}
-	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", aliceTok, "acme-org", `{"payerAccountId":"acct_acme","orgs":[{"org":"acme-org"}]}`); code != http.StatusOK {
-		t.Fatalf("alice own-org billing group = %d %v, want 200", code, r)
+	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", aliceTok, "acme-org", `{"kind":"org","payerAccountId":"acct_acme"}`); code != http.StatusOK {
+		t.Fatalf("alice own-org billing node = %d %v, want 200", code, r)
 	}
 
-	// Mallory cannot read or overwrite alice's billing group -> 403.
-	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/acme-grp/summary", malloryTok, "evil-org", ""); code != http.StatusForbidden {
+	// Mallory cannot read or overwrite alice's billing node -> 403.
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/acme-org/summary", malloryTok, "evil-org", ""); code != http.StatusForbidden {
 		t.Fatalf("mallory GET alice summary = %d, want 403", code)
 	}
-	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", malloryTok, "evil-org", `{"payerAccountId":"stolen"}`); code != http.StatusForbidden {
-		t.Fatalf("mallory PUT alice group = %d, want 403", code)
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", malloryTok, "evil-org", `{"kind":"org","payerAccountId":"stolen"}`); code != http.StatusForbidden {
+		t.Fatalf("mallory PUT alice node = %d, want 403", code)
 	}
 
-	// Stealing an org already bound to another group -> 409 Conflict.
-	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/other-grp", superTok, authz.AdminOrg, `{"orgs":[{"org":"acme-org"}]}`); code != http.StatusConflict {
+	// Bind acme-org under acme-grp via SuperAdmin, then stealing it into other-grp -> 409 Conflict.
+	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/acme-grp", superTok, authz.AdminOrg, `{"orgs":[{"org":"acme-org","kind":"org"}]}`); code != http.StatusOK {
+		t.Fatalf("super bind acme-org under acme-grp = %d %v, want 200", code, r)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/other-grp", superTok, authz.AdminOrg, `{"orgs":[{"org":"acme-org","kind":"org"}]}`); code != http.StatusConflict {
 		t.Fatalf("stealing bound org = %d, want 409", code)
 	}
 
@@ -398,5 +411,298 @@ func TestBillingGroupSecurityCycleDepthAndSingleOrgCompat(t *testing.T) {
 	}
 	if _, err := credit.ParseUSD("1.50"); err != nil {
 		t.Fatalf("parse usd: %v", err)
+	}
+}
+
+func TestBillingGroupRed4AdversarialRegressions(t *testing.T) {
+	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
+	t.Cleanup(closeAllBillingGroupStores)
+
+	sk, err := GenerateReceiptSignerKey()
+	if err != nil {
+		t.Fatalf("GenerateReceiptSignerKey: %v", err)
+	}
+	t.Setenv("HANZO_BILLING_RECEIPT_TRUSTED_PUBKEY", hex.EncodeToString(sk.PublicKey().Bytes()))
+
+	fin := books(t)
+	for _, org := range []string{"victim-org", "ghost-grp", "child-org", "subcent-org", "atom-leaf"} {
+		fund(t, fin, org, 5000)
+	}
+
+	is := newIssuer(t)
+	app := recordApp(t, is)
+	superTok := is.superAdmin("z")
+	aliceTok := is.person("alice", "acme-org")
+	malloryTok := is.person("mallory", "evil-org")
+	memberTok := is.memberOf("bob", "acme-org")
+	hanzoAdminTok := is.person("hanzoadmin", "hanzo")
+	appTok := is.application("svc", "acme-org")
+
+	// Un-assumed SuperAdmin targeting a tenant org (no org admin role on victim-org).
+	unassumedSuperTok := is.sign(authz.Claims{
+		RegisteredClaims:  jwt.RegisteredClaims{Subject: "admin/z", Audience: jwt.ClaimStrings{"hanzo-console"}},
+		Owner:             authz.AdminOrg,
+		Organization:      "acme-org",
+		PreferredUsername: "z",
+		Orgs:              []authz.Membership{{Org: authz.AdminOrg, Role: authz.Admin}, {Org: "acme-org", Role: authz.Member}},
+	})
+	// Impersonated SuperAdmin token (act.sub != "", imp: true).
+	type billingImpClaims struct {
+		authz.Claims
+		Imp bool              `json:"imp"`
+		Act map[string]string `json:"act"`
+	}
+	impBase := authz.Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    recordIssuer,
+			Subject:   "admin/z",
+			Audience:  jwt.ClaimStrings{"hanzo-console"},
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+		Owner:             authz.AdminOrg,
+		Organization:      authz.AdminOrg,
+		PreferredUsername: "z",
+		Orgs:              []authz.Membership{{Org: authz.AdminOrg, Role: authz.Admin}},
+	}
+	impJWT := jwt.NewWithClaims(authz.SigningMethodMLDSA65, billingImpClaims{
+		Claims: impBase,
+		Imp:    true,
+		Act:    map[string]string{"sub": "admin/operator", "owner": authz.AdminOrg, "name": "operator"},
+	})
+	impJWT.Header["kid"] = "record-key"
+	impersonatedSuperTok, err := impJWT.SignedString(is.key)
+	if err != nil {
+		t.Fatalf("sign impersonated token: %v", err)
+	}
+
+	// --- Finding #1: Cross-tenant exfiltration, org squatting, reserved/held/signup protection ---
+	settleSignedReceiptHTTP(t, app, is, sk, "victim-org", "job-victim-1", "7.50", 101)
+	// Mallory tries to squat victim-org as kind="group" or kind="org" -> 403!
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/victim-org", malloryTok, "evil-org", `{"kind":"group"}`); code != http.StatusForbidden {
+		t.Fatalf("mallory squat victim-org as group = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/victim-org", malloryTok, "evil-org", `{"kind":"org"}`); code != http.StatusForbidden {
+		t.Fatalf("mallory squat victim-org as org = %d, want 403", code)
+	}
+	// Mallory cannot create her own org as kind="group" -> 403!
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/evil-org", malloryTok, "evil-org", `{"kind":"group"}`); code != http.StatusForbidden {
+		t.Fatalf("mallory create evil-org as kind=group = %d, want 403", code)
+	}
+	// Mallory configures evil-org (kind="org"), then tries to attach victim-org as unbound kind="group" -> 403!
+	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/evil-org", malloryTok, "evil-org", `{"kind":"org"}`); code != http.StatusOK {
+		t.Fatalf("mallory configure own evil-org = %d %v, want 200", code, r)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/evil-org", malloryTok, "evil-org", `{"kind":"org","orgs":[{"org":"victim-org","kind":"group"}]}`); code != http.StatusForbidden {
+		t.Fatalf("mallory attach unbound kind=group child victim-org = %d, want 403", code)
+	}
+	// Non-SuperAdmin cannot touch reserved/held/signup slugs -> 403!
+	for _, reserved := range []string{authz.AdminOrg, "lux", "hanzo"} {
+		if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/"+reserved, malloryTok, "evil-org", `{"kind":"org"}`); code != http.StatusForbidden {
+			t.Fatalf("mallory put reserved %q = %d, want 403", reserved, code)
+		}
+	}
+	// SuperAdmin cannot reparent reserved admin org -> 409!
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg, `{"kind":"group"}`); code != http.StatusOK {
+		t.Fatalf("super put lux = %d, want 200", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/admin", superTok, authz.AdminOrg, `{"parentOrg":"lux"}`); code != http.StatusConflict {
+		t.Fatalf("super reparent admin via parentOrg = %d, want 409", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg, `{"orgs":[{"org":"admin","kind":"org"}]}`); code != http.StatusConflict {
+		t.Fatalf("super attach admin as child = %d, want 409", code)
+	}
+	// Summary ledger isolation: kind="group" node MUST NEVER call readOrgUsageTotals on its own slug!
+	settleSignedReceiptHTTP(t, app, is, sk, "ghost-grp", "job-ghost-1", "9.99", 102)
+	settleSignedReceiptHTTP(t, app, is, sk, "child-org", "job-child-1", "1.25", 103)
+	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/ghost-grp", superTok, authz.AdminOrg, `{
+		"kind":"group",
+		"orgs":[{"org":"child-org","kind":"org"}]
+	}`); code != http.StatusOK {
+		t.Fatalf("super put ghost-grp = %d %v, want 200", code, r)
+	}
+	code, ghostSum := send(t, app, http.MethodGet, "/v1/billing/groups/ghost-grp/summary", superTok, authz.AdminOrg, "")
+	if code != http.StatusOK || ghostSum["totalSpendCents"] != float64(125) || ghostSum["totalReceiptCount"] != float64(1) {
+		t.Fatalf("ghost-grp summary leaked group-slug ledger: %d %v, want spend=125 receipts=1", code, ghostSum)
+	}
+	// canReadBillingGroupTx: plain member and signup-org admin cannot read; verified org admin CAN read own org node.
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", superTok, authz.AdminOrg, `{"kind":"org"}`); code != http.StatusOK {
+		t.Fatalf("super put acme-org = %d, want 200", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/acme-org/summary", memberTok, "acme-org", ""); code != http.StatusForbidden {
+		t.Fatalf("plain member GET acme-org summary = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/acme-org/summary", aliceTok, "acme-org", ""); code != http.StatusOK {
+		t.Fatalf("verified org admin GET own acme-org summary = %d, want 200", code)
+	}
+
+	// --- Finding #4: HIP-0527 §2, OAuth app tokens, signup org admin, missing request ctx, unstable sub ---
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", appTok, "acme-org", `{"kind":"org"}`); code != http.StatusForbidden {
+		t.Fatalf("OAuth app token PUT billing group = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/acme-org/summary", appTok, "acme-org", ""); code != http.StatusForbidden {
+		t.Fatalf("OAuth app token GET billing summary = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/lux/summary", unassumedSuperTok, "acme-org", ""); code != http.StatusForbidden {
+		t.Fatalf("un-assumed superadmin GET summary = %d, want 403", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/lux/summary", impersonatedSuperTok, authz.AdminOrg, ""); code != http.StatusUnauthorized && code != http.StatusForbidden {
+		t.Fatalf("impersonated superadmin JWT GET summary = %d, want 401 or 403", code)
+	}
+	// Defense-in-depth: even if an impersonated SuperAdmin reaches resolveBillingActor directly with ActedBy, refuse 403.
+	impApp := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	impApp.Use(zip.Handler(func(c *zip.Ctx) error {
+		c.Fiber().Request().Header.Set("X-User-Id", "admin/z")
+		c.Fiber().Request().Header.Set("X-Org-Id", authz.AdminOrg)
+		c.Fiber().Request().Header.Set("X-User-IsAdmin", "true")
+		c.Fiber().Request().Header.Set(zip.HeaderActedBy, "admin/operator")
+		return c.Continue()
+	}))
+	impApp.Use(cloud.Bridge())
+	if err := Use(impApp, cloud.Deps{}); err != nil {
+		t.Fatalf("Use impApp: %v", err)
+	}
+	if code, out := send(t, impApp, http.MethodGet, "/v1/billing/groups/lux/summary", "", "", ""); code != http.StatusForbidden {
+		t.Fatalf("impersonated superadmin via ActedBy GET summary = %d %v, want 403", code, out)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/hanzo", hanzoAdminTok, "hanzo", `{"kind":"org"}`); code != http.StatusForbidden {
+		t.Fatalf("signup-org admin PUT hanzo = %d, want 403", code)
+	}
+	noReqCtx := zip.WithCaller(context.Background(), zip.Caller{User: "admin/z", Org: authz.AdminOrg, Admin: true, OrgAdmin: true})
+	if _, err := resolveBillingActor(noReqCtx); err == nil {
+		t.Fatal("resolveBillingActor without cloud.Request succeeded, want 401")
+	}
+	// Unstable minted subject -> 401.
+	unstableApp := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	unstableApp.Use(zip.Handler(func(c *zip.Ctx) error {
+		c.Fiber().Request().Header.Set("X-User-Id", "display-only")
+		c.Fiber().Request().Header.Set("X-Org-Id", "acme-org")
+		principal.Mint(c, principal.Principal{Org: "acme-org", User: "display-only", Stable: false, Kind: principal.Person})
+		return c.Continue()
+	}))
+	unstableApp.Use(cloud.Bridge())
+	if err := Use(unstableApp, cloud.Deps{}); err != nil {
+		t.Fatalf("Use unstableApp: %v", err)
+	}
+	if code, _ := send(t, unstableApp, http.MethodGet, "/v1/billing/groups/acme-org/summary", "", "", ""); code != http.StatusUnauthorized {
+		t.Fatalf("unstable subject GET billing summary = %d, want 401", code)
+	}
+
+	// --- Finding #7: Immutable kind across group <-> org/mirror ---
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg, `{"kind":"org"}`); code != http.StatusConflict {
+		t.Fatalf("flip group->org = %d, want 409", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/acme-org", superTok, authz.AdminOrg, `{"kind":"group"}`); code != http.StatusConflict {
+		t.Fatalf("flip org->group = %d, want 409", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg, `{"orgs":[{"org":"acme-org","kind":"group"}]}`); code != http.StatusConflict {
+		t.Fatalf("flip child org->group = %d, want 409", code)
+	}
+
+	// --- Finding #8: Exact cap comparison, atomic payer inheritance, safe remainingCreditCents, month-bounded rollup, shutdown ---
+	// Exact cap comparison: $5.0049 vs $5.00 (500c) cap MUST report capExceeded=true!
+	settleSignedReceiptHTTP(t, app, is, sk, "subcent-org", "job-subcent-1", "5.0049", 104)
+	if code, r := send(t, app, http.MethodPut, "/v1/billing/groups/subcent-org", superTok, authz.AdminOrg, `{
+		"kind":"org",
+		"monthlyCapCents":500,
+		"sharedCreditCents":2000
+	}`); code != http.StatusOK {
+		t.Fatalf("put subcent-org = %d %v", code, r)
+	}
+	code, subSum := send(t, app, http.MethodGet, "/v1/billing/groups/subcent-org/summary", superTok, authz.AdminOrg, "")
+	if code != http.StatusOK {
+		t.Fatalf("GET subcent-org summary = %d %v", code, subSum)
+	}
+	if subSum["capExceeded"] != true || subSum["anyCapExceeded"] != true {
+		t.Fatalf("exact cap comparison failed for $5.0049 vs 500c cap: %v", subSum)
+	}
+	// Remaining credit conservatively floors $20.00 - $5.0049 = $14.9951 -> 1499c (never overstated 1500c).
+	if subSum["remainingCreditCents"] != float64(1499) {
+		t.Fatalf("remainingCreditCents = %v, want 1499", subSum["remainingCreditCents"])
+	}
+
+	// Atomic nearest-ancestor payer inheritance: mid-tier override must NOT mix root's paymentMethodRef or sharedCreditCents!
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/atom-root", superTok, authz.AdminOrg, `{
+		"kind":"group",
+		"payerAccountId":"acct_root",
+		"paymentMethodRef":"pm_root",
+		"sharedCreditCents":5000
+	}`); code != http.StatusOK {
+		t.Fatalf("put atom-root = %d", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/atom-dept", superTok, authz.AdminOrg, `{
+		"kind":"group",
+		"parentOrg":"atom-root",
+		"payerAccountId":"acct_dept"
+	}`); code != http.StatusOK {
+		t.Fatalf("put atom-dept = %d", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/atom-leaf", superTok, authz.AdminOrg, `{
+		"kind":"org",
+		"parentOrg":"atom-dept"
+	}`); code != http.StatusOK {
+		t.Fatalf("put atom-leaf = %d", code)
+	}
+	code, atomSum := send(t, app, http.MethodGet, "/v1/billing/groups/atom-leaf/summary", superTok, authz.AdminOrg, "")
+	if code != http.StatusOK {
+		t.Fatalf("GET atom-leaf summary = %d %v", code, atomSum)
+	}
+	if atomSum["effectivePayerOrg"] != "atom-dept" ||
+		atomSum["payerAccountId"] != "acct_dept" ||
+		(atomSum["paymentMethodRef"] != nil && atomSum["paymentMethodRef"] != "") ||
+		atomSum["sharedCreditCents"] != float64(0) {
+		t.Fatalf("atomic payer inheritance leaked ancestor fields: %v", atomSum)
+	}
+
+	// Month-bounded fallback ReceiptLog read: receipts from prior months are excluded.
+	now := time.Now().UTC()
+	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	prevMonthEnv := makeOrgSignedReceipt(t, sk, "month-org", ServiceCompute, "job-old", "9.00", "/hanzo/ha/compute/orgs/month-org/jobs/job-old", 1, FinalityRecorded)
+	prevMonthEnv.IssuedAt = startOfMonth.Add(-48 * time.Hour)
+	curMonthEnv := makeOrgSignedReceipt(t, sk, "month-org", ServiceCompute, "job-cur", "1.50", "/hanzo/ha/compute/orgs/month-org/jobs/job-cur", 2, FinalityRecorded)
+	rlog := NewReceiptLog(nil)
+	rlog.mu.Lock()
+	rlog.byID[prevMonthEnv.ReceiptID] = storedReceipt{env: prevMonthEnv}
+	rlog.byID[curMonthEnv.ReceiptID] = storedReceipt{env: curMonthEnv}
+	rlog.ordered = append(rlog.ordered, prevMonthEnv, curMonthEnv)
+	rlog.mu.Unlock()
+	prevFin := finance.Current()
+	finance.Publish(nil)
+	o := ops{s: &cloud.Service[state]{State: state{receipts: rlog}}}
+	amt, cnt, rerr := o.readOrgUsageTotals(context.Background(), "month-org", startOfMonth.Unix())
+	finance.Publish(prevFin)
+	if rerr != nil || cnt != 1 || amt.Cents() != 150 {
+		t.Fatalf("month-bounded readOrgUsageTotals = %v (%d), err=%v; want 150c (1 receipt)", amt, cnt, rerr)
+	}
+
+	// --- Finding #9: Reject raw untrimmed whitespace in slugs ---
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/%20lux%20", superTok, authz.AdminOrg, `{}`); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed group slug on PUT = %d, want 400", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/ws-node", superTok, authz.AdminOrg, `{"parentOrg":" lux "}`); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed parentOrg on PUT = %d, want 400", code)
+	}
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg, `{"orgs":[{"org":" acme-org "}]}`); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed child org on PUT = %d, want 400", code)
+	}
+	if code, _ := send(t, app, http.MethodGet, "/v1/billing/groups/%20lux%20/summary", superTok, authz.AdminOrg, ""); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed group slug on GET summary = %d, want 400", code)
+	}
+
+	// Overlong displayName rejected 400.
+	if code, _ := send(t, app, http.MethodPut, "/v1/billing/groups/lux", superTok, authz.AdminOrg,
+		fmt.Sprintf(`{"displayName":%q}`, strings.Repeat("d", maxBillingGroupDisplayNameLen+1))); code != http.StatusBadRequest {
+		t.Fatalf("overlong displayName = %d, want 400", code)
+	}
+
+	// Shutdown hook closes billing group stores cleanly.
+	if err := app.Shutdown(); err != nil {
+		t.Fatalf("app.Shutdown: %v", err)
+	}
+	billingGroupStoresMu.Lock()
+	remainingStores := len(billingGroupStores)
+	billingGroupStoresMu.Unlock()
+	if remainingStores != 0 {
+		t.Fatalf("billingGroupStores after app.Shutdown = %d, want 0", remainingStores)
 	}
 }

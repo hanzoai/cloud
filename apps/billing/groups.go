@@ -13,6 +13,8 @@ import (
 	"sync"
 	"time"
 
+	"hanzo.ai/account"
+	"hanzo.ai/authz"
 	"hanzo.ai/cloud/finance"
 	credit "hanzo.ai/cloud/money"
 	"hanzo.ai/cloud/sdk"
@@ -30,6 +32,11 @@ const (
 	BillingKindGroup  = "group"
 	BillingKindOrg    = "org"
 	BillingKindMirror = "mirror"
+
+	maxBillingGroupUsageRows       = 10000
+	maxBillingGroupDisplayNameLen  = 128
+	maxBillingGroupPayerAccountLen = 128
+	maxBillingGroupPaymentRefLen   = 128
 )
 
 var billingGroupSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
@@ -119,7 +126,7 @@ type BillingGroupNodeSummary struct {
 	SpendUSD string `json:"spendUsd"`
 	// MonthlyCapCents is this node's monthly spend cap in USD cents (0 = uncapped).
 	MonthlyCapCents int64 `json:"monthlyCapCents"`
-	// CapExceeded is true when MonthlyCapCents > 0 and SpendCents > MonthlyCapCents.
+	// CapExceeded is true when MonthlyCapCents > 0 and exact rolled-up USD spend exceeds MonthlyCapCents.
 	CapExceeded bool `json:"capExceeded"`
 	// SelfReceiptCount is the count of exact-once usage rows metered directly on this org.
 	SelfReceiptCount int `json:"selfReceiptCount"`
@@ -278,29 +285,61 @@ type billingActor struct {
 }
 
 func resolveBillingActor(ctx context.Context) (billingActor, error) {
-	if c, ok := cloud.Request(ctx); ok {
-		sub := strings.TrimSpace(c.User())
+	c, ok := cloud.Request(ctx)
+	if !ok {
+		return billingActor{}, zip.ErrUnauthorized("sign in to access billing groups")
+	}
+	auth := cloud.AuthorityIn(ctx)
+	if !auth.Validated {
+		return billingActor{}, zip.ErrUnauthorized("sign in to access billing groups")
+	}
+	if principal.IsApp(c) || principal.AppFrom(ctx) {
+		return billingActor{}, zip.ErrForbidden("machine/application tokens cannot manage organization groups")
+	}
+	var sub string
+	if p, minted := principal.Minted(c); minted {
+		if p.Kind == principal.App {
+			return billingActor{}, zip.ErrForbidden("machine/application tokens cannot manage organization groups")
+		}
+		if !p.Stable || strings.TrimSpace(p.User) == "" {
+			return billingActor{}, zip.ErrUnauthorized("a stable validated subject is required to access billing groups")
+		}
+		sub = strings.TrimSpace(p.User)
+	} else {
+		sub = strings.TrimSpace(c.User())
 		if sub == "" {
 			return billingActor{}, zip.ErrUnauthorized("sign in to access billing groups")
 		}
-		return billingActor{
-			sub:        sub,
-			org:        strings.TrimSpace(c.Org()),
-			isSuper:    principal.Super(c),
-			isOrgAdmin: principal.IsOrgAdmin(c),
-		}, nil
 	}
-	who := cloud.Who(ctx)
-	sub := strings.TrimSpace(who.User)
-	if sub == "" {
-		return billingActor{}, zip.ErrUnauthorized("sign in to access billing groups")
+	org := strings.TrimSpace(c.Org())
+	if acting, hasActing := principal.OrgFrom(ctx); hasActing && acting != "" {
+		org = strings.TrimSpace(acting)
+	}
+	// Refuse account.SignupOrg ("hanzo") org-admin elevation.
+	isOrgAdmin := auth.OrgAdmin && !strings.EqualFold(org, account.SignupOrg)
+	isSuper := auth.Super
+	if isSuper {
+		if strings.TrimSpace(principal.ActFrom(ctx).Sub) != "" ||
+			strings.TrimSpace(cloud.Who(ctx).ActedBy) != "" ||
+			strings.TrimSpace(c.Header(zip.HeaderActedBy)) != "" {
+			return billingActor{}, zip.ErrForbidden("HIP-0527 §2: impersonated sessions cannot exercise SuperAdmin group authority")
+		}
+		if !isOrgAdmin && !strings.EqualFold(org, authz.AdminOrg) {
+			return billingActor{}, zip.ErrForbidden("HIP-0527 §2: superadmin must enter /v1/iam/assume before operating on tenant orgs")
+		}
 	}
 	return billingActor{
 		sub:        sub,
-		org:        strings.TrimSpace(who.Org),
-		isSuper:    who.Admin,
-		isOrgAdmin: who.OrgAdmin,
+		org:        org,
+		isSuper:    isSuper,
+		isOrgAdmin: isOrgAdmin,
 	}, nil
+}
+
+func isReservedBillingSlug(slug string) bool {
+	return strings.EqualFold(slug, authz.AdminOrg) ||
+		authz.IsHeldOrg(slug) ||
+		strings.EqualFold(slug, account.SignupOrg)
 }
 
 func validBillingGroupSlug(s string) bool {
@@ -336,18 +375,31 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 	if in == nil {
 		return nil, zip.ErrBadRequest("request body is required")
 	}
-	groupSlug := strings.TrimSpace(in.Group)
+	groupSlug := in.Group
 	if !validBillingGroupSlug(groupSlug) {
 		return nil, zip.ErrBadRequest("group slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 	}
-	kind, err := normalizeBillingKind(in.Kind, BillingKindGroup)
+	rawKind := strings.TrimSpace(in.Kind)
+	kind, err := normalizeBillingKind(rawKind, BillingKindGroup)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
 	}
 	if in.SharedCreditCents < 0 || in.MonthlyCapCents < 0 {
 		return nil, zip.ErrBadRequest("sharedCreditCents and monthlyCapCents must be non-negative")
 	}
-	parentOrg := strings.TrimSpace(in.ParentOrg)
+	displayName := strings.TrimSpace(in.DisplayName)
+	if len(displayName) > maxBillingGroupDisplayNameLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("displayName exceeds maximum length of %d", maxBillingGroupDisplayNameLen))
+	}
+	payerAccountID := strings.TrimSpace(in.PayerAccountID)
+	if len(payerAccountID) > maxBillingGroupPayerAccountLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("payerAccountId exceeds maximum length of %d", maxBillingGroupPayerAccountLen))
+	}
+	paymentMethodRef := strings.TrimSpace(in.PaymentMethodRef)
+	if len(paymentMethodRef) > maxBillingGroupPaymentRefLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("paymentMethodRef exceeds maximum length of %d", maxBillingGroupPaymentRefLen))
+	}
+	parentOrg := in.ParentOrg
 	if parentOrg != "" {
 		if !validBillingGroupSlug(parentOrg) {
 			return nil, zip.ErrBadRequest("parentOrg must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -357,16 +409,32 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 		}
 	}
 
+	// Reserved admin org must never be reparented under any parent, even by SuperAdmin.
+	if strings.EqualFold(groupSlug, authz.AdminOrg) && parentOrg != "" {
+		return nil, zip.ErrConflict("reserved admin org cannot be reparented")
+	}
+	if !actor.isSuper {
+		if isReservedBillingSlug(groupSlug) || (parentOrg != "" && isReservedBillingSlug(parentOrg)) {
+			return nil, zip.ErrForbidden("reserved or held organization slug requires SuperAdmin")
+		}
+	}
+
 	// Validate child specs up front.
 	seenChildren := make(map[string]bool, len(in.Orgs))
 	cleanOrgs := make([]BillingGroupOrgSpec, 0, len(in.Orgs))
 	for _, spec := range in.Orgs {
-		orgSlug := strings.TrimSpace(spec.Org)
+		orgSlug := spec.Org
 		if !validBillingGroupSlug(orgSlug) {
 			return nil, zip.ErrBadRequest("child org slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 		}
 		if orgSlug == groupSlug {
 			return nil, zip.ErrConflict("bare group slug " + groupSlug + " cannot be attached as its own child org")
+		}
+		if strings.EqualFold(orgSlug, authz.AdminOrg) {
+			return nil, zip.ErrConflict("reserved admin org cannot be attached as a child org")
+		}
+		if !actor.isSuper && isReservedBillingSlug(orgSlug) {
+			return nil, zip.ErrForbidden("reserved or held organization slug requires SuperAdmin")
 		}
 		if seenChildren[orgSlug] {
 			return nil, zip.ErrBadRequest("duplicate child org " + orgSlug)
@@ -375,6 +443,10 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 		if spec.MonthlyCapCents < 0 {
 			return nil, zip.ErrBadRequest("monthlyCapCents for " + orgSlug + " must be non-negative")
 		}
+		cDisplayName := strings.TrimSpace(spec.DisplayName)
+		if len(cDisplayName) > maxBillingGroupDisplayNameLen {
+			return nil, zip.ErrBadRequest(fmt.Sprintf("displayName for %s exceeds maximum length of %d", orgSlug, maxBillingGroupDisplayNameLen))
+		}
 		ckind, kerr := normalizeBillingKind(spec.Kind, BillingKindOrg)
 		if kerr != nil {
 			return nil, zip.ErrBadRequest(kerr.Error())
@@ -382,7 +454,7 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 		cleanOrgs = append(cleanOrgs, BillingGroupOrgSpec{
 			Org:             orgSlug,
 			Kind:            ckind,
-			DisplayName:     strings.TrimSpace(spec.DisplayName),
+			DisplayName:     cDisplayName,
 			MonthlyCapCents: spec.MonthlyCapCents,
 		})
 	}
@@ -405,8 +477,31 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup billing group: %v", err)
 	}
-	if exists && !actor.isSuper && existing.OwnerSubject != actor.sub {
-		return nil, zip.ErrForbidden("not authorized to update billing group " + groupSlug)
+	ownOrgAdmin := actor.isOrgAdmin && actor.org != "" && !strings.EqualFold(actor.org, account.SignupOrg)
+	if !actor.isSuper {
+		if exists {
+			canUpdateExisting := (existing.OwnerSubject == actor.sub && existing.Kind == BillingKindGroup) ||
+				(ownOrgAdmin && groupSlug == actor.org && existing.Kind != BillingKindGroup)
+			if !canUpdateExisting {
+				return nil, zip.ErrForbidden("not authorized to update billing group " + groupSlug)
+			}
+		} else {
+			if !ownOrgAdmin || groupSlug != actor.org {
+				return nil, zip.ErrForbidden("non-SuperAdmin callers may only configure their own authenticated org as org admin")
+			}
+			if rawKind == "" {
+				kind = BillingKindOrg
+			} else if kind == BillingKindGroup {
+				return nil, zip.ErrForbidden("creating umbrella kind=\"group\" billing nodes requires SuperAdmin")
+			}
+		}
+	}
+	if exists {
+		if rawKind == "" {
+			kind = existing.Kind
+		} else if (existing.Kind == BillingKindGroup) != (kind == BillingKindGroup) {
+			return nil, zip.ErrConflict("cannot change billing node " + groupSlug + " kind between group and org/mirror")
+		}
 	}
 
 	// Preserve existing parentOrg when omitted on update, or validate explicit parentOrg.
@@ -472,19 +567,17 @@ func (o ops) putBillingGroup(ctx context.Context, in *PutBillingGroupIn) (*Billi
 			if childNode.Kind == BillingKindGroup && spec.Kind != BillingKindGroup {
 				return nil, zip.ErrConflict("cannot bind group slug " + spec.Org + " as a repo org; pass kind=\"group\" to nest a sub-group")
 			}
+			if childNode.Kind != BillingKindGroup && spec.Kind == BillingKindGroup {
+				return nil, zip.ErrConflict("cannot change existing " + childNode.Kind + " node " + spec.Org + " kind to group")
+			}
 		}
 		if !actor.isSuper {
-			if cExists && childNode.Kind == BillingKindGroup {
-				if childNode.OwnerSubject != actor.sub {
-					return nil, zip.ErrForbidden("not authorized to attach child billing group " + spec.Org)
-				}
-			} else if spec.Kind == BillingKindGroup && !cExists {
-				// Creating a new sub-group owned by the caller under their own group is allowed.
-			} else {
-				distinctNonGroupOrgs++
-				if distinctNonGroupOrgs > 1 || spec.Org != actor.org || !actor.isOrgAdmin {
-					return nil, zip.ErrForbidden("non-SuperAdmin callers may only attach their own authenticated org as org admin")
-				}
+			if spec.Kind == BillingKindGroup {
+				return nil, zip.ErrForbidden("non-SuperAdmin callers cannot attach kind=\"group\" child billing nodes")
+			}
+			distinctNonGroupOrgs++
+			if distinctNonGroupOrgs > 1 || spec.Org != actor.org || !ownOrgAdmin {
+				return nil, zip.ErrForbidden("non-SuperAdmin callers may only attach their own authenticated org as org admin")
 			}
 		}
 		// Cycle check: spec.Org cannot be an ancestor of groupSlug (including effectiveParent).
@@ -526,8 +619,8 @@ SET kind = ?, parent_org = ?, display_name = ?, payer_account_id = ?,
     payment_method_ref = ?, shared_credit_cents = ?, monthly_cap_cents = ?,
     owner_subject = ?, updated_at = ?
 WHERE group_slug = ?`,
-			kind, effectiveParent, strings.TrimSpace(in.DisplayName),
-			strings.TrimSpace(in.PayerAccountID), strings.TrimSpace(in.PaymentMethodRef),
+			kind, effectiveParent, displayName,
+			payerAccountID, paymentMethodRef,
 			in.SharedCreditCents, in.MonthlyCapCents, ownerSub, now, groupSlug,
 		); err != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "update billing group: %v", err)
@@ -538,8 +631,8 @@ INSERT INTO billing_groups (
 	group_slug, kind, parent_org, display_name, payer_account_id,
 	payment_method_ref, shared_credit_cents, monthly_cap_cents, owner_subject, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			groupSlug, kind, effectiveParent, strings.TrimSpace(in.DisplayName),
-			strings.TrimSpace(in.PayerAccountID), strings.TrimSpace(in.PaymentMethodRef),
+			groupSlug, kind, effectiveParent, displayName,
+			payerAccountID, paymentMethodRef,
 			in.SharedCreditCents, in.MonthlyCapCents, ownerSub, now,
 		); err != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "insert billing group: %v", err)
@@ -599,7 +692,7 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	}
 	groupSlug := ""
 	if in != nil {
-		groupSlug = strings.TrimSpace(in.Group)
+		groupSlug = in.Group
 	}
 	if !validBillingGroupSlug(groupSlug) {
 		return nil, zip.ErrBadRequest("group slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -647,12 +740,23 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	}
 	_ = tx.Rollback()
 
-	// Read real metered usage for each unique org in the subtree from the
-	// persistent finance ledger (co-resident SQLite) or fallback ReceiptLog.
+	// Read real metered usage for the current UTC billing month for each
+	// non-group org node in the subtree. Umbrella/department group nodes
+	// (kind == "group") have allows_repos=false and zero direct org usage;
+	// their spend is strictly the rolled-up sum of their org/mirror descendants.
+	now := time.Now().UTC()
+	startOfMonth := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC)
+	startUnix := startOfMonth.Unix()
+
 	selfAmt := make(map[string]credit.Amount, len(subtree))
 	selfCount := make(map[string]int, len(subtree))
 	for _, n := range subtree {
-		amt, cnt, uerr := o.readOrgUsageTotals(ctx, n.node.Group)
+		if n.node.Kind == BillingKindGroup {
+			selfAmt[n.node.Group] = credit.Zero()
+			selfCount[n.node.Group] = 0
+			continue
+		}
+		amt, cnt, uerr := o.readOrgUsageTotals(ctx, n.node.Group, startUnix)
 		if uerr != nil {
 			return nil, zip.Errorf(http.StatusBadGateway, "read usage for org %s: %v", n.node.Group, uerr)
 		}
@@ -681,22 +785,22 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	totalCents := totalAmt.Cents()
 	totalCount := subCount[groupSlug]
 
-	sharedCredit := rootNode.SharedCreditCents
-	if sharedCredit == 0 {
-		sharedCredit = effSharedCredit
-	}
-	remaining := sharedCredit - totalCents
-	if remaining < 0 {
-		remaining = 0
-	}
-
+	// Inherit all payer fields atomically from the nearest configured self/ancestor.
 	payerAcct := effPayerAcct
-	if rootNode.PayerAccountID != "" {
-		payerAcct = rootNode.PayerAccountID
-	}
 	payMethod := effPayMethod
-	if rootNode.PaymentMethodRef != "" {
-		payMethod = rootNode.PaymentMethodRef
+	sharedCredit := effSharedCredit
+
+	// Compute remainingCreditCents safely using exact credit.Amount arithmetic,
+	// clamping negative spend at zero and rounding conservatively down so credit
+	// remaining is never overstated or subject to int64 overflow.
+	spendForCredit := totalAmt
+	if spendForCredit.IsNeg() {
+		spendForCredit = credit.Zero()
+	}
+	remAmt := credit.FromCents(sharedCredit).Sub(spendForCredit)
+	var remaining int64
+	if remAmt.Sign() > 0 {
+		remaining = remAmt.CentsDown()
 	}
 
 	anyCapExceeded := false
@@ -705,7 +809,7 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 		n := entry.node
 		rolledAmt := subAmt[n.Group]
 		rolledCents := rolledAmt.Cents()
-		capExceeded := n.MonthlyCapCents > 0 && rolledCents > n.MonthlyCapCents
+		capExceeded := n.MonthlyCapCents > 0 && rolledAmt.Cmp(credit.FromCents(n.MonthlyCapCents)) > 0
 		if capExceeded {
 			anyCapExceeded = true
 		}
@@ -724,7 +828,7 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 		})
 	}
 
-	rootCapExceeded := rootNode.MonthlyCapCents > 0 && totalCents > rootNode.MonthlyCapCents
+	rootCapExceeded := rootNode.MonthlyCapCents > 0 && totalAmt.Cmp(credit.FromCents(rootNode.MonthlyCapCents)) > 0
 	return &BillingGroupSummaryOut{
 		Group:                   rootNode.Group,
 		Kind:                    rootNode.Kind,
@@ -746,35 +850,45 @@ func (o ops) getBillingGroupSummary(ctx context.Context, in *BillingGroupRef) (*
 	}, nil
 }
 
-// readOrgUsageTotals reads exact-once metered usage totals for one org from the
-// persistent co-resident finance ledger (when available), falling back to the
+// readOrgUsageTotals reads exact-once metered usage totals for one org within
+// the current UTC billing month (>= sinceUnix) from the persistent co-resident
+// finance ledger (bounded to maxBillingGroupUsageRows), falling back to the
 // in-process ReceiptLog replay when finance is absent.
-func (o ops) readOrgUsageTotals(ctx context.Context, org string) (credit.Amount, int, error) {
+func (o ops) readOrgUsageTotals(ctx context.Context, org string, sinceUnix int64) (credit.Amount, int, error) {
 	if fin := finance.Current(); fin != nil {
 		if lister, ok := fin.(interface {
 			ListUsage(context.Context, string, bool, int) ([]finance.UsageRow, error)
 		}); ok {
-			rows, err := lister.ListUsage(ctx, org, false, 0)
+			rows, err := lister.ListUsage(ctx, org, false, maxBillingGroupUsageRows)
 			if err != nil {
 				return credit.Amount{}, 0, err
 			}
 			var total credit.Amount
+			count := 0
 			for _, r := range rows {
+				if sinceUnix > 0 && r.CreatedAt < sinceUnix {
+					continue
+				}
 				if !r.Amount.IsZero() {
 					total = total.Add(r.Amount)
 				} else if r.Cents != 0 {
 					total = total.Add(credit.FromCents(r.Cents))
 				}
+				count++
 			}
-			return total, len(rows), nil
+			return total, count, nil
 		}
 	}
 	if o.s.State.receipts != nil {
 		var orgReceipts []ReceiptEnvelopeV1
 		for _, r := range o.s.State.receipts.Receipts() {
-			if strings.TrimSpace(r.OrgID) == org {
-				orgReceipts = append(orgReceipts, r)
+			if strings.TrimSpace(r.OrgID) != org {
+				continue
 			}
+			if sinceUnix > 0 && !r.IssuedAt.IsZero() && r.IssuedAt.Unix() < sinceUnix {
+				continue
+			}
+			orgReceipts = append(orgReceipts, r)
 		}
 		if len(orgReceipts) == 0 {
 			return credit.Amount{}, 0, nil
@@ -786,7 +900,7 @@ func (o ops) readOrgUsageTotals(ctx context.Context, org string) (credit.Amount,
 		var total credit.Amount
 		count := 0
 		for _, acct := range st.Accounts {
-			if acct.OrgID == org {
+			if acct.OrgID == org && !acct.TotalDebited.IsZero() {
 				total = total.Add(acct.TotalDebited)
 				count += acct.ReceiptCount
 			}
@@ -862,6 +976,7 @@ func canReadBillingGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor b
 	if actor.isSuper {
 		return true, nil
 	}
+	ownOrgAdmin := actor.isOrgAdmin && actor.org != "" && !strings.EqualFold(actor.org, account.SignupOrg)
 	visited := map[string]bool{}
 	cur := slug
 	for cur != "" && len(visited) <= MaxBillingGroupDepth+2 {
@@ -874,6 +989,9 @@ func canReadBillingGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor b
 			return false, err
 		}
 		if n.OwnerSubject != "" && n.OwnerSubject == actor.sub {
+			return true, nil
+		}
+		if cur == slug && n.Kind != BillingKindGroup && ownOrgAdmin && actor.org == slug {
 			return true, nil
 		}
 		cur = n.ParentOrg
@@ -986,22 +1104,12 @@ func resolveEffectivePayerTx(ctx context.Context, tx *sql.Tx, startSlug string) 
 		visited[cur] = true
 		n, exists, err := loadBillingNodeTx(ctx, tx, cur)
 		if err != nil || !exists {
-			return payerOrg, payerAcct, payMethod, sharedCredit, err
+			return "", "", "", 0, err
 		}
-		if payerOrg == "" && n.PayerAccountID != "" {
-			payerOrg = n.Group
-			payerAcct = n.PayerAccountID
-		}
-		if payMethod == "" && n.PaymentMethodRef != "" {
-			payMethod = n.PaymentMethodRef
-		}
-		if sharedCredit == 0 && n.SharedCreditCents > 0 {
-			sharedCredit = n.SharedCreditCents
-		}
-		if payerOrg != "" && payMethod != "" && sharedCredit > 0 {
-			break
+		if n.PayerAccountID != "" || n.PaymentMethodRef != "" || n.SharedCreditCents > 0 {
+			return n.Group, n.PayerAccountID, n.PaymentMethodRef, n.SharedCreditCents, nil
 		}
 		cur = n.ParentOrg
 	}
-	return payerOrg, payerAcct, payMethod, sharedCredit, nil
+	return "", "", "", 0, nil
 }

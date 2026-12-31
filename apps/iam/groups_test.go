@@ -4,15 +4,21 @@ package iam
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"hanzo.ai/authz"
 	"hanzo.ai/cloud/sdk"
+	"hanzo.ai/cloud/sdk/principal"
+	iamschema "hanzo.ai/iam/pkg/schema"
+	"hanzo.ai/orm"
 	luxlog "lux.network/log"
 	"zap-proto.io/zip"
 )
@@ -30,6 +36,9 @@ type groupCaller struct {
 	org        string
 	isSuper    bool
 	isOrgAdmin bool
+	isApp      bool
+	actedBy    string
+	headers    map[string]string
 }
 
 func doGroupReq(t *testing.T, app *zip.App, method, path string, who groupCaller, body any) (int, map[string]any) {
@@ -56,6 +65,15 @@ func doGroupReq(t *testing.T, app *zip.App, method, path string, who groupCaller
 	if who.isOrgAdmin {
 		req.Header.Set("X-User-IsOrgAdmin", "true")
 	}
+	if who.isApp {
+		req.Header.Set("X-User-IsApp", "true")
+	}
+	if who.actedBy != "" {
+		req.Header.Set(zip.HeaderActedBy, who.actedBy)
+	}
+	for k, v := range who.headers {
+		req.Header.Set(k, v)
+	}
 	resp, err := app.Test(req, zip.TestConfig{Timeout: 15 * time.Second, FailOnTimeout: true})
 	if err != nil {
 		t.Fatalf("%s %s: %v", method, path, err)
@@ -64,6 +82,10 @@ func doGroupReq(t *testing.T, app *zip.App, method, path string, who groupCaller
 	raw, _ := io.ReadAll(resp.Body)
 	var out map[string]any
 	_ = json.Unmarshal(raw, &out)
+	if out == nil {
+		out = map[string]any{}
+	}
+	out["_raw"] = string(raw)
 	return resp.StatusCode, out
 }
 
@@ -250,17 +272,18 @@ func TestIAMGroupsInvariantsCyclesDepthHijackAndDetach(t *testing.T) {
 		t.Fatalf("cross-tenant hijack attach = %d, want 403", code)
 	}
 
-	// Non-admin member of acme-org creates "member-group" and tries to attach "acme-org" -> 403!
-	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", aliceMember, map[string]any{"slug": "member-group"}); code != http.StatusCreated {
-		t.Fatalf("member create member-group = %d, want 201", code)
-	}
-	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/member-group/orgs", aliceMember, map[string]any{"org": "acme-org"}); code != http.StatusForbidden {
-		t.Fatalf("non-admin member attach = %d, want 403", code)
+	// Non-admin member of acme-org cannot squat a root group -> 403!
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", aliceMember, map[string]any{"slug": "member-group"}); code != http.StatusForbidden {
+		t.Fatalf("non-admin member create root group = %d, want 403", code)
 	}
 
 	// Alice (group_owner of "acme-group" AND org admin of "acme-org") succeeds!
 	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", alice, map[string]any{"slug": "acme-group"}); code != http.StatusCreated {
 		t.Fatalf("alice create acme-group = %d, want 201", code)
+	}
+	// Non-admin member still cannot attach acme-org -> 403!
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/acme-group/orgs", aliceMember, map[string]any{"org": "acme-org"}); code != http.StatusForbidden {
+		t.Fatalf("non-admin member attach = %d, want 403", code)
 	}
 	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/acme-group/orgs", alice, map[string]any{"org": "acme-org"}); code != http.StatusOK {
 		t.Fatalf("dual-authority attach acme-org = %d %v, want 200", code, r)
@@ -343,5 +366,255 @@ func TestIAMGroupsInvariantsCyclesDepthHijackAndDetach(t *testing.T) {
 		"kind": "group",
 	}); code != http.StatusBadRequest {
 		t.Fatalf("attach subtree pushing depth to 9 = %d %v, want 400", code, r)
+	}
+}
+
+func TestIAMGroupsRed4AdversarialRegressions(t *testing.T) {
+	dir := t.TempDir()
+	t.Cleanup(closeAllGroupStores)
+
+	// Mount a real IAM store so live org existence checks are exercised.
+	db := rolesStore(t)
+	victimOrg := orm.New[iamschema.Organization](db)
+	victimOrg.Owner, victimOrg.Name = authz.AdminOrg, "victim-iam"
+	victimOrg.SetId(authz.AdminOrg + "/victim-iam")
+	if err := victimOrg.CreateCtx(context.Background()); err != nil {
+		t.Fatalf("seed victim-iam org: %v", err)
+	}
+
+	app := mountGroupsTestApp(t, dir)
+
+	super := groupCaller{sub: "admin/z", org: authz.AdminOrg, isSuper: true, isOrgAdmin: true}
+	unassumedSuper := groupCaller{sub: "admin/z", org: "acme-org", isSuper: true, isOrgAdmin: false}
+	impersonatedSuper := groupCaller{sub: "admin/z", org: authz.AdminOrg, isSuper: true, isOrgAdmin: true, actedBy: "admin/op"}
+	mallory := groupCaller{sub: "evil/mallory", org: "evil-org", isOrgAdmin: true}
+	alice := groupCaller{sub: "acme/alice", org: "acme-org", isOrgAdmin: true}
+	aliceMember := groupCaller{sub: "acme/member", org: "acme-org", isOrgAdmin: false}
+	hanzoAdmin := groupCaller{sub: "hanzo/bob", org: "hanzo", isOrgAdmin: true}
+	hanzoMember := groupCaller{sub: "hanzo/carol", org: "hanzo", isOrgAdmin: false}
+	appCaller := groupCaller{sub: "app:acme/bot", org: "acme-org", isOrgAdmin: true, isApp: true}
+
+	// --- Finding #2: Reserved/held/signup org protection, admin reparenting, live IAM org squatting ---
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{"slug": "hanzo"}); code != http.StatusCreated {
+		t.Fatalf("super create hanzo = %d, want 201", code)
+	}
+	// Reserved admin org MUST NEVER be reparented even by SuperAdmin -> 409.
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{
+		"slug":      authz.AdminOrg,
+		"parentOrg": "hanzo",
+	}); code != http.StatusConflict {
+		t.Fatalf("super reparent admin via POST /groups = %d %v, want 409", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/hanzo/orgs", super, map[string]any{
+		"org":  authz.AdminOrg,
+		"kind": "org",
+	}); code != http.StatusConflict {
+		t.Fatalf("super attach admin via POST /groups/:g/orgs = %d %v, want 409", code, r)
+	}
+	// Non-SuperAdmin cannot create reserved/held/signup slugs -> 403.
+	for _, reserved := range []string{authz.AdminOrg, "lux", "hanzo"} {
+		if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", mallory, map[string]any{"slug": reserved}); code != http.StatusForbidden {
+			t.Fatalf("mallory create reserved %q = %d %v, want 403", reserved, code, r)
+		}
+	}
+	// Mallory cannot squat existing live IAM org "victim-iam" as group OR org -> 403.
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", mallory, map[string]any{"slug": "victim-iam", "kind": "group"}); code != http.StatusForbidden {
+		t.Fatalf("mallory squat live IAM org as group = %d %v, want 403", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", mallory, map[string]any{"slug": "victim-iam", "kind": "org"}); code != http.StatusForbidden {
+		t.Fatalf("mallory squat live IAM org as org = %d %v, want 403", code, r)
+	}
+	// Mallory creates evil-group, then tries attaching victim-iam or reserved "lux" with kind="group" -> 403!
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", mallory, map[string]any{"slug": "evil-group"}); code != http.StatusCreated {
+		t.Fatalf("mallory create evil-group = %d %v, want 201", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/evil-group/orgs", mallory, map[string]any{"org": "victim-iam", "kind": "group"}); code != http.StatusForbidden {
+		t.Fatalf("mallory attach live IAM org as kind=group = %d %v, want 403", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/evil-group/orgs", mallory, map[string]any{"org": "lux", "kind": "group"}); code != http.StatusForbidden {
+		t.Fatalf("mallory attach held slug lux as kind=group = %d %v, want 403", code, r)
+	}
+	// Existing kind="group" owned by alice cannot be stolen by mallory -> 403.
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", alice, map[string]any{"slug": "alice-grp"}); code != http.StatusCreated {
+		t.Fatalf("alice create alice-grp = %d %v, want 201", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/evil-group/orgs", mallory, map[string]any{"org": "alice-grp", "kind": "group"}); code != http.StatusForbidden {
+		t.Fatalf("mallory hijack alice-grp = %d %v, want 403", code, r)
+	}
+
+	// --- Finding #3: Info disclosure in canReadGroupTx & listGroups ---
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{"slug": "acme-org", "kind": "org"}); code != http.StatusCreated {
+		t.Fatalf("super create acme-org = %d %v, want 201", code, r)
+	}
+	// Plain member of acme-org cannot read acme-org (403) and does not see it in GET /groups.
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups/acme-org", aliceMember, nil); code != http.StatusForbidden {
+		t.Fatalf("plain member GET /groups/acme-org = %d, want 403", code)
+	}
+	if code, list := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups", aliceMember, nil); code != http.StatusOK || list["count"] != float64(0) {
+		t.Fatalf("plain member GET /groups = %d %v, want count=0", code, list)
+	}
+	// Signup org ("hanzo") member and admin cannot read "hanzo" (403) and do not see it in GET /groups.
+	for name, caller := range map[string]groupCaller{"hanzo-member": hanzoMember, "hanzo-admin": hanzoAdmin} {
+		if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups/hanzo", caller, nil); code != http.StatusForbidden {
+			t.Fatalf("%s GET /groups/hanzo = %d, want 403", name, code)
+		}
+		if code, list := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups", caller, nil); code != http.StatusOK || list["count"] != float64(0) {
+			t.Fatalf("%s GET /groups = %d %v, want count=0", name, code, list)
+		}
+	}
+	// Verified non-signup org admin CAN read their own non-group org node.
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups/acme-org", alice, nil); code != http.StatusOK {
+		t.Fatalf("alice org-admin GET /groups/acme-org = %d, want 200", code)
+	}
+
+	// --- Finding #4: HIP-0527 §2, OAuth app tokens, signup org elevation, missing request ctx, unstable subject ---
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups", appCaller, nil); code != http.StatusForbidden {
+		t.Fatalf("app token GET /groups = %d, want 403", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", appCaller, map[string]any{"slug": "app-grp"}); code != http.StatusForbidden {
+		t.Fatalf("app token POST /groups = %d, want 403", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups", unassumedSuper, nil); code != http.StatusForbidden {
+		t.Fatalf("un-assumed superadmin GET /groups = %d, want 403", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups", impersonatedSuper, nil); code != http.StatusForbidden {
+		t.Fatalf("impersonated superadmin GET /groups = %d, want 403", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", hanzoAdmin, map[string]any{"slug": "hanzo-squat"}); code != http.StatusForbidden {
+		t.Fatalf("signup org admin create root group = %d, want 403", code)
+	}
+	// Direct call without HTTP request context (unsafe cloud.Who fallback) must fail closed 401.
+	noReqCtx := zip.WithCaller(context.Background(), zip.Caller{User: "admin/z", Org: authz.AdminOrg, Admin: true, OrgAdmin: true})
+	if _, err := resolveIAMActor(noReqCtx); err == nil {
+		t.Fatal("resolveIAMActor without cloud.Request succeeded, want 401")
+	}
+	// Unstable minted subject must fail closed 401.
+	unstableApp := zip.New(zip.Config{Logger: luxlog.New("test"), DisableStartupMessage: true})
+	unstableApp.Use(zip.Handler(func(c *zip.Ctx) error {
+		principal.Mint(c, principal.Principal{Org: "acme-org", User: "display-name-only", Stable: false, Kind: principal.Person})
+		return c.Continue()
+	}))
+	unstableApp.Use(cloud.Bridge())
+	mountGroups(unstableApp, dir)
+	if code, _ := doGroupReq(t, unstableApp, http.MethodGet, "/v1/iam/groups", alice, nil); code != http.StatusUnauthorized {
+		t.Fatalf("unstable subject GET /groups = %d, want 401", code)
+	}
+
+	// --- Finding #5: Ambient-cookie CSRF rejection on ALL 4 mutating handlers ---
+	csrfHeaders := map[string]string{
+		"Cookie":         "hanzo_session=ambient-secret",
+		"Sec-Fetch-Site": "cross-site",
+	}
+	csrfSuper := super
+	csrfSuper.headers = csrfHeaders
+	for _, tc := range []struct {
+		name, method, path string
+		body               any
+	}{
+		{"createGroup", http.MethodPost, "/v1/iam/groups", map[string]any{"slug": "csrf-grp"}},
+		{"attachGroupOrg", http.MethodPost, "/v1/iam/groups/hanzo/orgs", map[string]any{"org": "csrf-child"}},
+		{"detachGroupOrg", http.MethodDelete, "/v1/iam/groups/hanzo/orgs/csrf-child", nil},
+		{"updateBillingPolicy", http.MethodPut, "/v1/iam/groups/hanzo/billing-policy", map[string]any{"billingAccountId": "acct_csrf"}},
+	} {
+		code, out := doGroupReq(t, app, tc.method, tc.path, csrfSuper, tc.body)
+		if code != http.StatusForbidden || !strings.Contains(fmt.Sprint(out["_raw"]), cloud.Unasked) {
+			t.Fatalf("CSRF %s = %d %v, want 403 containing %q", tc.name, code, out["_raw"], cloud.Unasked)
+		}
+	}
+
+	// --- Finding #6: Restrict ssoPolicyJson modification & bound string lengths ---
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{"slug": "policy-grp"}); code != http.StatusCreated {
+		t.Fatalf("create policy-grp = %d, want 201", code)
+	}
+	// Seed a billing_admin and a security_admin on policy-grp via app's live store handle.
+	groupStoresMu.Lock()
+	liveStore := groupStores[0]
+	groupStoresMu.Unlock()
+	sqlDB, err := liveStore.open()
+	if err != nil {
+		t.Fatalf("open group store: %v", err)
+	}
+	if _, err := sqlDB.Exec(`INSERT INTO org_group_admins (group_slug, subject, role) VALUES ('policy-grp', 'acme/billadmin', ?), ('policy-grp', 'acme/secadmin', ?)`,
+		GroupRoleBillingAdmin, GroupRoleSecurityAdmin); err != nil {
+		t.Fatalf("seed roles: %v", err)
+	}
+	billAdmin := groupCaller{sub: "acme/billadmin", org: "acme-org", isOrgAdmin: false}
+	secAdmin := groupCaller{sub: "acme/secadmin", org: "acme-org", isOrgAdmin: false}
+
+	if code, r := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", billAdmin, map[string]any{
+		"billingAccountId": "acct_ok",
+	}); code != http.StatusOK {
+		t.Fatalf("billing_admin update billingAccountId = %d %v, want 200", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", billAdmin, map[string]any{
+		"ssoPolicyJson": `{"requireSso":true}`,
+	}); code != http.StatusForbidden {
+		t.Fatalf("billing_admin update ssoPolicyJson = %d %v, want 403", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", secAdmin, map[string]any{
+		"ssoPolicyJson": `{"requireSso":true}`,
+	}); code != http.StatusOK {
+		t.Fatalf("security_admin update ssoPolicyJson = %d %v, want 200", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", secAdmin, map[string]any{
+		"billingAccountId": "acct_nope",
+	}); code != http.StatusForbidden {
+		t.Fatalf("security_admin update billingAccountId = %d %v, want 403", code, r)
+	}
+	// String length bounds.
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{
+		"slug":        "len-test",
+		"displayName": strings.Repeat("a", maxGroupDisplayNameLen+1),
+	}); code != http.StatusBadRequest {
+		t.Fatalf("overlong displayName = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", super, map[string]any{
+		"billingAccountId": strings.Repeat("b", maxGroupBillingAccountIDLen+1),
+	}); code != http.StatusBadRequest {
+		t.Fatalf("overlong billingAccountId = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", super, map[string]any{
+		"paymentMethodRef": strings.Repeat("p", maxGroupPaymentMethodRefLen+1),
+	}); code != http.StatusBadRequest {
+		t.Fatalf("overlong paymentMethodRef = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/policy-grp/billing-policy", super, map[string]any{
+		"ssoPolicyJson": `{"x":"` + strings.Repeat("s", maxGroupSSOPolicyJSONLen) + `"}`,
+	}); code != http.StatusBadRequest {
+		t.Fatalf("overlong ssoPolicyJson = %d, want 400", code)
+	}
+
+	// --- Finding #7: Immutable kind across group <-> org/mirror ---
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/hanzo/orgs", super, map[string]any{
+		"org":  "acme-org",
+		"kind": "group",
+	}); code != http.StatusConflict {
+		t.Fatalf("flip existing org to group = %d %v, want 409", code, r)
+	}
+	if code, r := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/hanzo/orgs", super, map[string]any{
+		"org":  "policy-grp",
+		"kind": "org",
+	}); code != http.StatusConflict {
+		t.Fatalf("flip existing group to org = %d %v, want 409", code, r)
+	}
+
+	// --- Finding #9: Reject untrimmed whitespace in slugs ---
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{"slug": " ws-grp "}); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed slug on create = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups", super, map[string]any{"slug": "ws-child", "parentOrg": " hanzo "}); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed parentOrg on create = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodGet, "/v1/iam/groups/%20hanzo%20", super, nil); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed slug on get = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPost, "/v1/iam/groups/hanzo/orgs", super, map[string]any{"org": " ws-org "}); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed org on attach = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodDelete, "/v1/iam/groups/hanzo/orgs/%20acme-org%20", super, nil); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed org on detach = %d, want 400", code)
+	}
+	if code, _ := doGroupReq(t, app, http.MethodPut, "/v1/iam/groups/%20hanzo%20/billing-policy", super, map[string]any{"billingAccountId": "acct_1"}); code != http.StatusBadRequest {
+		t.Fatalf("untrimmed slug on billing-policy = %d, want 400", code)
 	}
 }

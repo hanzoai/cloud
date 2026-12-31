@@ -15,9 +15,12 @@ import (
 	"sync"
 	"time"
 
+	haccount "hanzo.ai/account"
+	"hanzo.ai/authz"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/dialect"
 	"hanzo.ai/cloud/sdk/principal"
+	iamstore "hanzo.ai/iam/pkg/store"
 	"hanzo.ai/namespace"
 	"zap-proto.io/zip"
 )
@@ -52,6 +55,11 @@ const (
 	MembershipRoleMirror = "mirror"
 	// MembershipRoleGroup marks a nested child group/department node.
 	MembershipRoleGroup = "group"
+
+	maxGroupDisplayNameLen      = 128
+	maxGroupBillingAccountIDLen = 128
+	maxGroupPaymentMethodRefLen = 128
+	maxGroupSSOPolicyJSONLen    = 16384
 )
 
 var groupSlugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$`)
@@ -389,29 +397,80 @@ type iamActor struct {
 }
 
 func resolveIAMActor(ctx context.Context) (iamActor, error) {
-	if c, ok := cloud.Request(ctx); ok {
-		sub := strings.TrimSpace(c.User())
+	c, ok := cloud.Request(ctx)
+	if !ok {
+		return iamActor{}, zip.ErrUnauthorized("sign in to manage organization groups")
+	}
+	auth := cloud.AuthorityIn(ctx)
+	if !auth.Validated {
+		return iamActor{}, zip.ErrUnauthorized("sign in to manage organization groups")
+	}
+	if principal.IsApp(c) || principal.AppFrom(ctx) {
+		return iamActor{}, zip.ErrForbidden("machine/application tokens cannot manage organization groups")
+	}
+	var sub string
+	if p, minted := principal.Minted(c); minted {
+		if p.Kind == principal.App {
+			return iamActor{}, zip.ErrForbidden("machine/application tokens cannot manage organization groups")
+		}
+		if !p.Stable || strings.TrimSpace(p.User) == "" {
+			return iamActor{}, zip.ErrUnauthorized("a stable validated subject is required to manage organization groups")
+		}
+		sub = strings.TrimSpace(p.User)
+	} else {
+		sub = strings.TrimSpace(c.User())
 		if sub == "" {
 			return iamActor{}, zip.ErrUnauthorized("sign in to manage organization groups")
 		}
-		return iamActor{
-			subject:    sub,
-			org:        strings.TrimSpace(c.Org()),
-			isSuper:    principal.Super(c),
-			isOrgAdmin: principal.IsOrgAdmin(c),
-		}, nil
 	}
-	who := cloud.Who(ctx)
-	sub := strings.TrimSpace(who.User)
-	if sub == "" {
-		return iamActor{}, zip.ErrUnauthorized("sign in to manage organization groups")
+	org := strings.TrimSpace(c.Org())
+	if acting, hasActing := principal.OrgFrom(ctx); hasActing && acting != "" {
+		org = strings.TrimSpace(acting)
+	}
+	// Refuse haccount.SignupOrg ("hanzo") org-admin elevation.
+	isOrgAdmin := auth.OrgAdmin && !strings.EqualFold(org, haccount.SignupOrg)
+	isSuper := auth.Super
+	if isSuper {
+		if strings.TrimSpace(principal.ActFrom(ctx).Sub) != "" ||
+			strings.TrimSpace(cloud.Who(ctx).ActedBy) != "" ||
+			strings.TrimSpace(c.Header(zip.HeaderActedBy)) != "" {
+			return iamActor{}, zip.ErrForbidden("HIP-0527 §2: impersonated sessions cannot exercise SuperAdmin group authority")
+		}
+		if !isOrgAdmin && !strings.EqualFold(org, authz.AdminOrg) {
+			return iamActor{}, zip.ErrForbidden("HIP-0527 §2: superadmin must enter /v1/iam/assume before operating on tenant orgs")
+		}
 	}
 	return iamActor{
 		subject:    sub,
-		org:        strings.TrimSpace(who.Org),
-		isSuper:    who.Admin,
-		isOrgAdmin: who.OrgAdmin,
+		org:        org,
+		isSuper:    isSuper,
+		isOrgAdmin: isOrgAdmin,
 	}, nil
+}
+
+func isReservedOrgSlug(slug string) bool {
+	return strings.EqualFold(slug, authz.AdminOrg) ||
+		authz.IsHeldOrg(slug) ||
+		strings.EqualFold(slug, haccount.SignupOrg)
+}
+
+func canAdministerOrgSlug(actor iamActor, slug string) bool {
+	if actor.isSuper {
+		return true
+	}
+	return actor.isOrgAdmin && actor.org != "" && actor.org == slug && !strings.EqualFold(actor.org, haccount.SignupOrg)
+}
+
+func isLiveIAMOrg(ctx context.Context, slug string) (bool, error) {
+	db := DB()
+	if db == nil {
+		return false, nil
+	}
+	o, err := iamstore.GetOrganizationByName(ctx, db, slug)
+	if err != nil {
+		return false, err
+	}
+	return o != nil && !o.Deleted, nil
 }
 
 func validGroupSlug(s string) bool {
@@ -484,6 +543,9 @@ func resolveAttachKindAndRole(kind, role string) (string, string, error) {
 // caller must be group_owner of parentOrg (or SuperAdmin), and tree invariants
 // (no cycles, depth <= MaxGroupDepth) are enforced fail-closed.
 func (s *groupService) createGroup(ctx context.Context, in *CreateGroupIn) (*GroupDetail, error) {
+	if err := cloud.CSRF(ctx); err != nil {
+		return nil, err
+	}
 	actor, err := resolveIAMActor(ctx)
 	if err != nil {
 		return nil, err
@@ -491,7 +553,7 @@ func (s *groupService) createGroup(ctx context.Context, in *CreateGroupIn) (*Gro
 	if in == nil {
 		return nil, zip.ErrBadRequest("request body is required")
 	}
-	slug := strings.TrimSpace(in.Slug)
+	slug := in.Slug
 	if !validGroupSlug(slug) {
 		return nil, zip.ErrBadRequest("slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 	}
@@ -502,20 +564,61 @@ func (s *groupService) createGroup(ctx context.Context, in *CreateGroupIn) (*Gro
 	if in.SharedCreditCents < 0 || in.MonthlyCapCents < 0 {
 		return nil, zip.ErrBadRequest("sharedCreditCents and monthlyCapCents must be non-negative")
 	}
+	displayName := strings.TrimSpace(in.DisplayName)
+	if len(displayName) > maxGroupDisplayNameLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("displayName exceeds maximum length of %d", maxGroupDisplayNameLen))
+	}
+	billingAccountID := strings.TrimSpace(in.BillingAccountID)
+	if len(billingAccountID) > maxGroupBillingAccountIDLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("billingAccountId exceeds maximum length of %d", maxGroupBillingAccountIDLen))
+	}
+	paymentMethodRef := strings.TrimSpace(in.PaymentMethodRef)
+	if len(paymentMethodRef) > maxGroupPaymentMethodRefLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("paymentMethodRef exceeds maximum length of %d", maxGroupPaymentMethodRefLen))
+	}
 	ssoJSON := strings.TrimSpace(in.SSOPolicyJSON)
 	if ssoJSON == "" {
 		ssoJSON = "{}"
 	}
+	if len(ssoJSON) > maxGroupSSOPolicyJSONLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("ssoPolicyJson exceeds maximum length of %d", maxGroupSSOPolicyJSONLen))
+	}
 	if !json.Valid([]byte(ssoJSON)) {
 		return nil, zip.ErrBadRequest("ssoPolicyJson must be valid JSON")
 	}
-	parentOrg := strings.TrimSpace(in.ParentOrg)
+	parentOrg := in.ParentOrg
 	if parentOrg != "" {
 		if !validGroupSlug(parentOrg) {
 			return nil, zip.ErrBadRequest("parentOrg must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 		}
 		if parentOrg == slug {
 			return nil, zip.ErrConflict("group cannot be its own parent")
+		}
+	}
+
+	// Reserved admin org must never be reparented under any parent, even by SuperAdmin.
+	if strings.EqualFold(slug, authz.AdminOrg) && parentOrg != "" {
+		return nil, zip.ErrConflict("reserved admin org cannot be reparented")
+	}
+	if !actor.isSuper {
+		if isReservedOrgSlug(slug) || (parentOrg != "" && isReservedOrgSlug(parentOrg)) {
+			return nil, zip.ErrForbidden("reserved or held organization slug requires SuperAdmin")
+		}
+	}
+
+	liveOrg, err := isLiveIAMOrg(ctx, slug)
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "check iam organization: %v", err)
+	}
+	if liveOrg && !canAdministerOrgSlug(actor, slug) {
+		return nil, zip.ErrForbidden("must be authenticated as admin/owner of existing org " + slug + " or SuperAdmin")
+	}
+	if kind != GroupKindGroup && !canAdministerOrgSlug(actor, slug) {
+		return nil, zip.ErrForbidden("must be authenticated as admin/owner of org " + slug + " or SuperAdmin")
+	}
+	if parentOrg == "" && kind == GroupKindGroup && !actor.isSuper {
+		if !actor.isOrgAdmin || strings.EqualFold(actor.org, haccount.SignupOrg) {
+			return nil, zip.ErrForbidden("verified organization admin authority or SuperAdmin is required to create a root group")
 		}
 	}
 
@@ -575,8 +678,8 @@ INSERT INTO org_groups (
 	billing_account_id, payment_method_ref, shared_credit_cents,
 	monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at
 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		slug, kind, allowsRepos, parentOrg, strings.TrimSpace(in.DisplayName),
-		strings.TrimSpace(in.BillingAccountID), strings.TrimSpace(in.PaymentMethodRef),
+		slug, kind, allowsRepos, parentOrg, displayName,
+		billingAccountID, paymentMethodRef,
 		in.SharedCreditCents, in.MonthlyCapCents, ssoJSON, actor.subject, now, now,
 	); err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "insert group: %v", err)
@@ -634,15 +737,23 @@ SELECT slug, kind, allows_repos, parent_org, display_name,
        billing_account_id, payment_method_ref, shared_credit_cents,
        monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at
 FROM org_groups ORDER BY slug`)
-	} else {
+	} else if actor.isOrgAdmin && actor.org != "" && !strings.EqualFold(actor.org, haccount.SignupOrg) {
 		rows, err = db.QueryContext(ctx, `
 SELECT DISTINCT g.slug, g.kind, g.allows_repos, g.parent_org, g.display_name,
        g.billing_account_id, g.payment_method_ref, g.shared_credit_cents,
        g.monthly_cap_cents, g.sso_policy_json, g.created_by, g.created_at, g.updated_at
 FROM org_groups g
 LEFT JOIN org_group_admins a ON a.group_slug = g.slug AND a.subject = ?
-WHERE a.subject IS NOT NULL OR (g.slug = ? AND ? != '')
-ORDER BY g.slug`, actor.subject, actor.org, actor.org)
+WHERE a.subject IS NOT NULL OR (g.slug = ? AND g.kind != ?)
+ORDER BY g.slug`, actor.subject, actor.org, GroupKindGroup)
+	} else {
+		rows, err = db.QueryContext(ctx, `
+SELECT DISTINCT g.slug, g.kind, g.allows_repos, g.parent_org, g.display_name,
+       g.billing_account_id, g.payment_method_ref, g.shared_credit_cents,
+       g.monthly_cap_cents, g.sso_policy_json, g.created_by, g.created_at, g.updated_at
+FROM org_groups g
+INNER JOIN org_group_admins a ON a.group_slug = g.slug AND a.subject = ?
+ORDER BY g.slug`, actor.subject)
 	}
 	if err != nil {
 		return nil, zip.Errorf(http.StatusInternalServerError, "list groups: %v", err)
@@ -674,7 +785,7 @@ func (s *groupService) getGroup(ctx context.Context, in *GroupRef) (*GroupDetail
 	}
 	slug := ""
 	if in != nil {
-		slug = strings.TrimSpace(in.Group)
+		slug = in.Group
 	}
 	if !validGroupSlug(slug) {
 		return nil, zip.ErrBadRequest("group slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
@@ -719,6 +830,9 @@ func (s *groupService) getGroup(ctx context.Context, in *GroupRef) (*GroupDetail
 // cycle rejection (409), repo-coordinate protection on group nodes, and
 // MaxGroupDepth (400).
 func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn) (*GroupDetail, error) {
+	if err := cloud.CSRF(ctx); err != nil {
+		return nil, err
+	}
 	actor, err := resolveIAMActor(ctx)
 	if err != nil {
 		return nil, err
@@ -726,8 +840,8 @@ func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn)
 	if in == nil {
 		return nil, zip.ErrBadRequest("request body is required")
 	}
-	parentSlug := strings.TrimSpace(in.Group)
-	childSlug := strings.TrimSpace(in.Org)
+	parentSlug := in.Group
+	childSlug := in.Org
 	if !validGroupSlug(parentSlug) || !validGroupSlug(childSlug) {
 		return nil, zip.ErrBadRequest("group and org must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 	}
@@ -737,9 +851,26 @@ func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn)
 	if in.MonthlyCapCents < 0 {
 		return nil, zip.ErrBadRequest("monthlyCapCents must be non-negative")
 	}
+	displayName := strings.TrimSpace(in.DisplayName)
+	if len(displayName) > maxGroupDisplayNameLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("displayName exceeds maximum length of %d", maxGroupDisplayNameLen))
+	}
 	kind, role, err := resolveAttachKindAndRole(in.Kind, in.Role)
 	if err != nil {
 		return nil, zip.ErrBadRequest(err.Error())
+	}
+
+	// Reserved admin org must never be attached under any parent, even by SuperAdmin.
+	if strings.EqualFold(childSlug, authz.AdminOrg) {
+		return nil, zip.ErrConflict("reserved admin org cannot be reparented")
+	}
+	if !actor.isSuper && (isReservedOrgSlug(parentSlug) || isReservedOrgSlug(childSlug)) {
+		return nil, zip.ErrForbidden("reserved or held organization slug requires SuperAdmin")
+	}
+
+	childLiveOrg, err := isLiveIAMOrg(ctx, childSlug)
+	if err != nil {
+		return nil, zip.Errorf(http.StatusInternalServerError, "check iam organization: %v", err)
 	}
 
 	db, err := s.store.open()
@@ -774,9 +905,12 @@ func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn)
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup child node: %v", err)
 	}
 	if childExists {
-		// Bare group slugs have allows_repos=false and cannot be attached as repo orgs.
+		// Enforce immutable kind across the group <-> org/mirror boundary.
 		if existingChild.Kind == GroupKindGroup && kind != GroupKindGroup {
 			return nil, zip.ErrConflict("cannot attach group slug " + childSlug + " as a repo org; pass kind=\"group\" to nest a sub-group")
+		}
+		if existingChild.Kind != GroupKindGroup && kind == GroupKindGroup {
+			return nil, zip.ErrConflict("cannot change existing " + existingChild.Kind + " node " + childSlug + " kind to group")
 		}
 		if existingChild.ParentOrg != "" {
 			return nil, zip.ErrConflict("org " + childSlug + " already belongs to group " + existingChild.ParentOrg + "; detach first")
@@ -791,7 +925,7 @@ func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn)
 		return nil, zip.Errorf(http.StatusInternalServerError, "check existing membership: %v", err)
 	}
 
-	// Dual-authority check on target child org to prevent unilateral cross-tenant hijacking.
+	// Dual-authority check on target child org/sub-group to prevent unilateral cross-tenant hijacking.
 	if !actor.isSuper {
 		if childExists && existingChild.Kind == GroupKindGroup {
 			childOwner, err := hasGroupRoleTx(ctx, tx, childSlug, actor.subject, GroupRoleOwner)
@@ -801,10 +935,18 @@ func (s *groupService) attachGroupOrg(ctx context.Context, in *AttachGroupOrgIn)
 			if !childOwner {
 				return nil, zip.ErrForbidden("dual-authority required: must also be group_owner of child group " + childSlug)
 			}
+			if childLiveOrg && !canAdministerOrgSlug(actor, childSlug) {
+				return nil, zip.ErrForbidden("dual-authority required: must also be authenticated as admin/owner of org " + childSlug)
+			}
 		} else if kind == GroupKindGroup && !childExists {
-			// Creating a brand-new sub-group under a parent the caller already owns is allowed.
+			if childLiveOrg && !canAdministerOrgSlug(actor, childSlug) {
+				return nil, zip.ErrForbidden("dual-authority required: cannot squat existing IAM org " + childSlug + " as a sub-group")
+			}
+			if !actor.isOrgAdmin || strings.EqualFold(actor.org, haccount.SignupOrg) {
+				return nil, zip.ErrForbidden("verified organization admin authority or SuperAdmin is required to create a sub-group")
+			}
 		} else {
-			if actor.org != childSlug || !actor.isOrgAdmin {
+			if !canAdministerOrgSlug(actor, childSlug) {
 				return nil, zip.ErrForbidden("dual-authority required: must be authenticated as admin/owner of org " + childSlug + " or SuperAdmin")
 			}
 		}
@@ -853,7 +995,7 @@ INSERT INTO org_groups (
 	billing_account_id, payment_method_ref, shared_credit_cents,
 	monthly_cap_cents, sso_policy_json, created_by, created_at, updated_at
 ) VALUES (?, ?, ?, ?, ?, '', '', 0, ?, '{}', ?, ?, ?)`,
-			childSlug, kind, allowsRepos, parentSlug, strings.TrimSpace(in.DisplayName),
+			childSlug, kind, allowsRepos, parentSlug, displayName,
 			in.MonthlyCapCents, actor.subject, now, now,
 		); err != nil {
 			return nil, zip.Errorf(http.StatusInternalServerError, "insert child node: %v", err)
@@ -888,6 +1030,9 @@ VALUES (?, ?, ?, ?, ?, ?)`,
 // child orgs or sub-groups. Allowed for group_owner of the parent, admin/owner
 // of the child org, or SuperAdmin.
 func (s *groupService) detachGroupOrg(ctx context.Context, in *DetachGroupOrgIn) (*DetachGroupOrgOut, error) {
+	if err := cloud.CSRF(ctx); err != nil {
+		return nil, err
+	}
 	actor, err := resolveIAMActor(ctx)
 	if err != nil {
 		return nil, err
@@ -895,8 +1040,8 @@ func (s *groupService) detachGroupOrg(ctx context.Context, in *DetachGroupOrgIn)
 	if in == nil {
 		return nil, zip.ErrBadRequest("group and org are required")
 	}
-	parentSlug := strings.TrimSpace(in.Group)
-	childSlug := strings.TrimSpace(in.Org)
+	parentSlug := in.Group
+	childSlug := in.Org
 	if !validGroupSlug(parentSlug) || !validGroupSlug(childSlug) {
 		return nil, zip.ErrBadRequest("group and org must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 	}
@@ -935,7 +1080,7 @@ func (s *groupService) detachGroupOrg(ctx context.Context, in *DetachGroupOrgIn)
 			return nil, zip.Errorf(http.StatusInternalServerError, "check parent authority: %v", err)
 		}
 	}
-	if !allowed && childNode.Kind != GroupKindGroup && actor.org == childSlug && actor.isOrgAdmin {
+	if !allowed && childNode.Kind != GroupKindGroup && canAdministerOrgSlug(actor, childSlug) {
 		allowed = true
 	}
 	if !allowed && childNode.Kind == GroupKindGroup {
@@ -966,6 +1111,9 @@ func (s *groupService) detachGroupOrg(ctx context.Context, in *DetachGroupOrgIn)
 // node (inheritable by all descendants). Requires group_owner,
 // group_billing_admin, or SuperAdmin.
 func (s *groupService) updateGroupBillingPolicy(ctx context.Context, in *UpdateGroupBillingPolicyIn) (*GroupDetail, error) {
+	if err := cloud.CSRF(ctx); err != nil {
+		return nil, err
+	}
 	actor, err := resolveIAMActor(ctx)
 	if err != nil {
 		return nil, err
@@ -973,9 +1121,15 @@ func (s *groupService) updateGroupBillingPolicy(ctx context.Context, in *UpdateG
 	if in == nil {
 		return nil, zip.ErrBadRequest("request body is required")
 	}
-	slug := strings.TrimSpace(in.Group)
+	slug := in.Group
 	if !validGroupSlug(slug) {
 		return nil, zip.ErrBadRequest("group slug must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
+	}
+	if in.BillingAccountID != nil && len(strings.TrimSpace(*in.BillingAccountID)) > maxGroupBillingAccountIDLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("billingAccountId exceeds maximum length of %d", maxGroupBillingAccountIDLen))
+	}
+	if in.PaymentMethodRef != nil && len(strings.TrimSpace(*in.PaymentMethodRef)) > maxGroupPaymentMethodRefLen {
+		return nil, zip.ErrBadRequest(fmt.Sprintf("paymentMethodRef exceeds maximum length of %d", maxGroupPaymentMethodRefLen))
 	}
 	if in.SharedCreditCents != nil && *in.SharedCreditCents < 0 {
 		return nil, zip.ErrBadRequest("sharedCreditCents must be non-negative")
@@ -985,8 +1139,16 @@ func (s *groupService) updateGroupBillingPolicy(ctx context.Context, in *UpdateG
 	}
 	if in.SSOPolicyJSON != nil {
 		raw := strings.TrimSpace(*in.SSOPolicyJSON)
+		if len(raw) > maxGroupSSOPolicyJSONLen {
+			return nil, zip.ErrBadRequest(fmt.Sprintf("ssoPolicyJson exceeds maximum length of %d", maxGroupSSOPolicyJSONLen))
+		}
 		if raw == "" || !json.Valid([]byte(raw)) {
 			return nil, zip.ErrBadRequest("ssoPolicyJson must be valid JSON")
+		}
+	}
+	for orgSlug := range in.OrgCaps {
+		if !validGroupSlug(orgSlug) {
+			return nil, zip.ErrBadRequest("orgCap key must match ^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$")
 		}
 	}
 
@@ -1009,15 +1171,29 @@ func (s *groupService) updateGroupBillingPolicy(ctx context.Context, in *UpdateG
 		return nil, zip.ErrNotFound("group " + slug + " not found")
 	}
 
-	allowed := actor.isSuper
-	if !allowed {
-		allowed, err = hasGroupRoleTx(ctx, tx, slug, actor.subject, GroupRoleOwner, GroupRoleBillingAdmin)
-		if err != nil {
-			return nil, zip.Errorf(http.StatusInternalServerError, "check billing policy authority: %v", err)
+	hasSSO := in.SSOPolicyJSON != nil
+	hasBillingFields := in.BillingAccountID != nil || in.PaymentMethodRef != nil ||
+		in.SharedCreditCents != nil || in.MonthlyCapCents != nil || len(in.OrgCaps) > 0
+
+	if !actor.isSuper {
+		if hasSSO {
+			ssoOK, err := hasGroupRoleTx(ctx, tx, slug, actor.subject, GroupRoleOwner, GroupRoleSecurityAdmin)
+			if err != nil {
+				return nil, zip.Errorf(http.StatusInternalServerError, "check sso policy authority: %v", err)
+			}
+			if !ssoOK {
+				return nil, zip.ErrForbidden("must be group_owner, group_security_admin, or SuperAdmin to modify ssoPolicyJson")
+			}
 		}
-	}
-	if !allowed {
-		return nil, zip.ErrForbidden("must be group_owner, group_billing_admin, or SuperAdmin")
+		if hasBillingFields || !hasSSO {
+			billingOK, err := hasGroupRoleTx(ctx, tx, slug, actor.subject, GroupRoleOwner, GroupRoleBillingAdmin)
+			if err != nil {
+				return nil, zip.Errorf(http.StatusInternalServerError, "check billing policy authority: %v", err)
+			}
+			if !billingOK {
+				return nil, zip.ErrForbidden("must be group_owner, group_billing_admin, or SuperAdmin")
+			}
+		}
 	}
 
 	if in.BillingAccountID != nil {
@@ -1150,7 +1326,7 @@ func canAdministerParentTx(ctx context.Context, tx *sql.Tx, parent OrgGroup, act
 		return isOwner, err
 	}
 	// Non-group org nodes may also be administered by their own authenticated org admin.
-	if parent.Kind != GroupKindGroup && actor.org == parent.Slug && actor.isOrgAdmin {
+	if parent.Kind != GroupKindGroup && canAdministerOrgSlug(actor, parent.Slug) {
 		return true, nil
 	}
 	return false, nil
@@ -1160,10 +1336,8 @@ func canReadGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor iamActor
 	if actor.isSuper {
 		return true, nil
 	}
-	if actor.org != "" && actor.org == slug {
-		return true, nil
-	}
-	// Check self and every ancestor for any admin role.
+	// Check self and every ancestor for an explicit org_group_admins role, or
+	// verified non-signup org-admin authority on a non-group org node.
 	visited := map[string]bool{}
 	cur := slug
 	for cur != "" && len(visited) <= MaxGroupDepth+2 {
@@ -1178,6 +1352,9 @@ func canReadGroupTx(ctx context.Context, tx *sql.Tx, slug string, actor iamActor
 		node, exists, err := loadGroupNodeTx(ctx, tx, cur)
 		if err != nil || !exists {
 			return false, err
+		}
+		if cur == slug && node.Kind != GroupKindGroup && canAdministerOrgSlug(actor, slug) {
+			return true, nil
 		}
 		cur = node.ParentOrg
 	}

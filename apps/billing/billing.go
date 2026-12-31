@@ -119,6 +119,16 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	mountAgent(app, o)
 	mountOrders(app, o)
 	mountGroups(app, o)
+	app.OnShutdown(func(context.Context) error {
+		closeAllBillingGroupStores()
+		return nil
+	})
+}
+
+// Shutdown closes all open billing group stores cleanly.
+func Shutdown(context.Context) error {
+	closeAllBillingGroupStores()
+	return nil
 }
 
 // The PROSE for the raw routes above. Each survivor is a raw *zip.Ctx handler
