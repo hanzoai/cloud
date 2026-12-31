@@ -299,6 +299,8 @@ func init() {
 		"POST /v1/commerce/store/orders/{orderid}/tracking",
 		"POST /v1/commerce/store/payment-collections",
 		"POST /v1/commerce/store/payment-collections/{paycolid}/payment-sessions",
+		"DELETE /v1/commerce/store/token",
+		"GET /v1/commerce/store/token",
 		"POST /v1/commerce/store/token",
 		"POST /v1/commerce/store/{storeid}",
 		"POST /v1/commerce/store/{storeid}/listing/{key}",
@@ -310,6 +312,7 @@ func init() {
 	// own reads (pageapi, sourceapi, commercestore).
 	add(typingOwed, "the connected shop, content pages and shopper reads. "+moduleHandler,
 		"DELETE /v1/commerce/page/{pageid}",
+		"DELETE /v1/commerce/source/shopify/pixel",
 		"DELETE /v1/commerce/source/sources/{sourceid}",
 		"GET /v1/commerce/page",
 		"GET /v1/commerce/page/{pageid}",
@@ -318,6 +321,7 @@ func init() {
 		"GET /v1/commerce/source/shopify/app/overview",
 		"GET /v1/commerce/source/shopify/app/view.js",
 		"GET /v1/commerce/source/shopify/callback",
+		"GET /v1/commerce/source/shopify/export",
 		"GET /v1/commerce/source/sources",
 		"GET /v1/commerce/source/sources/{sourceid}",
 		"GET /v1/commerce/store/customers/me",
@@ -654,9 +658,11 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// owedCeil moved 276 → 298: commerce's one way removed the 14 charge, authorize,
 	// capture and PayPal store routes, and added 36 for the connected shop
 	// (/source/*), the content pages, the checkout session and a shopper's own reads.
+	// It moved 298 → 302 at commerce e296c56: the Shopify pixel removal and export,
+	// and reading and revoking the storefront key.
 	const (
 		typedFloor = 36
-		owedCeil   = 298
+		owedCeil   = 302
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+
