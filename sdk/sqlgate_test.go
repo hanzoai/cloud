@@ -80,7 +80,7 @@ var portedDirs = []string{
 	"apps/dataroom",
 	"apps/destination",
 	"apps/dev/loop",
-	"apps/dns/domain_store.go",
+	"apps/edge/dns/domain_store.go",
 	"apps/entitlement",
 	"apps/environment",
 	"apps/esign",

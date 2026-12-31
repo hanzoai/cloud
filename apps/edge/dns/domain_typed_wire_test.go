@@ -36,7 +36,7 @@ func opsUnderTest(t *testing.T) (served map[string]bool, typed map[string]string
 	if err != nil {
 		t.Fatalf("typed registry: %v", err)
 	}
-	ours := func(p string) bool { return strings.HasPrefix(p, "/v1/dns/domain") }
+	ours := func(p string) bool { return strings.HasPrefix(p, "/v1/edge/domains") }
 	served, typed = map[string]bool{}, map[string]string{}
 	for path, item := range doc.Paths {
 		if !ours(path) {

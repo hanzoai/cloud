@@ -28,7 +28,7 @@ import (
 // program would produce.
 func compose(app *zip.App) { app.Use(cloud.Bridge()) }
 
-// mountControl mounts the /v1/ingress control plane on its own app + data dir.
+// mountControl mounts the /v1/edge control plane on its own app + data dir.
 // App role (CLOUD_INGRESS_EDGE_ENABLED unset), so no listener is bound.
 func mountControl(t *testing.T) *zip.App {
 	t.Helper()
@@ -76,7 +76,7 @@ func call(t *testing.T, app *zip.App, method, path, org string, admin bool, body
 // seedService puts a backend pool the routes below can reference.
 func seedService(t *testing.T, app *zip.App, org, id string) {
 	t.Helper()
-	code, body := call(t, app, http.MethodPost, "/v1/ingress/services", org, true,
+	code, body := call(t, app, http.MethodPost, "/v1/edge/services", org, true,
 		`{"id":"`+id+`","backends":[{"url":"http://127.0.0.1:9001"}]}`)
 	if code != http.StatusOK {
 		t.Fatalf("seed service: %d %s", code, body)
@@ -96,11 +96,11 @@ func TestControlPlaneRequiresSuperAdmin(t *testing.T) {
 			admin        bool
 			method, path string
 		}{
-			{"no principal", "", false, http.MethodGet, "/v1/ingress/status"},
-			{"tenant, not admin", "acme", false, http.MethodGet, "/v1/ingress/status"},
-			{"tenant, not admin, list", "acme", false, http.MethodGet, "/v1/ingress/routes"},
-			{"tenant, not admin, tls", "acme", false, http.MethodGet, "/v1/ingress/tls"},
-			{"tenant, not admin, delete", "acme", false, http.MethodDelete, "/v1/ingress/routes/r1"},
+			{"no principal", "", false, http.MethodGet, "/v1/edge/status"},
+			{"tenant, not admin", "acme", false, http.MethodGet, "/v1/edge/status"},
+			{"tenant, not admin, list", "acme", false, http.MethodGet, "/v1/edge/routes"},
+			{"tenant, not admin, tls", "acme", false, http.MethodGet, "/v1/edge/tls"},
+			{"tenant, not admin, delete", "acme", false, http.MethodDelete, "/v1/edge/routes/r1"},
 		} {
 			if code, body := call(t, app, c.method, c.path, c.org, c.admin, ""); code != http.StatusForbidden {
 				t.Errorf("%s: %s %s = %d, want 403 (%s)", c.name, c.method, c.path, code, body)
@@ -114,7 +114,7 @@ func TestStatusShape(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountControl(t)
 
-		code, body := call(t, app, http.MethodGet, "/v1/ingress/status", "admin", true, "")
+		code, body := call(t, app, http.MethodGet, "/v1/edge/status", "admin", true, "")
 		if code != http.StatusOK {
 			t.Fatalf("status = %d (%s)", code, body)
 		}
@@ -143,7 +143,7 @@ func TestObjectLifecycle(t *testing.T) {
 		app := mountControl(t)
 		seedService(t, app, "admin", "pool")
 
-		code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"web","host":"App.Example.COM.","service":"pool"}`)
 		if code != http.StatusOK {
 			t.Fatalf("create route = %d, want 200 (%s)", code, body)
@@ -157,7 +157,7 @@ func TestObjectLifecycle(t *testing.T) {
 			t.Fatalf("create echoed %+v", created)
 		}
 
-		code, body = call(t, app, http.MethodGet, "/v1/ingress/routes", "admin", true, "")
+		code, body = call(t, app, http.MethodGet, "/v1/edge/routes", "admin", true, "")
 		if code != http.StatusOK {
 			t.Fatalf("list = %d (%s)", code, body)
 		}
@@ -171,7 +171,7 @@ func TestObjectLifecycle(t *testing.T) {
 			t.Fatalf("list = %s", body)
 		}
 
-		code, body = call(t, app, http.MethodGet, "/v1/ingress/routes/web", "admin", true, "")
+		code, body = call(t, app, http.MethodGet, "/v1/edge/routes/web", "admin", true, "")
 		if code != http.StatusOK {
 			t.Fatalf("get = %d (%s)", code, body)
 		}
@@ -180,17 +180,17 @@ func TestObjectLifecycle(t *testing.T) {
 			t.Fatalf("get body: %v (%s)", err, body)
 		}
 
-		code, body = call(t, app, http.MethodDelete, "/v1/ingress/routes/web", "admin", true, "")
+		code, body = call(t, app, http.MethodDelete, "/v1/edge/routes/web", "admin", true, "")
 		if code != http.StatusNoContent {
 			t.Fatalf("delete = %d, want 204 (%s)", code, body)
 		}
 		if len(body) != 0 {
 			t.Fatalf("204 must carry no body, got %q", body)
 		}
-		if code, _ := call(t, app, http.MethodDelete, "/v1/ingress/routes/web", "admin", true, ""); code != http.StatusNotFound {
+		if code, _ := call(t, app, http.MethodDelete, "/v1/edge/routes/web", "admin", true, ""); code != http.StatusNotFound {
 			t.Fatalf("second delete = %d, want 404", code)
 		}
-		if code, _ := call(t, app, http.MethodGet, "/v1/ingress/routes/web", "admin", true, ""); code != http.StatusNotFound {
+		if code, _ := call(t, app, http.MethodGet, "/v1/edge/routes/web", "admin", true, ""); code != http.StatusNotFound {
 			t.Fatalf("get after delete = %d, want 404", code)
 		}
 	})
@@ -206,7 +206,7 @@ func TestURLIsTheAddressingAuthority(t *testing.T) {
 		seedService(t, app, "admin", "pool")
 
 		// PUT /routes/keep with a body claiming id "spoof" must write "keep".
-		code, body := call(t, app, http.MethodPut, "/v1/ingress/routes/keep", "admin", true,
+		code, body := call(t, app, http.MethodPut, "/v1/edge/routes/keep", "admin", true,
 			`{"id":"spoof","host":"keep.example.com","service":"pool"}`)
 		if code != http.StatusOK {
 			t.Fatalf("put = %d (%s)", code, body)
@@ -215,20 +215,20 @@ func TestURLIsTheAddressingAuthority(t *testing.T) {
 		if err := json.Unmarshal(body, &put); err != nil || put.ID != "keep" {
 			t.Fatalf("path id must win over body id: %v (%s)", err, body)
 		}
-		if code, _ := call(t, app, http.MethodGet, "/v1/ingress/routes/spoof", "admin", true, ""); code != http.StatusNotFound {
+		if code, _ := call(t, app, http.MethodGet, "/v1/edge/routes/spoof", "admin", true, ""); code != http.StatusNotFound {
 			t.Fatalf("body id was written: /routes/spoof = %d, want 404", code)
 		}
 
 		// A second object, so the DELETE below has something to spoof toward.
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"other","host":"other.example.com","service":"pool"}`); code != http.StatusOK {
 			t.Fatalf("create other = %d (%s)", code, body)
 		}
-		if code, _ := call(t, app, http.MethodDelete, "/v1/ingress/routes/keep", "admin", true,
+		if code, _ := call(t, app, http.MethodDelete, "/v1/edge/routes/keep", "admin", true,
 			`{"id":"other"}`); code != http.StatusNoContent {
 			t.Fatal("delete with a body must still delete the URL's id")
 		}
-		if code, _ := call(t, app, http.MethodGet, "/v1/ingress/routes/other", "admin", true, ""); code != http.StatusOK {
+		if code, _ := call(t, app, http.MethodGet, "/v1/edge/routes/other", "admin", true, ""); code != http.StatusOK {
 			t.Fatalf("the body's id was deleted: /routes/other = %d, want 200", code)
 		}
 	})
@@ -241,7 +241,7 @@ func TestCreateMintsAnIDAndRejectsInvalid(t *testing.T) {
 		app := mountControl(t)
 		seedService(t, app, "admin", "pool")
 
-		code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"host":"minted.example.com","service":"pool"}`)
 		if code != http.StatusOK {
 			t.Fatalf("create = %d (%s)", code, body)
@@ -253,15 +253,15 @@ func TestCreateMintsAnIDAndRejectsInvalid(t *testing.T) {
 		if minted.ID == "" {
 			t.Fatalf("create must mint an id: %s", body)
 		}
-		if code, _ := call(t, app, http.MethodGet, "/v1/ingress/routes/"+minted.ID, "admin", true, ""); code != http.StatusOK {
+		if code, _ := call(t, app, http.MethodGet, "/v1/edge/routes/"+minted.ID, "admin", true, ""); code != http.StatusOK {
 			t.Fatalf("minted id %q is not addressable", minted.ID)
 		}
 
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"host":"no such host","service":"pool"}`); code != http.StatusBadRequest {
 			t.Fatalf("invalid host = %d, want 400 (%s)", code, body)
 		}
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/middlewares", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/middlewares", "admin", true,
 			`{"id":"m1","type":"stripPrefix"}`); code != http.StatusBadRequest {
 			t.Fatalf("stripPrefix without prefixes = %d, want 400 (%s)", code, body)
 		}
@@ -276,11 +276,11 @@ func TestHostIsAGlobalClaim(t *testing.T) {
 		seedService(t, app, "admin", "pool")
 		seedService(t, app, "other", "pool")
 
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"mine","host":"contested.example.com","service":"pool"}`); code != http.StatusOK {
 			t.Fatalf("first claim = %d (%s)", code, body)
 		}
-		code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "other", true,
+		code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "other", true,
 			`{"id":"theirs","host":"contested.example.com","service":"pool"}`)
 		if code != http.StatusConflict {
 			t.Fatalf("second claim = %d, want 409 (%s)", code, body)
@@ -294,18 +294,18 @@ func TestOrgScoped(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountControl(t)
 		seedService(t, app, "admin", "pool")
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"private","host":"private.example.com","service":"pool"}`); code != http.StatusOK {
 			t.Fatalf("create = %d (%s)", code, body)
 		}
 
-		if code, _ := call(t, app, http.MethodGet, "/v1/ingress/routes/private", "other", true, ""); code != http.StatusNotFound {
+		if code, _ := call(t, app, http.MethodGet, "/v1/edge/routes/private", "other", true, ""); code != http.StatusNotFound {
 			t.Fatal("another org read the route")
 		}
-		if code, _ := call(t, app, http.MethodDelete, "/v1/ingress/routes/private", "other", true, ""); code != http.StatusNotFound {
+		if code, _ := call(t, app, http.MethodDelete, "/v1/edge/routes/private", "other", true, ""); code != http.StatusNotFound {
 			t.Fatal("another org deleted the route")
 		}
-		code, body := call(t, app, http.MethodGet, "/v1/ingress/routes", "other", true, "")
+		code, body := call(t, app, http.MethodGet, "/v1/edge/routes", "other", true, "")
 		if code != http.StatusOK {
 			t.Fatalf("list = %d (%s)", code, body)
 		}
@@ -329,9 +329,9 @@ func TestListEnvelopes(t *testing.T) {
 		app := mountControl(t)
 
 		for path, key := range map[string]string{
-			"/v1/ingress/routes":      "routes",
-			"/v1/ingress/services":    "services",
-			"/v1/ingress/middlewares": "middlewares",
+			"/v1/edge/routes":      "routes",
+			"/v1/edge/services":    "services",
+			"/v1/edge/middlewares": "middlewares",
 		} {
 			code, body := call(t, app, http.MethodGet, path, "admin", true, "")
 			if code != http.StatusOK {
@@ -358,12 +358,12 @@ func TestTLSRoundTrip(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountControl(t)
 		seedService(t, app, "admin", "pool")
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"secure","host":"secure.example.com","service":"pool","tls":true}`); code != http.StatusOK {
 			t.Fatalf("create tls route = %d (%s)", code, body)
 		}
 
-		code, body := call(t, app, http.MethodPut, "/v1/ingress/tls", "admin", true,
+		code, body := call(t, app, http.MethodPut, "/v1/edge/tls", "admin", true,
 			`{"acmeEmail":"ops@example.com","extraHosts":["WWW.Example.com."]}`)
 		if code != http.StatusOK {
 			t.Fatalf("put tls = %d (%s)", code, body)
@@ -376,7 +376,7 @@ func TestTLSRoundTrip(t *testing.T) {
 			t.Fatalf("extraHosts must be normalized: %s", body)
 		}
 
-		code, body = call(t, app, http.MethodGet, "/v1/ingress/tls", "admin", true, "")
+		code, body = call(t, app, http.MethodGet, "/v1/edge/tls", "admin", true, "")
 		if code != http.StatusOK {
 			t.Fatalf("get tls = %d (%s)", code, body)
 		}
@@ -417,11 +417,11 @@ func TestMutationHotApplies(t *testing.T) {
 		}))
 		defer backend.Close()
 
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/services", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/services", "admin", true,
 			`{"id":"pool","backends":[{"url":"`+backend.URL+`"}]}`); code != http.StatusOK {
 			t.Fatalf("service = %d (%s)", code, body)
 		}
-		if code, body := call(t, app, http.MethodPost, "/v1/ingress/routes", "admin", true,
+		if code, body := call(t, app, http.MethodPost, "/v1/edge/routes", "admin", true,
 			`{"id":"hot","host":"hot.example.com","service":"pool"}`); code != http.StatusOK {
 			t.Fatalf("route = %d (%s)", code, body)
 		}
@@ -432,7 +432,7 @@ func TestMutationHotApplies(t *testing.T) {
 			t.Fatalf("route did not hot-apply: %d %q", rec.Code, rec.Body.String())
 		}
 
-		if code, _ := call(t, app, http.MethodDelete, "/v1/ingress/routes/hot", "admin", true, ""); code != http.StatusNoContent {
+		if code, _ := call(t, app, http.MethodDelete, "/v1/edge/routes/hot", "admin", true, ""); code != http.StatusNoContent {
 			t.Fatal("delete")
 		}
 		rec = httptest.NewRecorder()

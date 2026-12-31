@@ -13,7 +13,7 @@ import (
 )
 
 // The edge's two shared handles, one of each per process: the runtime-mutable
-// policy store (the /v1/gateway config plane) and the traffic sensor. Two of either
+// policy store (the /v1/edge config plane) and the traffic sensor. Two of either
 // would be two answers to a question the middleware and the subsystem must agree on,
 // so the middleware, the abuse gate and apps/gateway all reach them here.
 var (
@@ -70,7 +70,7 @@ func closeEdgePolicies() {
 
 // Traffic is the edge's live sensor: per-credential request cadence, path spread,
 // auth-failure rate and the verdict currently held against a caller. AbuseGate writes
-// it on every request and the /v1/gateway/traffic op reads the caller's OWN org's
+// it on every request and the /v1/edge/traffic op reads the caller's OWN org's
 // slice of it. In-memory and bounded by construction: a sensor, not a record, rebuilt
 // from live traffic within one window after a restart.
 func Traffic() *edge.Traffic { return traffic }

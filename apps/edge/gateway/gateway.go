@@ -35,7 +35,7 @@ type state struct {
 // form cmd/zipdoc can lift prose from. It carries STATE and no logic.
 type ops struct{ s *cloud.Service[state] }
 
-// Mount wires /v1/gateway/config onto app over the shared policy store. The store
+// Mount wires /v1/edge/config onto app over the shared policy store. The store
 // is the host's, one per process (host.EdgePolicy), not a Base dep, so this constructs the Service value directly
 // via cloud.NewBase rather than cloud.Use.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -57,7 +57,7 @@ func mount(app cloud.Router, deps cloud.Deps, store *edge.Store, traffic *edge.T
 
 	routes(app, s)
 
-	s.Log.Info("gateway config plane mounted", "prefix", "/v1/gateway")
+	s.Log.Info("gateway config plane mounted", "prefix", "/v1/edge")
 	return nil
 }
 
@@ -73,13 +73,12 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	// which is the identity every projection keys on, and cmd/zipdoc resolves the
 	// prefix the same way, so the prose below reaches the document and the tool list.
 	o := ops{s: s}
-	g := app.Group("/v1/gateway")
+	g := app.Group("/v1/edge")
 	g.Get("/config", o.read)
 	g.Put("/config", o.write)
 	g.Get("/traffic", o.traffic,
-		zip.WithOperationID("gatewayTraffic"),
 		zip.WithSummary("Report who is calling this org's API right now"),
-		zip.WithTags("gateway"))
+		zip.WithTags("edge"))
 }
 
 // caller is the ONE identity client both config ops ask. It returns the caller's
@@ -345,7 +344,7 @@ func (o ops) audited(c *zip.Ctx, action, org, field string, before, after int) (
 		Outcome:   audit.Outcome{Result: "success", Status: 200},
 		RequestID: c.Header("X-Request-Id"),
 		Method:    "PUT",
-		Path:      "/v1/gateway/config",
+		Path:      "/v1/edge/config",
 		Before:    audit.Redact(was),
 		After:     audit.Redact(now),
 	}

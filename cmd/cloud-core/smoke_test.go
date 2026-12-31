@@ -82,7 +82,7 @@ func TestCoreBinaryLinksOnlyCoreAndNothingPrivate(t *testing.T) {
 	forbidden := map[string]bool{
 		"hanzo.ai/cloud/cmd/cloud/full":      true,
 		"hanzo.ai/cloud/apps/commerce":       true,
-		"hanzo.ai/cloud/apps/dns":            true,
+		"hanzo.ai/cloud/apps/edge/dns":       true,
 		"hanzo.ai/cloud/apps/skills":         true,
 		"hanzo.ai/cloud/apps/flow":           true,
 		"hanzo.ai/cloud/apps/billing":        true,
@@ -299,7 +299,7 @@ func TestCoreBinaryBootSmoke(t *testing.T) {
 			t.Errorf("core capability %q reported unavailable: %+v", name, capDoc.Capabilities[name])
 		}
 	}
-	for _, name := range []string{"commerce", "dns", "billing", "sandbox"} {
+	for _, name := range []string{"commerce", "edge", "billing", "sandbox"} {
 		if capDoc.Capabilities[name].Available {
 			t.Errorf("non-core capability %q must be unavailable in core profile", name)
 		}
@@ -655,7 +655,7 @@ func TestCoreBinaryBootSmoke(t *testing.T) {
 	// Non-core routes must return 404 not_enabled.
 	for _, path := range []string{
 		"/v1/commerce/health",
-		"/v1/dns/health",
+		"/v1/edge/dns/health",
 		"/v1/billing/plans",
 		"/.well-known/acp.json",
 		"/v1/sandbox/health",

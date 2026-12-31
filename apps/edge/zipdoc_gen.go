@@ -11,7 +11,7 @@ func init() {
 		Description: "Lists registered Hanzo Edge provider adapters and reports which\nones have KMS credentials connected for the caller's org. Any org member may read.",
 	})
 	zip.Describe("hanzo.ai/cloud/apps/edge GET /v1/edge/zones", zip.Doc{
-		Description: "Lists the edge zones visible to the org's configured edge provider.\nAny org member may read. DNS record management remains on /v1/dns.",
+		Description: "Lists the edge zones visible to the org's configured edge provider.\nAny org member may read. DNS record management remains on /v1/edge/dns.",
 		Fields: map[string]string{
 			"zonesIn.name":     "Name filters zones by domain name.",
 			"zonesIn.order":    "Order and Direction control sorting.",

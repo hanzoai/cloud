@@ -54,6 +54,9 @@ func TestNoNumberNamesRealCapabilities(t *testing.T) {
 	have := map[string]bool{}
 	for _, a := range Apps {
 		have[a.Name] = true
+		for _, p := range a.Prefixes {
+			have[strings.TrimPrefix(p, "/v1/")] = true
+		}
 	}
 	for w := range noNumber {
 		if !have[w] {

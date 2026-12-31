@@ -42,7 +42,7 @@ var mismatched = map[string]string{
 // functionality is (at least partly) duplicated on the cloud side. The worst
 // bucket, and the front of the migration worklist.
 var unwired = []string{
-	"billing", "bot", "dns",
+	"billing", "bot",
 	"engine", "event", "functions", "git",
 	"ml", "network", "platform", "research", "skills",
 	"social", "team", "usage", "compute", "world", "studio",

@@ -22,28 +22,28 @@ import (
 	"zap-proto.io/zip"
 )
 
-// typedOps is the WHOLE /v1/ingress control plane. There is no raw-handler list
+// typedOps is the WHOLE /v1/edge control plane. There is no raw-handler list
 // beside it because there are no raw handlers left: every route this subsystem
 // serves is a typed op. A route leaving this list is a projection regression.
 var typedOps = []string{
-	"DELETE /v1/ingress/middlewares/:id",
-	"DELETE /v1/ingress/routes/:id",
-	"DELETE /v1/ingress/services/:id",
-	"GET /v1/ingress/middlewares",
-	"GET /v1/ingress/middlewares/:id",
-	"GET /v1/ingress/routes",
-	"GET /v1/ingress/routes/:id",
-	"GET /v1/ingress/services",
-	"GET /v1/ingress/services/:id",
-	"GET /v1/ingress/status",
-	"GET /v1/ingress/tls",
-	"POST /v1/ingress/middlewares",
-	"POST /v1/ingress/routes",
-	"POST /v1/ingress/services",
-	"PUT /v1/ingress/middlewares/:id",
-	"PUT /v1/ingress/routes/:id",
-	"PUT /v1/ingress/services/:id",
-	"PUT /v1/ingress/tls",
+	"DELETE /v1/edge/middlewares/:id",
+	"DELETE /v1/edge/routes/:id",
+	"DELETE /v1/edge/services/:id",
+	"GET /v1/edge/middlewares",
+	"GET /v1/edge/middlewares/:id",
+	"GET /v1/edge/routes",
+	"GET /v1/edge/routes/:id",
+	"GET /v1/edge/services",
+	"GET /v1/edge/services/:id",
+	"GET /v1/edge/status",
+	"GET /v1/edge/tls",
+	"POST /v1/edge/middlewares",
+	"POST /v1/edge/routes",
+	"POST /v1/edge/services",
+	"PUT /v1/edge/middlewares/:id",
+	"PUT /v1/edge/routes/:id",
+	"PUT /v1/edge/services/:id",
+	"PUT /v1/edge/tls",
 }
 
 func newOpsApp(t *testing.T) *zip.App {
@@ -71,13 +71,13 @@ func TestSurfaceIsRegistered(t *testing.T) {
 			if r.Method == "HEAD" { // fiber mirrors every GET; not a surface of ours
 				continue
 			}
-			if !strings.HasPrefix(r.Path, "/v1/ingress") {
+			if !strings.HasPrefix(r.Path, "/v1/edge") {
 				continue // zip's own /.well-known + docs routes, not this subsystem's
 			}
 			live[r.Method+" "+r.Path] = true
 		}
 		if len(live) != len(typedOps) {
-			t.Errorf("live /v1/ingress routes = %d, want %d — a route nobody decided on",
+			t.Errorf("live /v1/edge routes = %d, want %d — a route nobody decided on",
 				len(live), len(typedOps))
 		}
 		for _, op := range typedOps {
@@ -143,7 +143,7 @@ func TestSpecCarriesProse(t *testing.T) {
 		}
 		described := 0
 		for path, methods := range doc.Paths {
-			if !strings.HasPrefix(path, "/v1/ingress") {
+			if !strings.HasPrefix(path, "/v1/edge") {
 				continue
 			}
 			for method, op := range methods {

@@ -163,7 +163,6 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | dataset | OSS | per-org datasets for the risk model plane |
 | deploy | PRIVATE | A: SuperAdmin control of our CD (sync, roll back) |
 | destination | OSS | events forwarded to ad and analytics tools |
-| dns | OSS | DNS records (a local relay already ships) |
 | domain | OSS | domain search and purchase; the registrar account and payment are seams |
 | email | OSS | commercial mail through the org's own provider |
 | engine | OSS | serving-runtime management plane |
@@ -181,14 +180,12 @@ Moved here so far: `blueprint`, `template`, `x402`. The private build deletes it
 | form | OSS | forms |
 | framework | OSS | document types you define |
 | functions | OSS | serverless functions (a local twin already ships) |
-| gateway | OSS | live edge policy (a local twin already ships) |
 | git | OSS | Git hosting for an org |
 | graph | OSS | an org's entities and relations |
 | guide | OSS | guided company building |
 | help | OSS | support desk |
 | iam | OSS | identity provider mount |
 | index | OSS | full-text search over an org's data |
-| ingress | OSS | edge TLS and hostname routing (a local twin already ships) |
 | kafka | OSS | Kafka adapter on the message bus |
 | kms | OSS | secret custody (a local twin already ships) |
 | knowledge | OSS | team wiki and agent memory |

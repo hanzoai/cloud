@@ -53,7 +53,7 @@ var supportRefused = []struct{ method, path string }{
 	{"POST", "/v1/billing/payouts"}, {"POST", "/v1/billing/accounts/a1/members"},
 	{"POST", "/v1/plan/subscriptions"}, {"POST", "/v1/pricing/subscriptions"}, {"PUT", "/v1/team/billing/plan"},
 	{"POST", "/v1/company/payment"},
-	{"POST", "/v1/dns/domain/register"}, {"POST", "/v1/dns/domain/renew"}, {"POST", "/v1/dns/domain/transfer"},
+	{"POST", "/v1/edge/domains/register"}, {"POST", "/v1/edge/domains/renew"}, {"POST", "/v1/edge/domains/transfer"},
 	{"POST", "/v1/company/esign"}, {"POST", "/v1/company/ein"}, {"POST", "/v1/company/advance"},
 	{"PUT", "/v1/finance/tax/profile"}, {"POST", "/v1/finance/tax/profile/certify"}, {"POST", "/v1/finance/tax/w9"}, {"POST", "/v1/finance/tax/w9/f1/grant"},
 	{"POST", "/v1/captable/shares/transfer"}, {"POST", "/v1/captable/shares"}, {"POST", "/v1/captable/rounds/r1/close"},

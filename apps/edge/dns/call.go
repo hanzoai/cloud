@@ -12,7 +12,7 @@ type Call struct {
 	Org         string // the server-validated tenant, never a client header
 	Bearer      string // the caller's OWN validated session bearer
 	Method      string // the caller's HTTP method
-	Path        string // the caller's path, normalized, always under /v1/dns
+	Path        string // the caller's path, normalized, always under /v1/dns (the plane's namespace)
 	Query       string // the caller's raw query string
 	Body        []byte // the caller's request body, unread; valid for this call only
 	ContentType string // the caller's Content-Type, "" when it sent none

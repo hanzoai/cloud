@@ -109,7 +109,7 @@ func TestOrgOverrideStaysOnTheURL(t *testing.T) {
 	// An ORG ADMIN of "acme" whose body tries to name "victim" as the target. Not a
 	// SuperAdmin, deliberately: the admin org's own row IS the platform row in this
 	// store, so a SuperAdmin write would land there and prove nothing about tenants.
-	code, body := call(t, app, http.MethodPut, "/v1/gateway/config",
+	code, body := call(t, app, http.MethodPut, "/v1/edge/config",
 		`{"org":"victim","org_rpm":99}`, orgAdmin("acme"))
 	if code != 200 {
 		t.Fatalf("write: %d (%s)", code, body)
@@ -122,7 +122,7 @@ func TestOrgOverrideStaysOnTheURL(t *testing.T) {
 		t.Fatalf("the caller's own org ceiling = %d, want 99", got)
 	}
 	// And the SuperAdmin's real override, on the URL, still works.
-	if code, body := call(t, app, http.MethodPut, "/v1/gateway/config?org=globex",
+	if code, body := call(t, app, http.MethodPut, "/v1/edge/config?org=globex",
 		`{"org_rpm":7}`, superAdmin("admin")); code != 200 {
 		t.Fatalf("?org= write: %d (%s)", code, body)
 	}
@@ -139,11 +139,11 @@ func TestOrgOverrideStaysOnTheURL(t *testing.T) {
 func TestReadAndWriteAnswerTheSameShape(t *testing.T) {
 	app, _ := mountApp(t)
 	// Platform branch (SuperAdmin) — the saved platform row.
-	_, plat := call(t, app, http.MethodPut, "/v1/gateway/config", `{"per_ip_rpm":500}`, superAdmin("admin"))
+	_, plat := call(t, app, http.MethodPut, "/v1/edge/config", `{"per_ip_rpm":500}`, superAdmin("admin"))
 	// Per-org branch — the effective view.
-	_, org := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":60}`, orgAdmin("acme"))
+	_, org := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":60}`, orgAdmin("acme"))
 	// The read.
-	_, read := call(t, app, http.MethodGet, "/v1/gateway/config", "", orgAdmin("acme"))
+	_, read := call(t, app, http.MethodGet, "/v1/edge/config", "", orgAdmin("acme"))
 	for name, raw := range map[string]string{"platform write": plat, "org write": org, "read": read} {
 		var p edge.Policy
 		if err := json.Unmarshal([]byte(raw), &p); err != nil {

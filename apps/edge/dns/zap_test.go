@@ -201,10 +201,10 @@ func TestDNSControlPlaneOverPurePQZAP(t *testing.T) {
 		t.Fatalf("Use: %v", err)
 	}
 
-	// 1. Unauthenticated GET /v1/dns/health genuinely probes the Pure-PQ ZAP backend and returns 200 (never 401).
-	res, body := do(t, app, httptest.NewRequest(http.MethodGet, "/v1/dns/health", nil))
+	// 1. Unauthenticated GET /v1/edge/dns/health genuinely probes the Pure-PQ ZAP backend and returns 200 (never 401).
+	res, body := do(t, app, httptest.NewRequest(http.MethodGet, "/v1/edge/dns/health", nil))
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET /v1/dns/health status = %d, want 200 (body=%s)", res.StatusCode, body)
+		t.Fatalf("GET /v1/edge/dns/health status = %d, want 200 (body=%s)", res.StatusCode, body)
 	}
 	if !strings.Contains(body, `"transport":"zap+pq"`) {
 		t.Fatalf("health body = %q, want zap+pq answer", body)
@@ -215,12 +215,12 @@ func TestDNSControlPlaneOverPurePQZAP(t *testing.T) {
 	}
 	mu.Unlock()
 
-	// 2. Authenticated POST /v1/dns/zones travels over Pure-PQ ZAP with bearer in Cap and org in frame.
-	req := as(httptest.NewRequest(http.MethodPost, "/v1/dns/zones", strings.NewReader(`{"zone":"zap.hanzo.ai"}`)), "orgZ", "orgZ/alice", "jwt-zap-tok")
+	// 2. Authenticated POST /v1/edge/dns/zones travels over Pure-PQ ZAP with bearer in Cap and org in frame.
+	req := as(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones", strings.NewReader(`{"zone":"zap.hanzo.ai"}`)), "orgZ", "orgZ/alice", "jwt-zap-tok")
 	req.Header.Set("Content-Type", "application/json")
 	res, body = do(t, app, req)
 	if res.StatusCode != http.StatusCreated {
-		t.Fatalf("POST /v1/dns/zones status = %d, want 201 (body=%s)", res.StatusCode, body)
+		t.Fatalf("POST /v1/edge/dns/zones status = %d, want 201 (body=%s)", res.StatusCode, body)
 	}
 	mu.Lock()
 	if lastMethod != zapMethodControlCreateZone || lastOrg != "orgZ" || lastBearer != "jwt-zap-tok" || lastPayload != `{"zone":"zap.hanzo.ai"}` {
@@ -230,7 +230,7 @@ func TestDNSControlPlaneOverPurePQZAP(t *testing.T) {
 }
 
 // TestHealthProbesBackendInsteadOfMasking502Behind401 proves that an unauthenticated
-// GET /v1/dns/health probes the DNS backend and surfaces 502 when unreachable
+// GET /v1/edge/dns/health probes the DNS backend and surfaces 502 when unreachable
 // rather than failing with 401.
 func TestHealthProbesBackendInsteadOfMasking502Behind401(t *testing.T) {
 	// Point at a closed local port so the backend is provably unreachable.
@@ -244,8 +244,8 @@ func TestHealthProbesBackendInsteadOfMasking502Behind401(t *testing.T) {
 	t.Setenv("DNS_ZAP_ADDR", "")
 	app := dnsApp(t, "http://"+closedAddr)
 
-	res, body := do(t, app, httptest.NewRequest(http.MethodGet, "/v1/dns/health", nil))
+	res, body := do(t, app, httptest.NewRequest(http.MethodGet, "/v1/edge/dns/health", nil))
 	if res.StatusCode != http.StatusBadGateway {
-		t.Fatalf("unauthenticated GET /v1/dns/health on unreachable backend = %d (body=%s), want 502 (must not mask 502 behind 401)", res.StatusCode, body)
+		t.Fatalf("unauthenticated GET /v1/edge/dns/health on unreachable backend = %d (body=%s), want 502 (must not mask 502 behind 401)", res.StatusCode, body)
 	}
 }

@@ -138,7 +138,6 @@ var externalEgressCapabilities = map[string]bool{
 	"cloudflare":  true,
 	"crawl":       true,
 	"destination": true,
-	"dns":         true,
 	"domain":      true,
 	"notify":      true,
 	"provider":    true,

@@ -1,7 +1,7 @@
 package edge
 
 // Traffic is the edge's live picture of WHO is calling — the sensor the abuse
-// gate reads and the /v1/gateway/traffic op reports. It lives here, beside the
+// gate reads and the /v1/edge/traffic op reports. It lives here, beside the
 // policy store, for the same reason the policy does: this is a LEAF package, so
 // the middleware (package cloud) and the subsystem (apps/gateway) share ONE
 // object rather than two that drift.
@@ -475,7 +475,7 @@ type host struct {
 func (h *host) live(now time.Time) bool { return !h.seen.Before(now.Add(-window)) }
 
 // lane counts one scope's traffic by lane over the current window — what the
-// /v1/gateway/traffic op reports. Small and fixed: four lanes, four counters.
+// /v1/edge/traffic op reports. Small and fixed: four lanes, four counters.
 type lane struct {
 	req      ring
 	denied   ring

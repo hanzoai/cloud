@@ -99,7 +99,7 @@ func TestForwardsVerbPathBodyAndRelaysIdentity(t *testing.T) {
 	up.status = http.StatusCreated
 	app := dnsApp(t, up.URL)
 
-	req := as(httptest.NewRequest(http.MethodPost, "/v1/dns/zones", strings.NewReader(`{"zone":"a.com"}`)), "orgA", "orgA/dave", "tokenA")
+	req := as(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones", strings.NewReader(`{"zone":"a.com"}`)), "orgA", "orgA/dave", "tokenA")
 	req.Header.Set("Content-Type", "application/json")
 	res, body := do(t, app, req)
 
@@ -130,7 +130,7 @@ func TestStatusAndErrorBodyPassThrough(t *testing.T) {
 	up.status = http.StatusConflict
 	app := dnsApp(t, up.URL)
 
-	res, body := do(t, app, as(httptest.NewRequest(http.MethodPost, "/v1/dns/zones", strings.NewReader(`{}`)), "orgA", "orgA/dave", "tokenA"))
+	res, body := do(t, app, as(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones", strings.NewReader(`{}`)), "orgA", "orgA/dave", "tokenA"))
 	if res.StatusCode != http.StatusConflict {
 		t.Fatalf("status = %d, want 409 (error status must pass through)", res.StatusCode)
 	}
@@ -145,7 +145,7 @@ func TestPathAndQueryPassthrough(t *testing.T) {
 	defer up.Close()
 	app := dnsApp(t, up.URL)
 
-	do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones/example.com/records?type=A", nil), "orgA", "orgA/dave", "tokenA"))
+	do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones/example.com/records?type=A", nil), "orgA", "orgA/dave", "tokenA"))
 	if up.path != "/v1/dns/zones/example.com/records" {
 		t.Fatalf("upstream path = %q, want the full nested path", up.path)
 	}
@@ -162,7 +162,7 @@ func TestTenantIsolation_CallerReachesOnlyOwnOrg(t *testing.T) {
 	up.zonesByOrg = map[string]string{"orgA": "a.com", "orgB": "b.com"}
 	app := dnsApp(t, up.URL)
 
-	_, aBody := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
+	_, aBody := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
 	if up.orgHdr != "orgA" || up.auth != "Bearer tokenA" {
 		t.Fatalf("caller A presented org=%q auth=%q upstream, want orgA / Bearer tokenA", up.orgHdr, up.auth)
 	}
@@ -170,7 +170,7 @@ func TestTenantIsolation_CallerReachesOnlyOwnOrg(t *testing.T) {
 		t.Fatalf("caller A saw %q, want ONLY a.com (org B's zones must be unreachable)", aBody)
 	}
 
-	_, bBody := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgB", "orgB/eve", "tokenB"))
+	_, bBody := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgB", "orgB/eve", "tokenB"))
 	if up.orgHdr != "orgB" || up.auth != "Bearer tokenB" {
 		t.Fatalf("caller B presented org=%q auth=%q upstream, want orgB / Bearer tokenB", up.orgHdr, up.auth)
 	}
@@ -188,7 +188,7 @@ func TestForgedOrgIsRefusedAndNeverReachesUpstream(t *testing.T) {
 	app := dnsApp(t, up.URL)
 
 	// No X-User-Id => principal.Org fails closed. X-Org-Id is a bare forge.
-	req := httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil)
+	req := httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil)
 	req.Header.Set("X-Org-Id", "victim")
 	res, _ := do(t, app, req)
 
@@ -207,7 +207,7 @@ func TestOnlyExplicitHeadersReachUpstream(t *testing.T) {
 	defer up.Close()
 	app := dnsApp(t, up.URL)
 
-	req := as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "tokenA")
+	req := as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "tokenA")
 	req.Header.Set("X-Injected", "evil")
 	req.Header.Set("Cookie", "hanzo_iam_token=steal")
 	do(t, app, req)
@@ -221,23 +221,23 @@ func TestOnlyExplicitHeadersReachUpstream(t *testing.T) {
 }
 
 // PATH-SCOPE GUARD: a dot-segment or encoded-dot traversal that Fiber's raw
-// wildcard still matches but whose NORMALIZED path walks OUTSIDE /v1/dns is refused
+// wildcard still matches but whose NORMALIZED path walks OUTSIDE /v1/edge/dns is refused
 // (400) and NEVER reaches the DNS host -- the caller can never seize control of the
 // whole upstream path. Fail-closed: 0 bytes forwarded.
 func TestEscapedPathIsRefusedAndNeverReachesUpstream(t *testing.T) {
 	for _, target := range []string{
-		"/v1/dns/../../admin/secrets",
-		"/v1/dns/../../admin",
-		"/v1/dns/..%2f..%2fadmin",
-		"/v1/dns/../../../metrics",
+		"/v1/edge/dns/../../admin/secrets",
+		"/v1/edge/dns/../../admin",
+		"/v1/edge/dns/..%2f..%2fadmin",
+		"/v1/edge/dns/../../../metrics",
 		// Double-encoding: fasthttp URI().Path() decodes ONE layer, leaving a
-		// literal `%2e`/`%2f` that KEEPS the /v1/dns/ prefix (so a prefix-only
+		// literal `%2e`/`%2f` that KEEPS the /v1/edge/dns/ prefix (so a prefix-only
 		// check passes) yet the UPSTREAM decodes the second layer and resolves
-		// outside /v1/dns. A surviving `%` or `..` in the normalized path is the
+		// outside /v1/edge/dns. A surviving `%` or `..` in the normalized path is the
 		// tell -- neither appears in a legitimate DNS-API path.
-		"/v1/dns/%252e%252e/admin",
-		"/v1/dns/%252e%252e%252fadmin",
-		"/v1/dns/..%252fadmin",
+		"/v1/edge/dns/%252e%252e/admin",
+		"/v1/edge/dns/%252e%252e%252fadmin",
+		"/v1/edge/dns/..%252fadmin",
 	} {
 		t.Run(target, func(t *testing.T) {
 			up := newStubDNS()
@@ -262,7 +262,7 @@ func TestUpstreamRedirectIsNotFollowedAndPassesThrough(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
-		// If the head followed this, the client would re-request /v1/dns/elsewhere
+		// If the head followed this, the client would re-request /v1/edge/dns/elsewhere
 		// on this same host and bump hits to 2.
 		w.Header().Set("Location", "/v1/dns/elsewhere")
 		w.WriteHeader(http.StatusFound)
@@ -270,12 +270,12 @@ func TestUpstreamRedirectIsNotFollowedAndPassesThrough(t *testing.T) {
 	defer srv.Close()
 	app := dnsApp(t, srv.URL)
 
-	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
+	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
 	if res.StatusCode != http.StatusFound {
 		t.Fatalf("status = %d, want 302 (upstream 3xx must pass through, not be followed)", res.StatusCode)
 	}
-	if loc := res.Header.Get("Location"); loc != "/v1/dns/elsewhere" {
-		t.Fatalf("Location = %q, want /v1/dns/elsewhere relayed verbatim", loc)
+	if loc := res.Header.Get("Location"); loc != "/v1/edge/dns/elsewhere" {
+		t.Fatalf("Location = %q, want /v1/edge/dns/elsewhere", loc)
 	}
 	if n := hits.Load(); n != 1 {
 		t.Fatalf("upstream reached %d time(s), want 1 -- a 3xx must NOT be followed", n)
@@ -289,7 +289,7 @@ func TestDegenerateURLFailsClosed(t *testing.T) {
 	defer up.Close()
 	app := dnsApp(t, "/") // TrimRight("/","/") => "" base
 
-	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
+	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "tokenA"))
 	if res.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("status = %d, want 503 (empty base must fail closed)", res.StatusCode)
 	}
@@ -319,7 +319,7 @@ func TestAPIKeyCallerIsRefusedAndNeverReachesUpstream(t *testing.T) {
 			defer up.Close()
 			app := dnsApp(t, up.URL)
 
-			req := as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", key)
+			req := as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", key)
 			res, body := do(t, app, req)
 
 			if res.StatusCode != http.StatusUnauthorized {
@@ -352,7 +352,7 @@ func TestPlaneContentTypeAndBytesPassThrough(t *testing.T) {
 	defer srv.Close()
 	app := dnsApp(t, srv.URL)
 
-	res, body := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones/a.com", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session"))
+	res, body := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones/a.com", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session"))
 	if ct := res.Header.Get("Content-Type"); ct != "text/dns; charset=utf-8" {
 		t.Fatalf("Content-Type = %q, want the plane's own relayed verbatim", ct)
 	}
@@ -363,7 +363,7 @@ func TestPlaneContentTypeAndBytesPassThrough(t *testing.T) {
 
 // An address the plane does not serve never leaves cloud.
 //
-// The head used to relay EVERY path under /v1/dns and let the plane answer 404,
+// The head used to relay EVERY path under /v1/edge/dns and let the plane answer 404,
 // which is what a greedy wildcard buys: an address that is not in any document
 // still reached another process. routes declares the plane's own addresses, so
 // an unknown one is refused at cloud's router. The status a caller sees is the
@@ -373,7 +373,7 @@ func TestAnUndeclaredAddressIsNotRelayed(t *testing.T) {
 	defer up.Close()
 	app := dnsApp(t, up.URL)
 
-	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/nope", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session"))
+	res, _ := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/nope", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session"))
 	if res.StatusCode != http.StatusNotFound {
 		t.Fatalf("status = %d, want 404 for an address the plane does not serve", res.StatusCode)
 	}
@@ -389,7 +389,7 @@ func TestSessionBearerStillRelays(t *testing.T) {
 	defer up.Close()
 	app := dnsApp(t, up.URL)
 
-	req := as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session")
+	req := as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "eyJhbGciOiJSUzI1NiJ9.session")
 	res, _ := do(t, app, req)
 
 	if res.StatusCode != http.StatusOK {

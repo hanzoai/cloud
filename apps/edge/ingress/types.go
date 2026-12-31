@@ -10,7 +10,7 @@ import (
 // The config model speaks the Traefik dynamic-config vocabulary hanzoai/ingress
 // (the Traefik-lineage fleet edge) uses — routers → services → middlewares —
 // reduced to the honest minimum the cloud edge needs and made runtime-editable
-// over /v1/ingress. A Route is a Traefik router (a Host rule → a Service through
+// over /v1/edge. A Route is a Traefik router (a Host rule → a Service through
 // an ordered middleware chain, optionally terminating TLS); a Service is a
 // weighted round-robin backend pool (oxy/v2); a Middleware is one edge transform.
 // There is no static routes.yaml — the values below ARE the config, persisted
@@ -24,7 +24,7 @@ const (
 	MaxExtraHosts  = 256
 )
 
-// Kinds are the object namespaces in the store and the /v1/ingress path segments.
+// Kinds are the object namespaces in the store and the /v1/edge path segments.
 const (
 	KindRoute      = "route"
 	KindService    = "service"

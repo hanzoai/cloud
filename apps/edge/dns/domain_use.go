@@ -20,15 +20,15 @@ import (
 	"zap-proto.io/zip"
 )
 
-// Mount wires Hanzo Domains onto the unified cloud binary as /v1/domain/*:
+// Mount wires Hanzo Domains onto the edge app as /v1/edge/domains:
 //
-//	GET  /v1/domain/health                      registrar reachability (no auth)
-//	GET  /v1/domain/search?q=&tld=              keyword search + alternate TLDs (priced)
-//	GET  /v1/domain/availability?domain=a,b     exact-name availability + pricing
-//	GET  /v1/domain/domains                     the org's registered domains
-//	POST /v1/domain/register {domain,years,contacts?}   buy (billed)
-//	POST /v1/domain/renew    {domain,years}             renew (billed)
-//	POST /v1/domain/transfer {domain,authCode,years}    transfer-in (billed)
+//	GET  /v1/edge/domains/health                registrar reachability (no auth)
+//	GET  /v1/edge/domains/search?q=&tld=        keyword search + alternate TLDs (priced)
+//	GET  /v1/edge/domains/availability?domain=  exact-name availability + pricing
+//	GET  /v1/edge/domains                       the org's registered domains
+//	POST /v1/edge/domains/register {domain,years,contacts?}   buy (billed)
+//	POST /v1/edge/domains/renew    {domain,years}             renew (billed)
+//	POST /v1/edge/domains/transfer {domain,authCode,years}    transfer-in (billed)
 //
 // Every mutating route is org-scoped: a validated principal's org owns the purchase
 // and is the ledger the charge lands on. WHICH registrar answers is configuration:
@@ -101,7 +101,7 @@ func buildState(b cloud.Base) (state, error) {
 //
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 func domainRoutes(app cloud.Router, s *cloud.Service[state]) {
-	g := app.Group("/v1/dns/domain")
+	g := app.Group("/v1/edge/domains")
 	// These ops mount AFTER commerce, whose /v1 error filter flattens a PROPAGATED
 	// error to 500. cloud.Terminal writes an HTTPError in band instead, so a 402,
 	// a 409 and the registrar's own 4xx reach the caller as themselves. Used here
@@ -113,7 +113,7 @@ func domainRoutes(app cloud.Router, s *cloud.Service[state]) {
 	g.Get("/health", o.health, zip.WithStatus(http.StatusOK, http.StatusServiceUnavailable))
 	g.Get("/search", o.search)
 	g.Get("/availability", o.availability)
-	g.Get("/domains", o.list)
+	g.Get("", o.list)
 	g.Post("/register", o.register)
 	g.Post("/renew", o.renew)
 	g.Post("/transfer", o.transfer)

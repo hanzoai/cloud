@@ -177,7 +177,7 @@ func SetAdmitted(f func(method, path, auth string) bool) { admittedOf = f }
 
 // ScopeRateLimit returns the per-scope rate-limit middleware. Every request an
 // authenticated org makes is charged to the org's whole ceiling — its cap, lowered
-// by its own /v1/gateway org_rpm and org-wide commerce rules — and to a tighter
+// by its own /v1/edge org_rpm and org-wide commerce rules — and to a tighter
 // scoped one where a project or service commerce rule or a service floor
 // (defaultServiceRPM) covers it (see rules).
 //
@@ -206,7 +206,7 @@ type scopeCacheEntry struct {
 
 type scopeRateLimiter struct {
 	m   *meter.Client
-	gp  *edge.Store // /v1/gateway per-org OrgRPM override (nil-safe).
+	gp  *edge.Store // /v1/edge per-org OrgRPM override (nil-safe).
 	ttl time.Duration
 
 	// rate is every ceiling's count, a fixed one-minute window per ceiling (its
@@ -641,7 +641,7 @@ func overRate(c *zip.Ctx, reset time.Time) error {
 // re-enter here.
 func (rl *scopeRateLimiter) rulesFor(org string) []meter.ScopeRule {
 	if !billingEnabled(rl.m) {
-		return nil // no metering wired — only the /v1/gateway OrgRPM applies.
+		return nil // no metering wired — only the /v1/edge OrgRPM applies.
 	}
 	rl.mu.Lock()
 	e, ok := rl.cache[org]

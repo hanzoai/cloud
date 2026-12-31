@@ -26,13 +26,13 @@ type state struct {
 	engine  *Engine
 	edge    *Edge // nil in app role
 	edgeCfg edgeConfig
-	role    string     // "edge" | "app" (derived, for /v1/ingress/status)
+	role    string     // "edge" | "app" (derived, for /v1/edge/status)
 	mu      sync.Mutex // serializes reload compiles
 }
 
 var mounted *cloud.Service[state]
 
-// Mount wires the /v1/ingress control plane onto app and, in edge role, starts the
+// Mount wires the /v1/edge control plane onto app and, in edge role, starts the
 // edge data plane.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if app == nil {
@@ -94,7 +94,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 			log.Info("ingress EDGE role active", "http", ecfg.httpAddr, "https", ecfg.httpsAddr, "acmeStaging", ecfg.staging)
 		}
 	} else {
-		log.Info("ingress control plane mounted (app role; edge listeners off)", "prefix", "/v1/ingress")
+		log.Info("ingress control plane mounted (app role; edge listeners off)", "prefix", "/v1/edge")
 	}
 	return nil
 }
@@ -123,7 +123,7 @@ func Shutdown(ctx context.Context) error {
 //
 //go:generate go run zap-proto.io/zip/cmd/zipdoc
 
-// mountRoutes registers the /v1/ingress control plane as TYPED ops. routes,
+// mountRoutes registers the /v1/edge control plane as TYPED ops. routes,
 // services and middlewares share uniform CRUD (list/get/put/delete keyed by
 // kind); create and update are ONE op per kind, because they are one behaviour —
 // POST mints the id, PUT takes it from the URL — and zip binds the path over the
@@ -139,7 +139,7 @@ func mountRoutes(s *cloud.Service[state], app cloud.Router) {
 	// cmd/zipdoc resolves the prefix the same way as of zip v1.18.3, so the prose
 	// below reaches the document, the MCP tool list, the CLI and the SDK.
 	o := ops{s: s}
-	g := app.Group("/v1/ingress")
+	g := app.Group("/v1/edge")
 	g.Get("/status", o.status)
 	g.Get("/tls", o.getTLS)
 	g.Put("/tls", o.putTLS)
@@ -170,7 +170,7 @@ func mountRoutes(s *cloud.Service[state], app cloud.Router) {
 type ops struct{ s *cloud.Service[state] }
 
 // admin resolves the SuperAdmin tenant for an edge-config op. The edge is
-// PLATFORM infrastructure (AC-6 least privilege): every /v1/ingress op requires
+// PLATFORM infrastructure (AC-6 least privilege): every /v1/edge op requires
 // SuperAdmin (owner=="admin" ⇒ principal.Super, the same predicate admin-guard and
 // clients/admin enforce), and storage is scoped to that validated admin org. A
 // non-admin — or a forged, unvalidated principal — is refused 403.

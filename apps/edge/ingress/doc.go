@@ -1,7 +1,7 @@
 // Package ingress is your edge: automatic TLS certificates and hostname
 // routing to any backend, changed live.
 //
-// It is cloud's embedded, runtime-configurable edge, controlled at /v1/ingress.
+// It is cloud's embedded, runtime-configurable edge, controlled at /v1/edge.
 // It makes the ONE hanzoai/cloud binary able to BE the
 // fleet edge: terminate TLS, run ACME (Let's Encrypt), and reverse-proxy by Host
 // to upstreams — all configured LIVE over an API, with NO static config file
@@ -11,7 +11,7 @@
 //
 // The same artifact runs in either role; the emphasis is a single env flag:
 //
-//   - app role (default, CLOUD_INGRESS_EDGE_ENABLED unset): the /v1/ingress
+//   - app role (default, CLOUD_INGRESS_EDGE_ENABLED unset): the /v1/edge
 //     CONTROL plane is mounted (so config can be authored/inspected) but the edge
 //     DATA plane never binds a listener. cloud is a pure application.
 //
@@ -23,7 +23,7 @@
 //
 // The two planes are orthogonal:
 //
-//   - CONTROL plane = this file's /v1/ingress/* zip handlers (routes, services,
+//   - CONTROL plane = this file's /v1/edge/* zip handlers (routes, services,
 //     middlewares, tls, status). SuperAdmin-gated; per-tenant persistence in
 //     SQLite; every mutation hot-reloads the engine.
 //   - DATA plane = edge.go's net/http listeners + engine.go's atomic host table.
@@ -44,7 +44,7 @@
 // is the union of every tenant's routes, host-unique) — that migration is a PLAN,
 // delivered but NOT applied here; the live routes.yaml is untouched.
 //
-// # Composition with /v1/gateway
+// # Composition with /v1/edge
 //
 // Ingress and gateway are orthogonal edge subsystems: ingress owns routing + TLS;
 // gateway owns auth + rate-limit. They compose (ingress in front, gateway as a

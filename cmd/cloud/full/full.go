@@ -13,7 +13,6 @@ import (
 	"hanzo.ai/cloud/apps/commerce"
 	"hanzo.ai/cloud/apps/crawl"
 	"hanzo.ai/cloud/apps/destination"
-	"hanzo.ai/cloud/apps/dns"
 	"hanzo.ai/cloud/apps/entitlement"
 	"hanzo.ai/cloud/apps/environment"
 	"hanzo.ai/cloud/apps/flags"
@@ -50,15 +49,6 @@ var plugins = []cloud.Plugin{
 		Price:      cloud.Free,
 		Root:       commerce.Use,
 		Isolated:   true,
-		OwnsHealth: true,
-	},
-	// DNS is a stateless, caller-bearer-relayed control-plane head with
-	// zero background loops or local stores (plugin/dns/main.go).
-	{
-		Name:       "dns",
-		Price:      cloud.Free,
-		Use:        dns.Use,
-		Shutdown:   cloud.CtxShutdown(dns.Shutdown),
 		OwnsHealth: true,
 	},
 	// Skills serves the read-only embedded agent-skills discovery catalog

@@ -214,7 +214,6 @@ func TestPerAppIncrementalIdleCostAudit(t *testing.T) {
 		name      string
 		maxDeltaG int
 	}{
-		{name: "dns", maxDeltaG: 2},
 		{name: "skills", maxDeltaG: 2},
 		{name: "billing", maxDeltaG: 2},
 		{name: "allowance", maxDeltaG: 2},

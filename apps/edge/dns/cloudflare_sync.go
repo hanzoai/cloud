@@ -11,7 +11,7 @@ import (
 	"zap-proto.io/zip"
 )
 
-// ── Idempotent Zone Sync (/v1/dns/sync?provider=cloudflare) ──────────────────
+// ── Idempotent Zone Sync (/v1/edge/dns/sync?provider=cloudflare) ──────────────────
 
 type cfSyncRequest struct {
 	Provider string         `json:"provider,omitempty"`

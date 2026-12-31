@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"hanzo.ai/cloud/apps/dns/namecom"
+	"hanzo.ai/cloud/apps/edge/dns/namecom"
 	"hanzo.ai/cloud/sdk/env"
 )
 

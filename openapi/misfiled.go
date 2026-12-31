@@ -104,9 +104,6 @@ func misfiled(path, app string) (string, bool) {
 		// /v1/mq is the folded JetStream HTTP admin surface inside pubsub (kept
 		// for existing callers and https://api.hanzo.ai/v1/mq/health checks).
 		return r, false
-	case app == "edge" && (r == "/v1/gateway" || r == "/v1/ingress"):
-		// /v1/gateway and /v1/ingress are folded into edge (Wave 2).
-		return r, false
 	case app == "notify" && (r == "/v1/email" || r == "/v1/tel"):
 		// /v1/email and /v1/tel are folded into notify (Wave 2).
 		return r, false

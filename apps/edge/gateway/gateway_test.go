@@ -26,7 +26,7 @@ import (
 // answers 403 for a reason production callers never see.
 func compose(app *zip.App) { app.Use(cloud.Bridge()) }
 
-// mountApp builds /v1/gateway over a real temp-dir store and returns both so a test
+// mountApp builds /v1/edge over a real temp-dir store and returns both so a test
 // can assert the HTTP surface and the persisted state.
 func mountApp(t *testing.T) (*zip.App, *edge.Store) {
 	t.Helper()
@@ -85,7 +85,7 @@ func superAdmin(org string) map[string]string {
 
 func TestGet_RequiresPrincipal(t *testing.T) {
 	app, _ := mountApp(t)
-	if code, _ := call(t, app, http.MethodGet, "/v1/gateway/config", "", nil); code != 401 {
+	if code, _ := call(t, app, http.MethodGet, "/v1/edge/config", "", nil); code != 401 {
 		t.Fatalf("no principal must be 401, got %d", code)
 	}
 }
@@ -93,14 +93,14 @@ func TestGet_RequiresPrincipal(t *testing.T) {
 func TestOrgAdmin_SetsOwnOrgRPM(t *testing.T) {
 	app, st := mountApp(t)
 	// An org admin sets its own ceiling.
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":60}`, orgAdmin("acme")); code != 200 {
+	if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":60}`, orgAdmin("acme")); code != 200 {
 		t.Fatalf("org OrgRPM write: got %d", code)
 	}
 	if got := st.OrgRPM("acme"); got != 60 {
 		t.Fatalf("persisted OrgRPM(acme) = %d, want 60", got)
 	}
 	// GET reflects it in the effective view.
-	code, body := call(t, app, http.MethodGet, "/v1/gateway/config", "", orgAdmin("acme"))
+	code, body := call(t, app, http.MethodGet, "/v1/edge/config", "", orgAdmin("acme"))
 	if code != 200 {
 		t.Fatalf("GET: %d", code)
 	}
@@ -116,7 +116,7 @@ func TestOrgAdmin_SetsOwnOrgRPM(t *testing.T) {
 func TestOrgAdmin_CannotSetPlatform(t *testing.T) {
 	app, st := mountApp(t)
 	// A non-SuperAdmin PUT that carries a platform field is refused.
-	code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"cors_origins":["https://x.io"]}`, orgAdmin("acme"))
+	code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"cors_origins":["https://x.io"]}`, orgAdmin("acme"))
 	if code != 403 {
 		t.Fatalf("org admin platform write must be 403, got %d", code)
 	}
@@ -127,7 +127,7 @@ func TestOrgAdmin_CannotSetPlatform(t *testing.T) {
 
 func TestSuperAdmin_SetsPlatform(t *testing.T) {
 	app, st := mountApp(t)
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"per_ip_rpm":500}`, superAdmin("admin")); code != 200 {
+	if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"per_ip_rpm":500}`, superAdmin("admin")); code != 200 {
 		t.Fatalf("SuperAdmin platform write: got %d", code)
 	}
 	if got := st.Platform().PerIPRPM; got != 500 {
@@ -140,7 +140,7 @@ func TestSuperAdmin_SetsPlatform(t *testing.T) {
 // admin org explicitly.
 func TestSuperAdmin_OrgSwitchedStillWritesPlatform(t *testing.T) {
 	app, st := mountApp(t)
-	code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"cors_origins":["https://y.io"]}`, superAdmin("some-tenant"))
+	code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"cors_origins":["https://y.io"]}`, superAdmin("some-tenant"))
 	if code != 200 {
 		t.Fatalf("write: %d", code)
 	}
@@ -155,7 +155,7 @@ func TestSuperAdmin_OrgSwitchedStillWritesPlatform(t *testing.T) {
 
 func TestPut_EmptyBodyRejected(t *testing.T) {
 	app, _ := mountApp(t)
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{}`, orgAdmin("acme")); code != 400 {
+	if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{}`, orgAdmin("acme")); code != 400 {
 		t.Fatalf("empty policy must be 400, got %d", code)
 	}
 }
@@ -163,7 +163,7 @@ func TestPut_EmptyBodyRejected(t *testing.T) {
 // getPolicy GETs the effective config for the given identity and decodes it.
 func getPolicy(t *testing.T, app *zip.App, hdr map[string]string) edge.Policy {
 	t.Helper()
-	code, body := call(t, app, http.MethodGet, "/v1/gateway/config", "", hdr)
+	code, body := call(t, app, http.MethodGet, "/v1/edge/config", "", hdr)
 	if code != 200 {
 		t.Fatalf("GET: %d (%s)", code, body)
 	}
@@ -183,14 +183,14 @@ func TestPerOrg_CacheRateCORS_RoundTripAndIsolation(t *testing.T) {
 
 	// Platform CORS (SuperAdmin) — the shared, org-independent edge knob every
 	// tenant sees in its effective view.
-	if code, body := call(t, app, http.MethodPut, "/v1/gateway/config",
+	if code, body := call(t, app, http.MethodPut, "/v1/edge/config",
 		`{"cors_origins":["https://acme.example"]}`, superAdmin("admin")); code != 200 {
 		t.Fatalf("platform CORS write: got %d (%s)", code, body)
 	}
 
 	// acme sets its full per-org config: rate + default/per-path cache + methods.
 	acmeCfg := `{"org_rpm":120,"cache_ttl_sec":30,"cache_paths":{"/v1/models":300},"methods":["get","post"]}`
-	if code, body := call(t, app, http.MethodPut, "/v1/gateway/config", acmeCfg, orgAdmin("acme")); code != 200 {
+	if code, body := call(t, app, http.MethodPut, "/v1/edge/config", acmeCfg, orgAdmin("acme")); code != 200 {
 		t.Fatalf("acme per-org write: got %d (%s)", code, body)
 	}
 
@@ -214,7 +214,7 @@ func TestPerOrg_CacheRateCORS_RoundTripAndIsolation(t *testing.T) {
 
 	// globex sets a DIFFERENT config; GET(globex) sees only its own per-org values,
 	// never acme's cache_paths/methods — but the same platform CORS.
-	if code, body := call(t, app, http.MethodPut, "/v1/gateway/config",
+	if code, body := call(t, app, http.MethodPut, "/v1/edge/config",
 		`{"org_rpm":10,"cache_ttl_sec":5}`, orgAdmin("globex")); code != 200 {
 		t.Fatalf("globex per-org write: got %d (%s)", code, body)
 	}
@@ -247,7 +247,7 @@ func TestPut_ValidatesPerOrgConfig(t *testing.T) {
 		`{"cache_paths":{"v1":10}}`,    // path without leading /
 		`{"cache_ttl_sec":9999999999}`, // over MaxCacheTTLSec
 	} {
-		if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", body, orgAdmin("acme")); code != 400 {
+		if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", body, orgAdmin("acme")); code != 400 {
 			t.Fatalf("invalid body %s must be 400, got %d", body, code)
 		}
 	}
@@ -272,7 +272,7 @@ func TestOrgAdmin_CannotSetItsOwnMode(t *testing.T) {
 
 	// The subject of the control tries to turn it off, and then to turn it on.
 	for _, body := range []string{`{"mode":"shadow"}`, `{"mode":"live"}`} {
-		code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", body, orgAdmin("acme"))
+		code, msg := call(t, app, http.MethodPut, "/v1/edge/config", body, orgAdmin("acme"))
 		if code != 403 {
 			t.Fatalf("org admin PUT %s must be 403, got %d (%s)", body, code, msg)
 		}
@@ -283,7 +283,7 @@ func TestOrgAdmin_CannotSetItsOwnMode(t *testing.T) {
 
 	// A per-org write that carries no mode still works — the refusal is about the
 	// one field, not about the surface.
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":60}`, orgAdmin("acme")); code != 200 {
+	if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":60}`, orgAdmin("acme")); code != 200 {
 		t.Fatalf("an ordinary self-service write must still succeed, got %d", code)
 	}
 	if got := st.Mode("acme"); got != edge.ModeLive {
@@ -301,7 +301,7 @@ func TestSuperAdmin_SetsModeOnATargetedTenant(t *testing.T) {
 	})
 	t.Cleanup(func() { cloud.SetRiskScorer(nil) })
 
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 200 {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 200 {
 		t.Fatalf("SuperAdmin mode write: got %d (%s)", code, msg)
 	}
 	if got := st.Mode("acme"); got != edge.ModeLive {
@@ -327,7 +327,7 @@ func TestSuperAdmin_CannotArmWithoutAnAnswer(t *testing.T) {
 			app, st := mountApp(t)
 			cloud.SetRiskScorer(scorer)
 			t.Cleanup(func() { cloud.SetRiskScorer(nil) })
-			if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 400 {
+			if code, _ := call(t, app, http.MethodPut, "/v1/edge/config?org=acme", `{"mode":"live"}`, superAdmin("admin")); code != 400 {
 				t.Fatalf("arming without an answer must be 400, got %d", code)
 			}
 			if got := st.Mode("acme"); got != edge.ModeShadow {
@@ -361,7 +361,7 @@ func TestSuperAdmin_ReadsTheLaneWithNoTenant(t *testing.T) {
 	}
 	tr.Observe(edge.Signal{Org: "acme", Cred: "fp", Presented: "fp", IP: "198.51.100.1", Path: "/v1/models", Class: edge.CredSecret}, now)
 
-	code, body := call(t, app, http.MethodGet, "/v1/gateway/traffic?org=", "", superAdmin("admin"))
+	code, body := call(t, app, http.MethodGet, "/v1/edge/traffic?org=", "", superAdmin("admin"))
 	if code != 200 {
 		t.Fatalf("GET traffic?org= → %d: %s", code, body)
 	}
@@ -377,7 +377,7 @@ func TestSuperAdmin_ReadsTheLaneWithNoTenant(t *testing.T) {
 	}
 	// It is a DIFFERENT scope from the admin org's own traffic, which is what a
 	// reserved-word spelling would have conflated.
-	code, body = call(t, app, http.MethodGet, "/v1/gateway/traffic?org=acme", "", superAdmin("admin"))
+	code, body = call(t, app, http.MethodGet, "/v1/edge/traffic?org=acme", "", superAdmin("admin"))
 	if code != 200 {
 		t.Fatalf("GET traffic?org=acme → %d: %s", code, body)
 	}
@@ -406,7 +406,7 @@ func TestOrgAdmin_CannotReadTheLaneWithNoTenant(t *testing.T) {
 	}
 	tr.Observe(edge.Signal{Org: "", Presented: "junk", IP: "203.0.113.9", Path: "/v1/models", Class: edge.CredAnonymous}, time.Now())
 
-	code, body := call(t, app, http.MethodGet, "/v1/gateway/traffic?org=", "", orgAdmin("acme"))
+	code, body := call(t, app, http.MethodGet, "/v1/edge/traffic?org=", "", orgAdmin("acme"))
 	if code != 200 {
 		t.Fatalf("GET traffic?org= as an org admin → %d: %s", code, body)
 	}
@@ -429,13 +429,13 @@ func TestOrgAdmin_CannotReadTheLaneWithNoTenant(t *testing.T) {
 func TestMember_CannotSetTheOrgsPolicy(t *testing.T) {
 	app, st := mountApp(t)
 	for _, body := range []string{`{"org_rpm":1}`, `{"cache_ttl_sec":5}`, `{"methods":["GET"]}`} {
-		code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", body, member("acme"))
+		code, msg := call(t, app, http.MethodPut, "/v1/edge/config", body, member("acme"))
 		if code != http.StatusForbidden || !strings.Contains(msg, "signed-in org admin") {
 			t.Fatalf("a member PUT %s: %d %s, want 403 naming the org admin", body, code, msg)
 		}
 	}
 	machine := map[string]string{"X-User-Id": "app-acme", "X-Org-Id": "acme", "X-User-IsApp": "true"}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":1}`, machine); code != http.StatusForbidden {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":1}`, machine); code != http.StatusForbidden {
 		t.Fatalf("an application acting as itself set the org's ceiling: %d %s", code, msg)
 	}
 	if got := st.OrgRPM("acme"); got != 0 {
@@ -480,7 +480,7 @@ func TestAnAPIKey_CannotSetTheOrgsPolicy(t *testing.T) {
 				t.Fatalf("Use: %v", err)
 			}
 			hdr := map[string]string{"X-User-Id": "acme/alice", "X-Org-Id": "acme", "Authorization": "Bearer sk-acme-alice"}
-			code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":1}`, hdr)
+			code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":1}`, hdr)
 			if code != http.StatusForbidden || !strings.Contains(msg, "signed-in org admin") {
 				t.Fatalf("PUT org_rpm on %s: %d %s, want 403 naming who may", tc.name, code, msg)
 			}
@@ -513,7 +513,7 @@ func TestBrowserSession_SetsTheOrgsPolicyOnlyOnPurpose(t *testing.T) {
 		{"a sibling site", session(map[string]string{"Sec-Fetch-Site": "same-site"})},
 		{"another site", session(map[string]string{"Sec-Fetch-Site": "cross-site"})},
 	} {
-		code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":1}`, tc.hdr)
+		code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":1}`, tc.hdr)
 		if code != http.StatusForbidden || !strings.Contains(msg, cloud.Unasked) {
 			t.Fatalf("%s: %d %s, want 403 %q", tc.name, code, msg, cloud.Unasked)
 		}
@@ -521,7 +521,7 @@ func TestBrowserSession_SetsTheOrgsPolicyOnlyOnPurpose(t *testing.T) {
 	if got := st.OrgRPM("acme"); got != 0 {
 		t.Fatalf("a forged change reached the store: OrgRPM(acme) = %d", got)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":90}`, session(map[string]string{"Sec-Fetch-Site": "same-origin"})); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":90}`, session(map[string]string{"Sec-Fetch-Site": "same-origin"})); code != http.StatusOK {
 		t.Fatalf("the console's own change: %d %s", code, msg)
 	}
 	if got := st.OrgRPM("acme"); got != 90 {
@@ -530,7 +530,7 @@ func TestBrowserSession_SetsTheOrgsPolicyOnlyOnPurpose(t *testing.T) {
 	// The SuperAdmin is asked the same question, and passes it the same way.
 	root := superAdmin("admin")
 	root["Cookie"] = "hanzo_iam_token=eyJhbGciOiJSUzI1NiJ9.e30.sig"
-	if code, _ := call(t, app, http.MethodPut, "/v1/gateway/config", `{"per_ip_rpm":7}`, root); code != http.StatusForbidden {
+	if code, _ := call(t, app, http.MethodPut, "/v1/edge/config", `{"per_ip_rpm":7}`, root); code != http.StatusForbidden {
 		t.Fatalf("a SuperAdmin cookie with no stated origin set the platform cap: %d", code)
 	}
 	if got := st.Platform().PerIPRPM; got != 100 {
@@ -550,16 +550,16 @@ func TestAnOrgsCapIsThePlatforms(t *testing.T) {
 		t.Fatalf("Cap(acme) = %d, want 60000 (100/s × 10, as a minute)", defaultCap)
 	}
 	above := fmt.Sprintf(`{"org_rpm":%d}`, defaultCap+1)
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", above, orgAdmin("acme")); code != http.StatusForbidden || !strings.Contains(msg, "org_cap") {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", above, orgAdmin("acme")); code != http.StatusForbidden || !strings.Contains(msg, "org_cap") {
 		t.Fatalf("an org admin raising org_rpm past the cap: %d %s, want 403 naming org_cap", code, msg)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", fmt.Sprintf(`{"org_rpm":%d}`, defaultCap), orgAdmin("acme")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", fmt.Sprintf(`{"org_rpm":%d}`, defaultCap), orgAdmin("acme")); code != http.StatusOK {
 		t.Fatalf("an org admin setting org_rpm at the cap: %d %s", code, msg)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_cap":100000}`, orgAdmin("acme")); code != http.StatusForbidden {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_cap":100000}`, orgAdmin("acme")); code != http.StatusForbidden {
 		t.Fatalf("an org admin raising its own cap: %d %s, want 403", code, msg)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusOK {
 		t.Fatalf("a SuperAdmin raising acme's cap: %d %s", code, msg)
 	}
 	if got := st.Cap("acme"); got != 100000 {
@@ -568,7 +568,7 @@ func TestAnOrgsCapIsThePlatforms(t *testing.T) {
 	if got := st.Cap("globex"); got != defaultCap {
 		t.Fatalf("raising acme's cap reached globex: %d", got)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":90000}`, orgAdmin("acme")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":90000}`, orgAdmin("acme")); code != http.StatusOK {
 		t.Fatalf("an org admin raising org_rpm inside its raised cap: %d %s", code, msg)
 	}
 	if p := getPolicy(t, app, orgAdmin("acme")); p.OrgCap != 100000 || p.OrgRPM != 90000 {
@@ -584,7 +584,7 @@ func TestAnOrgsCapIsThePlatforms(t *testing.T) {
 // MUTATION: skip audited and the trail has no gateway.org_cap row.
 func TestARaisedCapIsAudited(t *testing.T) {
 	app, _ := mountApp(t)
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusOK {
 		t.Fatalf("a SuperAdmin raising acme's cap: %d %s", code, msg)
 	}
 	rows, _, err := trails[app].Query(t.Context(), audit.Filter{Action: "gateway.org_cap"})
@@ -610,7 +610,7 @@ func TestARaisedCapIsAudited(t *testing.T) {
 	if err := mount(bare, cloud.Deps{}, st2, nil); err != nil {
 		t.Fatal(err)
 	}
-	if code, _ := call(t, bare, http.MethodPut, "/v1/gateway/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusServiceUnavailable {
+	if code, _ := call(t, bare, http.MethodPut, "/v1/edge/config?org=acme", `{"org_cap":100000}`, superAdmin("admin")); code != http.StatusServiceUnavailable {
 		t.Fatalf("an unaudited cap raise: %d, want 503", code)
 	}
 	if got := st2.OwnCap("acme"); got != 0 {
@@ -627,10 +627,10 @@ func TestARaisedCapIsAudited(t *testing.T) {
 // MUTATION: skip the gateway.default_cap record on either path and its row is missing.
 func TestAMovedDefaultCapIsAudited(t *testing.T) {
 	app, st := mountApp(t)
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"org_rpm":70000}`, superAdmin("admin")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"org_rpm":70000}`, superAdmin("admin")); code != http.StatusOK {
 		t.Fatalf("a SuperAdmin setting the admin row's org_rpm: %d %s", code, msg)
 	}
-	if code, msg := call(t, app, http.MethodPut, "/v1/gateway/config", `{"per_ip_rpm":100,"org_rpm":80000}`, superAdmin("admin")); code != http.StatusOK {
+	if code, msg := call(t, app, http.MethodPut, "/v1/edge/config", `{"per_ip_rpm":100,"org_rpm":80000}`, superAdmin("admin")); code != http.StatusOK {
 		t.Fatalf("a SuperAdmin platform write carrying org_rpm: %d %s", code, msg)
 	}
 	if got := st.Cap("acme"); got != 80000 {
@@ -666,7 +666,7 @@ func TestAMovedDefaultCapIsAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, body := range []string{`{"org_rpm":70000}`, `{"per_ip_rpm":100,"org_rpm":70000}`} {
-		if code, _ := call(t, bare, http.MethodPut, "/v1/gateway/config", body, superAdmin("admin")); code != http.StatusServiceUnavailable {
+		if code, _ := call(t, bare, http.MethodPut, "/v1/edge/config", body, superAdmin("admin")); code != http.StatusServiceUnavailable {
 			t.Fatalf("an unaudited default cap move %s: %d, want 503", body, code)
 		}
 	}

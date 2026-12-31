@@ -344,7 +344,7 @@ func TestCloudflareFailClosedAuthAndOrgAdmin(t *testing.T) {
 	app := dnsApp(t, "http://127.0.0.1:1")
 
 	// 1. Forged X-Org-Id (no X-User-Id), even with forged X-User-IsOrgAdmin -> 401 before KMS.
-	forged := httptest.NewRequest(http.MethodPost, "/v1/dns/zones?provider=cloudflare", strings.NewReader(`{"name":"evil.com"}`))
+	forged := httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones?provider=cloudflare", strings.NewReader(`{"name":"evil.com"}`))
 	forged.Header.Set("X-Org-Id", "orgA")
 	forged.Header.Set("X-User-IsOrgAdmin", "true")
 	res, _ := do(t, app, forged)
@@ -356,7 +356,7 @@ func TestCloudflareFailClosedAuthAndOrgAdmin(t *testing.T) {
 	}
 
 	// 2. Validated user with empty org -> 403 before KMS.
-	noOrg := httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare", nil)
+	noOrg := httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare", nil)
 	noOrg.Header.Set("X-User-Id", "user-no-org")
 	res, _ = do(t, app, noOrg)
 	if res.StatusCode != http.StatusForbidden {
@@ -372,14 +372,14 @@ func TestCloudflareFailClosedAuthAndOrgAdmin(t *testing.T) {
 		path   string
 		body   string
 	}{
-		{http.MethodPost, "/v1/dns/zones?provider=cloudflare", `{"name":"hanzo.ai"}`},
-		{http.MethodDelete, "/v1/dns/zones/" + testCFZoneID + "?provider=cloudflare", ""},
-		{http.MethodPost, "/v1/dns/zones/" + testCFZoneID + "/records?provider=cloudflare", `{"type":"A","name":"a.hanzo.ai","content":"1.2.3.4"}`},
-		{http.MethodPut, "/v1/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", `{"type":"A","name":"a.hanzo.ai","content":"1.2.3.5"}`},
-		{http.MethodPatch, "/v1/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", `{"content":"1.2.3.6"}`},
-		{http.MethodDelete, "/v1/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", ""},
-		{http.MethodPost, "/v1/dns/sync?provider=cloudflare", `{"zone_id":"` + testCFZoneID + `","records":[],"dry_run":true}`},
-		{http.MethodPost, "/v1/dns/sync", `{"provider":"cloudflare","zone_id":"` + testCFZoneID + `","records":[],"dry_run":false}`},
+		{http.MethodPost, "/v1/edge/dns/zones?provider=cloudflare", `{"name":"hanzo.ai"}`},
+		{http.MethodDelete, "/v1/edge/dns/zones/" + testCFZoneID + "?provider=cloudflare", ""},
+		{http.MethodPost, "/v1/edge/dns/zones/" + testCFZoneID + "/records?provider=cloudflare", `{"type":"A","name":"a.hanzo.ai","content":"1.2.3.4"}`},
+		{http.MethodPut, "/v1/edge/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", `{"type":"A","name":"a.hanzo.ai","content":"1.2.3.5"}`},
+		{http.MethodPatch, "/v1/edge/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", `{"content":"1.2.3.6"}`},
+		{http.MethodDelete, "/v1/edge/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare", ""},
+		{http.MethodPost, "/v1/edge/dns/sync?provider=cloudflare", `{"zone_id":"` + testCFZoneID + `","records":[],"dry_run":true}`},
+		{http.MethodPost, "/v1/edge/dns/sync", `{"provider":"cloudflare","zone_id":"` + testCFZoneID + `","records":[],"dry_run":false}`},
 	}
 	for _, tc := range writeCases {
 		req := asMember(httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)), "orgA", "orgA/member")
@@ -394,10 +394,10 @@ func TestCloudflareFailClosedAuthAndOrgAdmin(t *testing.T) {
 
 	// 4. Non-admin member CAN read zones and records, and receives X-Hanzo-Org.
 	readPaths := []string{
-		"/v1/dns/zones?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "/records?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare",
+		"/v1/edge/dns/zones?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "/records?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "/records/" + testCFRecID1 + "?provider=cloudflare",
 	}
 	for _, path := range readPaths {
 		res, body := do(t, app, asMember(httptest.NewRequest(http.MethodGet, path, nil), "orgA", "orgA/member"))
@@ -429,7 +429,7 @@ func TestCloudflareFailClosedUnconnectedAndKMSDown(t *testing.T) {
 	app := dnsApp(t, "http://127.0.0.1:1")
 
 	for _, org := range []string{"org-unconnected", "org-kms-down", "org-empty"} {
-		res, body := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare", nil), org, org+"/alice"))
+		res, body := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare", nil), org, org+"/alice"))
 		if res.StatusCode != http.StatusServiceUnavailable {
 			t.Fatalf("org %s: status = %d (body=%s), want 503", org, res.StatusCode, body)
 		}
@@ -476,7 +476,7 @@ func TestCloudflareTenantIsolationTokenHygieneAndNoRedirect(t *testing.T) {
 	app := dnsApp(t, "http://127.0.0.1:1")
 
 	// Org A gets org A's token and X-Hanzo-Org: orgA.
-	resA, bodyA := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare", nil), "orgA", "orgA/dave"))
+	resA, bodyA := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare", nil), "orgA", "orgA/dave"))
 	if resA.StatusCode != http.StatusOK || resA.Header.Get(actingOrgHeader) != "orgA" {
 		t.Fatalf("orgA status=%d orgHdr=%q body=%s", resA.StatusCode, resA.Header.Get(actingOrgHeader), bodyA)
 	}
@@ -485,7 +485,7 @@ func TestCloudflareTenantIsolationTokenHygieneAndNoRedirect(t *testing.T) {
 	}
 
 	// Org B gets org B's token and X-Hanzo-Org: orgB.
-	resB, bodyB := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare", nil), "orgB", "orgB/eve"))
+	resB, bodyB := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare", nil), "orgB", "orgB/eve"))
 	if resB.StatusCode != http.StatusOK || resB.Header.Get(actingOrgHeader) != "orgB" {
 		t.Fatalf("orgB status=%d orgHdr=%q body=%s", resB.StatusCode, resB.Header.Get(actingOrgHeader), bodyB)
 	}
@@ -507,7 +507,7 @@ func TestCloudflareTenantIsolationTokenHygieneAndNoRedirect(t *testing.T) {
 	defer redirSrv.Close()
 	t.Setenv("CLOUDFLARE_API_BASE", redirSrv.URL)
 
-	resR, bodyR := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare", nil), "orgA", "orgA/dave"))
+	resR, bodyR := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare", nil), "orgA", "orgA/dave"))
 	if resR.StatusCode != http.StatusBadGateway {
 		t.Fatalf("redirect status = %d (body=%s), want 502", resR.StatusCode, bodyR)
 	}
@@ -531,15 +531,15 @@ func TestCloudflarePathTraversalAndIDValidation(t *testing.T) {
 	app := dnsApp(t, "http://127.0.0.1:1")
 
 	badPaths := []string{
-		"/v1/dns/zones/../../accounts?provider=cloudflare",
-		"/v1/dns/zones/..%2f..%2faccounts?provider=cloudflare",
-		"/v1/dns/zones/%252e%252e/records?provider=cloudflare",
-		"/v1/dns/zones/bad..zone/records?provider=cloudflare",
-		"/v1/dns/zones/not_a_valid_zone!/records?provider=cloudflare",
-		"/v1/dns/zones/singlelabel/records?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "/records/not-32-hex?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "/records/023e105f4ecef8ad9ca31a8372d0c35g?provider=cloudflare",
-		"/v1/dns/zones/" + testCFZoneID + "/records/..%2fother?provider=cloudflare",
+		"/v1/edge/dns/zones/../../accounts?provider=cloudflare",
+		"/v1/edge/dns/zones/..%2f..%2faccounts?provider=cloudflare",
+		"/v1/edge/dns/zones/%252e%252e/records?provider=cloudflare",
+		"/v1/edge/dns/zones/bad..zone/records?provider=cloudflare",
+		"/v1/edge/dns/zones/not_a_valid_zone!/records?provider=cloudflare",
+		"/v1/edge/dns/zones/singlelabel/records?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "/records/not-32-hex?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "/records/023e105f4ecef8ad9ca31a8372d0c35g?provider=cloudflare",
+		"/v1/edge/dns/zones/" + testCFZoneID + "/records/..%2fother?provider=cloudflare",
 	}
 	for _, p := range badPaths {
 		res, _ := do(t, app, asAdmin(httptest.NewRequest(http.MethodGet, p, nil), "orgA", "orgA/admin"))
@@ -548,7 +548,7 @@ func TestCloudflarePathTraversalAndIDValidation(t *testing.T) {
 		}
 	}
 
-	// Traversal / invalid zone in POST /v1/dns/sync body -> 400, 0 CF hits.
+	// Traversal / invalid zone in POST /v1/edge/dns/sync body -> 400, 0 CF hits.
 	badSyncBodies := []string{
 		`{"zone":"../accounts","records":[]}`,
 		`{"zone_id":"not-hex-id","records":[]}`,
@@ -556,9 +556,9 @@ func TestCloudflarePathTraversalAndIDValidation(t *testing.T) {
 		`{"records":[]}`,
 	}
 	for _, body := range badSyncBodies {
-		res, respBody := do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/sync?provider=cloudflare", strings.NewReader(body)), "orgA", "orgA/admin"))
+		res, respBody := do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/sync?provider=cloudflare", strings.NewReader(body)), "orgA", "orgA/admin"))
 		if res.StatusCode != http.StatusBadRequest {
-			t.Fatalf("POST /v1/dns/sync body=%s status=%d (resp=%s), want 400", body, res.StatusCode, respBody)
+			t.Fatalf("POST /v1/edge/dns/sync body=%s status=%d (resp=%s), want 400", body, res.StatusCode, respBody)
 		}
 	}
 
@@ -586,14 +586,14 @@ func TestCloudflareFullCRUDZonesAndRecords(t *testing.T) {
 	})
 	app := dnsApp(t, "http://127.0.0.1:1")
 
-	// 1. GET /v1/dns/zones?provider=cloudflare&status=active
-	res, body := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=cloudflare&status=active", nil), "orgA", "orgA/dave"))
+	// 1. GET /v1/edge/dns/zones?provider=cloudflare&status=active
+	res, body := do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=cloudflare&status=active", nil), "orgA", "orgA/dave"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"hanzo.ai"`) || res.Header.Get(actingOrgHeader) != "orgA" {
 		t.Fatalf("list zones: status=%d hdr=%q body=%s", res.StatusCode, res.Header.Get(actingOrgHeader), body)
 	}
 
-	// 2. POST /v1/dns/zones via body `"provider":"cloudflare"` (no query param).
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/zones",
+	// 2. POST /v1/edge/dns/zones via body `"provider":"cloudflare"` (no query param).
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones",
 		strings.NewReader(`{"provider":"cloudflare","zone":"zoo.ngo","account_id":"`+testCFAcctID+`"}`)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusCreated || !strings.Contains(body, `"zoo.ngo"`) {
 		t.Fatalf("create zone: status=%d body=%s", res.StatusCode, body)
@@ -608,20 +608,20 @@ func TestCloudflareFullCRUDZonesAndRecords(t *testing.T) {
 		t.Fatalf("create zone returned no id: %s", body)
 	}
 
-	// 3. GET /v1/dns/zones/hanzo.ai?provider=cloudflare (by domain name!).
-	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones/hanzo.ai?provider=cloudflare", nil), "orgA", "orgA/dave"))
+	// 3. GET /v1/edge/dns/zones/hanzo.ai?provider=cloudflare (by domain name!).
+	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones/hanzo.ai?provider=cloudflare", nil), "orgA", "orgA/dave"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, testCFZoneID) {
 		t.Fatalf("get zone by name: status=%d body=%s", res.StatusCode, body)
 	}
 
-	// 4. GET /v1/dns/zones/hanzo.ai/records?provider=cloudflare&type=A
-	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones/hanzo.ai/records?provider=cloudflare&type=A", nil), "orgA", "orgA/dave"))
+	// 4. GET /v1/edge/dns/zones/hanzo.ai/records?provider=cloudflare&type=A
+	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones/hanzo.ai/records?provider=cloudflare&type=A", nil), "orgA", "orgA/dave"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"api.hanzo.ai"`) {
 		t.Fatalf("list records by zone name: status=%d body=%s", res.StatusCode, body)
 	}
 
-	// 5. POST /v1/dns/zones/:zone/records (via body provider:"cloudflare"; strips "provider" before CF).
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/zones/"+testCFZoneID+"/records",
+	// 5. POST /v1/edge/dns/zones/:zone/records (via body provider:"cloudflare"; strips "provider" before CF).
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/zones/"+testCFZoneID+"/records",
 		strings.NewReader(`{"provider":"cloudflare","type":"cname","name":"www.hanzo.ai","content":"hanzo.ai","proxied":true}`)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusCreated || !strings.Contains(body, `"www.hanzo.ai"`) {
 		t.Fatalf("create record: status=%d body=%s", res.StatusCode, body)
@@ -638,13 +638,13 @@ func TestCloudflareFullCRUDZonesAndRecords(t *testing.T) {
 	}
 
 	// 6. GET single record.
-	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare", nil), "orgA", "orgA/dave"))
+	res, body = do(t, app, asMember(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare", nil), "orgA", "orgA/dave"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, createdRec.Record.ID) {
 		t.Fatalf("get record: status=%d body=%s", res.StatusCode, body)
 	}
 
 	// 7. PATCH record.
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPatch, "/v1/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare",
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPatch, "/v1/edge/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare",
 		strings.NewReader(`{"content":"edge.hanzo.ai"}`)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"edge.hanzo.ai"`) {
 		t.Fatalf("patch record: status=%d body=%s", res.StatusCode, body)
@@ -654,7 +654,7 @@ func TestCloudflareFullCRUDZonesAndRecords(t *testing.T) {
 	}
 
 	// 8. PUT record (via body provider:"cloudflare").
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPut, "/v1/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID,
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPut, "/v1/edge/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID,
 		strings.NewReader(`{"provider":"cloudflare","type":"CNAME","name":"www.hanzo.ai","content":"cdn.hanzo.ai","proxied":false,"ttl":300}`)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"cdn.hanzo.ai"`) {
 		t.Fatalf("put record: status=%d body=%s", res.StatusCode, body)
@@ -664,13 +664,13 @@ func TestCloudflareFullCRUDZonesAndRecords(t *testing.T) {
 	}
 
 	// 9. DELETE record.
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodDelete, "/v1/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare", nil), "orgA", "orgA/admin"))
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodDelete, "/v1/edge/dns/zones/"+testCFZoneID+"/records/"+createdRec.Record.ID+"?provider=cloudflare", nil), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"deleted":true`) {
 		t.Fatalf("delete record: status=%d body=%s", res.StatusCode, body)
 	}
 
 	// 10. DELETE zone.
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodDelete, "/v1/dns/zones/"+createdZone.Zone.ID+"?provider=cloudflare", nil), "orgA", "orgA/admin"))
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodDelete, "/v1/edge/dns/zones/"+createdZone.Zone.ID+"?provider=cloudflare", nil), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, `"deleted":true`) {
 		t.Fatalf("delete zone: status=%d body=%s", res.StatusCode, body)
 	}
@@ -723,7 +723,7 @@ func TestCloudflareSyncDryRunApplyIdempotencyAndPrune(t *testing.T) {
 	}`
 
 	// 1. Dry-run: computes exact diff, performs ZERO mutations.
-	res, body := do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/sync?provider=cloudflare", strings.NewReader(syncPayload)), "orgA", "orgA/admin"))
+	res, body := do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/sync?provider=cloudflare", strings.NewReader(syncPayload)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("dry_run sync status=%d body=%s", res.StatusCode, body)
 	}
@@ -752,7 +752,7 @@ func TestCloudflareSyncDryRunApplyIdempotencyAndPrune(t *testing.T) {
 
 	// 2. Apply (dry_run: false, provider in body): creates 2, updates 1, leaves unmanaged TXT intact!
 	applyPayload := strings.Replace(syncPayload, `"dry_run": true,`, `"provider": "cloudflare", "dry_run": false,`, 1)
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/sync", strings.NewReader(applyPayload)), "orgA", "orgA/admin"))
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/sync", strings.NewReader(applyPayload)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("apply sync status=%d body=%s", res.StatusCode, body)
 	}
@@ -780,7 +780,7 @@ func TestCloudflareSyncDryRunApplyIdempotencyAndPrune(t *testing.T) {
 
 	// 3. Re-run apply: 100% idempotent — 0 creates, 0 updates, 4 unchanged, 0 new mutations.
 	mutBefore := cf.mutations
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/sync?provider=cloudflare", strings.NewReader(applyPayload)), "orgA", "orgA/admin"))
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/sync?provider=cloudflare", strings.NewReader(applyPayload)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("idempotent sync status=%d body=%s", res.StatusCode, body)
 	}
@@ -795,7 +795,7 @@ func TestCloudflareSyncDryRunApplyIdempotencyAndPrune(t *testing.T) {
 
 	// 4. Explicit prune: true removes the unmanaged TXT record.
 	prunePayload := strings.Replace(applyPayload, `"dry_run": false,`, `"dry_run": false, "prune": true,`, 1)
-	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/dns/sync?provider=cloudflare", strings.NewReader(prunePayload)), "orgA", "orgA/admin"))
+	res, body = do(t, app, asAdmin(httptest.NewRequest(http.MethodPost, "/v1/edge/dns/sync?provider=cloudflare", strings.NewReader(prunePayload)), "orgA", "orgA/admin"))
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("prune sync status=%d body=%s", res.StatusCode, body)
 	}
@@ -825,21 +825,21 @@ func TestCloudflareDoesNotAffectDefaultHanzoDNS(t *testing.T) {
 	app := dnsApp(t, up.URL)
 
 	// Default (no provider param) -> Hanzo DNS control plane.
-	res, body := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones", nil), "orgA", "orgA/dave", "jwt-tok"))
+	res, body := do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones", nil), "orgA", "orgA/dave", "jwt-tok"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, "sovereign.hanzo.ai") {
-		t.Fatalf("default GET /v1/dns/zones: status=%d body=%s", res.StatusCode, body)
+		t.Fatalf("default GET /v1/edge/dns/zones: status=%d body=%s", res.StatusCode, body)
 	}
 
 	// Explicit ?provider=hanzo -> Hanzo DNS control plane.
-	res, body = do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/dns/zones?provider=hanzo", nil), "orgA", "orgA/dave", "jwt-tok"))
+	res, body = do(t, app, as(httptest.NewRequest(http.MethodGet, "/v1/edge/dns/zones?provider=hanzo", nil), "orgA", "orgA/dave", "jwt-tok"))
 	if res.StatusCode != http.StatusOK || !strings.Contains(body, "sovereign.hanzo.ai") {
-		t.Fatalf("provider=hanzo GET /v1/dns/zones: status=%d body=%s", res.StatusCode, body)
+		t.Fatalf("provider=hanzo GET /v1/edge/dns/zones: status=%d body=%s", res.StatusCode, body)
 	}
 
 	// Health always probes Hanzo DNS control plane (unauthenticated).
-	res, _ = do(t, app, httptest.NewRequest(http.MethodGet, "/v1/dns/health?provider=cloudflare", nil))
+	res, _ = do(t, app, httptest.NewRequest(http.MethodGet, "/v1/edge/dns/health?provider=cloudflare", nil))
 	if res.StatusCode != http.StatusOK {
-		t.Fatalf("GET /v1/dns/health status=%d, want 200", res.StatusCode)
+		t.Fatalf("GET /v1/edge/dns/health status=%d, want 200", res.StatusCode)
 	}
 
 	if cfLookups.Load() != 0 {

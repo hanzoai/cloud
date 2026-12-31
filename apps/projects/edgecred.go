@@ -21,7 +21,7 @@ import (
 // edgeOrg is the org whose Cloudflare connection fronts the SITE PLANE. It is our
 // own tenancy, not a customer's: the CDN in front of <slug>.hanzo.app is Hanzo's
 // infrastructure, and a customer's connection governs a customer's zones through
-// /v1/cloudflare and /v1/dns. Reading a tenant's token to purge our own edge
+// /v1/cloudflare and /v1/edge/dns. Reading a tenant's token to purge our own edge
 // would be the two concerns collapsing into one credential.
 const edgeOrg = "hanzo"
 

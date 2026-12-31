@@ -306,7 +306,7 @@ var allowedRequestUses = map[string]string{
 		"and a proven identity. requireBody replays the c.Bind refusal the payout route has always answered " +
 		"on a bodyless request. All fail closed off the HTTP path.",
 	"apps/edge/ingress/ingress.go": "admin — the SuperAdmin gate on the fleet EDGE's config. The edge is platform " +
-		"infrastructure (AC-6), so every /v1/ingress op requires SuperAdmin, which is X-User-IsAdmin — a claim " +
+		"infrastructure (AC-6), so every /v1/edge op requires SuperAdmin, which is X-User-IsAdmin — a claim " +
 		"principal.OrgFrom does not carry. Fails closed off the HTTP path: no request, no attested admin, no " +
 		"edge config.",
 	"apps/agents/talk.go": "overheard — a SuperAdmin's read of another person's conversation is " +

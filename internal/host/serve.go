@@ -315,7 +315,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// principal to key on org/project/service) and AFTER audit (so a 429 is
 	// recorded), and BEFORE BillingGate so an over-rate request is rejected before
 	// any balance/spend-cap work. Fail-open when commerce is unreachable — a
-	// rate-limit outage never blocks paid traffic. Also honors the /v1/gateway
+	// rate-limit outage never blocks paid traffic. Also honors the /v1/edge
 	// per-org OrgRPM (EdgePolicy): the runtime-mutable per-org ceiling,
 	// most-restrictive-wins with any commerce-configured limit. No-op only when
 	// BOTH sources are absent.
@@ -328,7 +328,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	// a balance. It keys on the CREDENTIAL, which neither limiter above can see —
 	// a stolen key inside its org's normal ceiling is invisible to both. SHADOW per
 	// org by default: it senses and reports, and enforces nothing until an operator
-	// arms that org at PUT /v1/gateway/config.
+	// arms that org at PUT /v1/edge/config.
 	app.Use(AbuseGate(deps, EdgePolicy(cfg), Traffic()))
 
 	// Billing gate. Sits at the (future) Auth position — after identity is
@@ -672,7 +672,7 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 		_ = auditRec.Close()
 	}
 	// Close the runtime edge-policy store (owned here, shared by the edge
-	// middleware + the /v1/gateway subsystem) so its SQLite WAL flushes cleanly.
+	// middleware + the /v1/edge subsystem) so its SQLite WAL flushes cleanly.
 	closeEdgePolicies()
 	// Graceful stop, owned by zip: it stops the listeners accepting, drains
 	// in-flight requests, THEN runs each subsystem's teardown hook LIFO (reverse

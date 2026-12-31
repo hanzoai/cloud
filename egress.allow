@@ -57,7 +57,6 @@ plugin/crawl link-nats link-pg link-tls
 plugin/dataroom link-nats link-pg link-tls
 plugin/dataset link-nats link-pg link-tls
 plugin/destination link-nats link-pg link-tls
-plugin/dns link-nats link-pg link-tls
 plugin/edge link-nats link-pg link-tls
 plugin/engine link-nats link-pg link-tls
 plugin/entitlement link-nats link-pg link-tls

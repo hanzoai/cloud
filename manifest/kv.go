@@ -72,7 +72,6 @@ var kvGlobalSpaces = []string{
 	"dataroom",
 	"dataset",
 	"destination",
-	"dns",
 	"edge",
 	"engine",
 	"entitlement",

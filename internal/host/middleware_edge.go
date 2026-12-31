@@ -8,9 +8,9 @@ package host
 //	EdgeRateLimit — per-client-IP flood cap BEFORE identity (the gateway
 //	                qos/ratelimit/router role).
 //
-// Both read their policy LIVE from the edge.Store (the /v1/gateway
+// Both read their policy LIVE from the edge.Store (the /v1/edge
 // runtime config plane) on every request, so an operator can retune CORS origins
-// or the per-IP cap via PUT /v1/gateway/config with no redeploy. The store layers
+// or the per-IP cap via PUT /v1/edge/config with no redeploy. The store layers
 // the admin-org "platform" policy over the static boot defaults, so an
 // un-provisioned deployment behaves exactly as the env/flag config until a policy
 // is written. See clients/gateway/edge + clients/gateway.
@@ -23,7 +23,7 @@ package host
 //     is redundant with it; EdgeCORS/EdgeRateLimit run AROUND it, never re-do it.
 //   - Authenticated per-org rate ceiling            → ScopeRateLimit
 //     (middleware_ratelimit.go), keyed on the VALIDATED principal, now also
-//     honoring the /v1/gateway per-org OrgRPM.
+//     honoring the /v1/edge per-org OrgRPM.
 //   - Balance / spend-cap quota                        → BillingGate.
 //
 // EdgeRateLimit fills the ONE gap those post-auth gates leave: an ANONYMOUS flood
@@ -124,7 +124,7 @@ func headerToken(s string) bool {
 // own sites with their own keys, and a key is in the request the page builds, never
 // in the visitor's cookie jar. Credentials are the narrow thing. An origin the
 // PLATFORM policy's CORSOrigins declares (read live, so a SuperAdmin retunes it via
-// PUT /v1/gateway/config) or a host the brand registry owns gets
+// PUT /v1/edge/config) or a host the brand registry owns gets
 // Access-Control-Allow-Credentials; every other origin reads without them.
 //
 // Two IAM route classes are narrower, and both turn on the identity origins
@@ -414,7 +414,7 @@ func (a ruling) put(h *fasthttp.ResponseHeader) {
 // EdgeRateLimit returns the per-client-IP flood cap that runs BEFORE identity —
 // the gateway's `qos/ratelimit/router` (strategy:"ip") role. The limit + window
 // are read LIVE from the PLATFORM policy (per_ip_rpm / window_sec), so a SuperAdmin
-// can retune the cap via PUT /v1/gateway/config with no redeploy. It counts on a
+// can retune the cap via PUT /v1/edge/config with no redeploy. It counts on a
 // Window over geo.IP's answer — an IPv6 caller by its /64 and by its /48 at
 // sixteen times the limit — which evicts expired windows, so the count stays
 // bounded at the edge's address cardinality.

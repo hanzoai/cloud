@@ -27,10 +27,10 @@ import (
 )
 
 func TestActiveEmbeddedDNSAndSkillsDefaultAndOverrides(t *testing.T) {
-	t.Run("default embeds skills, commerce, and dns once each in manifest order", func(t *testing.T) {
+	t.Run("default embeds skills, commerce, and edge once each in manifest order", func(t *testing.T) {
 		for _, envVar := range []string{
 			"CLOUD_COMMERCE_ADDR", "CLOUD_COMMERCE_BIN",
-			"CLOUD_DNS_ADDR", "CLOUD_DNS_BIN",
+			"CLOUD_EDGE_ADDR", "CLOUD_EDGE_BIN",
 			"CLOUD_SKILLS_ADDR", "CLOUD_SKILLS_BIN",
 		} {
 			t.Setenv(envVar, "")
@@ -40,7 +40,7 @@ func TestActiveEmbeddedDNSAndSkillsDefaultAndOverrides(t *testing.T) {
 		for _, p := range plugins {
 			counts[p.Name]++
 		}
-		for _, name := range []string{"skills", "commerce", "dns"} {
+		for _, name := range []string{"skills", "commerce", "edge"} {
 			if !set[name] {
 				t.Fatalf("expected %q in activeEmbedded set, got %v", name, set)
 			}
@@ -50,45 +50,45 @@ func TestActiveEmbeddedDNSAndSkillsDefaultAndOverrides(t *testing.T) {
 		}
 	})
 
-	t.Run("CLOUD_DNS_ADDR opts dns out to external deployment without affecting skills", func(t *testing.T) {
-		t.Setenv("CLOUD_DNS_ADDR", "http://127.0.0.1:8053")
-		t.Setenv("CLOUD_DNS_BIN", "")
+	t.Run("CLOUD_EDGE_ADDR opts edge out to external deployment without affecting skills", func(t *testing.T) {
+		t.Setenv("CLOUD_EDGE_ADDR", "http://127.0.0.1:8053")
+		t.Setenv("CLOUD_EDGE_BIN", "")
 		t.Setenv("CLOUD_SKILLS_ADDR", "")
 		t.Setenv("CLOUD_SKILLS_BIN", "")
 		set, plugins := activeEmbedded(manifest.Apps)
-		if set["dns"] {
-			t.Fatalf("expected dns excluded when CLOUD_DNS_ADDR is set")
+		if set["edge"] {
+			t.Fatalf("expected edge excluded when CLOUD_EDGE_ADDR is set")
 		}
 		if !set["skills"] {
-			t.Fatalf("expected skills to remain embedded when only CLOUD_DNS_ADDR is set")
+			t.Fatalf("expected skills to remain embedded when only CLOUD_EDGE_ADDR is set")
 		}
 		for _, p := range plugins {
-			if p.Name == "dns" {
-				t.Fatalf("dns plugin must not be embedded when CLOUD_DNS_ADDR is set")
+			if p.Name == "edge" {
+				t.Fatalf("edge plugin must not be embedded when CLOUD_EDGE_ADDR is set")
 			}
 		}
 	})
 
-	t.Run("CLOUD_DNS_BIN opts dns out to external binary", func(t *testing.T) {
-		t.Setenv("CLOUD_DNS_ADDR", "")
-		t.Setenv("CLOUD_DNS_BIN", "/usr/local/bin/dns")
+	t.Run("CLOUD_EDGE_BIN opts edge out to external binary", func(t *testing.T) {
+		t.Setenv("CLOUD_EDGE_ADDR", "")
+		t.Setenv("CLOUD_EDGE_BIN", "/usr/local/bin/edge")
 		set, _ := activeEmbedded(manifest.Apps)
-		if set["dns"] {
-			t.Fatalf("expected dns excluded when CLOUD_DNS_BIN is set")
+		if set["edge"] {
+			t.Fatalf("expected edge excluded when CLOUD_EDGE_BIN is set")
 		}
 	})
 
-	t.Run("CLOUD_SKILLS_ADDR opts skills out to external deployment without affecting dns", func(t *testing.T) {
+	t.Run("CLOUD_SKILLS_ADDR opts skills out to external deployment without affecting edge", func(t *testing.T) {
 		t.Setenv("CLOUD_SKILLS_ADDR", "http://127.0.0.1:8054")
 		t.Setenv("CLOUD_SKILLS_BIN", "")
-		t.Setenv("CLOUD_DNS_ADDR", "")
-		t.Setenv("CLOUD_DNS_BIN", "")
+		t.Setenv("CLOUD_EDGE_ADDR", "")
+		t.Setenv("CLOUD_EDGE_BIN", "")
 		set, plugins := activeEmbedded(manifest.Apps)
 		if set["skills"] {
 			t.Fatalf("expected skills excluded when CLOUD_SKILLS_ADDR is set")
 		}
-		if !set["dns"] {
-			t.Fatalf("expected dns to remain embedded when only CLOUD_SKILLS_ADDR is set")
+		if !set["edge"] {
+			t.Fatalf("expected edge to remain embedded when only CLOUD_SKILLS_ADDR is set")
 		}
 		for _, p := range plugins {
 			if p.Name == "skills" {
@@ -135,7 +135,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 	t.Setenv("DNS_URL", "")
 	for _, envVar := range []string{
 		"CLOUD_COMMERCE_ADDR", "CLOUD_COMMERCE_BIN",
-		"CLOUD_DNS_ADDR", "CLOUD_DNS_BIN",
+		"CLOUD_EDGE_ADDR", "CLOUD_EDGE_BIN",
 		"CLOUD_SKILLS_ADDR", "CLOUD_SKILLS_BIN",
 	} {
 		t.Setenv(envVar, "")
@@ -151,7 +151,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 
 	embeddedSet, embeddedPlugins := activeEmbedded(manifest.Apps)
 	composed := []string{
-		"skills", "commerce", "dns",
+		"skills", "commerce", "edge",
 		"iam", "flow", "task", "project", "billing",
 		"event", "auto", "base", "flag", "settings", "allowance",
 		"prompt", "webhook", "usage", "destination", "compute",
@@ -190,7 +190,7 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		Logger: app.Logger(),
 	})
 	if err != nil {
-		t.Fatalf("MountEmbedded(skills, commerce, dns): %v", err)
+		t.Fatalf("MountEmbedded(skills, commerce, edge): %v", err)
 	}
 	app.Use(emb.Routes)
 	app.OnShutdown(emb.Shutdown)
@@ -237,15 +237,15 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		t.Setenv("HANZO_ZAP_TLS_CERT", cert)
 		t.Setenv("HANZO_ZAP_TLS_KEY", key)
 		t.Setenv("ZAP_TLS_SERVER_NAME", "localhost")
-		// 3. The embedded dns handler answers for itself. Health reports the DNS plane, which
+		// 3. The embedded edge handler answers for itself. Health reports the DNS plane, which
 		// is not running here: 502 in dns's own envelope, never console HTML. A zone read with
 		// forged identity headers is 401: the headers name nobody.
 		for path, want := range map[string]struct {
 			status int
 			code   string
 		}{
-			"/v1/dns/health": {http.StatusBadGateway, `"bad_gateway"`},
-			"/v1/dns/zones":  {http.StatusUnauthorized, `"unauthorized"`},
+			"/v1/edge/dns/health": {http.StatusBadGateway, `"bad_gateway"`},
+			"/v1/edge/dns/zones":  {http.StatusUnauthorized, `"unauthorized"`},
 		} {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			req.Header.Set("X-Org-Id", "forged-org")
@@ -313,13 +313,13 @@ func TestEmbeddedDNSAndSkillsMountInProcessWithZeroChildren(t *testing.T) {
 		t.Fatalf("zip.Here(%s) = %+v, want non-empty hanzo catalog", client.SkillsCatalog, cat)
 	}
 
-	// 7. /host/start succeeds for both dns and skills without spawning child processes.
+	// 7. /host/start succeeds for both edge and skills without spawning child processes.
 	hostConn, err := zip.Dial(zip.SocketPath(plane.HostApp))
 	if err != nil {
 		t.Fatalf("dial host wake socket: %v", err)
 	}
 	defer func() { _ = hostConn.Close() }()
-	for _, name := range []string{"dns", "skills"} {
+	for _, name := range []string{"edge", "skills"} {
 		started, err := zip.Call[plane.StartIn, plane.Started](context.Background(), hostConn, plane.HostStart, &plane.StartIn{App: name})
 		if err != nil {
 			t.Fatalf("POST /host/start %s failed: %v", name, err)

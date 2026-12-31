@@ -135,7 +135,7 @@ func validateCFZoneRef(raw string) (val string, isID bool, ok bool) {
 	return "", false, false
 }
 
-// handleCloudflare serves /v1/dns/* requests routed to the org's KMS-backed
+// handleCloudflare serves /v1/edge/dns/* requests routed to the org's KMS-backed
 // Cloudflare integration. Security invariants match apps/cloudflare &
 // apps/provider:
 //  1. Authenticated org principal required (401/403).

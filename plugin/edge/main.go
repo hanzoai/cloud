@@ -11,12 +11,12 @@ import (
 	"hanzo.ai/cloud/sdk"
 )
 
-// Standalone entry for the unified edge app (/v1/edge, /v1/ingress, /v1/gateway).
+// Standalone entry for the edge app.
 func main() {
 	if err := cloud.Listen([]cloud.Plugin{{
 		Name: "edge",
-		// Free: CDN routes relay on the org's credential; ingress and gateway
-		// are platform edge control planes.
+		// Free: CDN and DNS routes relay on the caller's credential, domain
+		// purchases bill themselves, ingress and gateway are platform control planes.
 		Price:    cloud.Free,
 		Use:      edge.Use,
 		Shutdown: edge.Shutdown,

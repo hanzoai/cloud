@@ -259,7 +259,7 @@ fail closed when it is not there:
 | subsystem | env | default |
 |---|---|---|
 | `/v1/s3` | `S3_ENDPOINT`, `S3_ACCESS_KEY`, `S3_SECRET_KEY` | `127.0.0.1:9000` (a local [Hanzo S3](https://git.hanzo.ai/hanzoai/s3), or Pure-PQ ZAP `:18902` / `:18901` on `.zt`) |
-| `/v1/dns` | `HANZO_DNS_URL` | `http://127.0.0.1:8443` (`hanzo-dns` `.zt` + RNS discovery) |
+| `/v1/edge/dns` | `HANZO_DNS_URL` | `http://127.0.0.1:8443` (`hanzo-dns` `.zt` + RNS discovery) |
 | `/v1/exec` | `CODE_EXEC_UPSTREAM`, `CODE_EXEC_API_KEY` | `http://127.0.0.1:8100` |
 | AI (code `/ask`) | `CLOUD_AI_ZAP_ADDR` | none — disabled (accepts `zap+native+pq://` or `zap+native+pq+zt://`; legacy `zap-http*://` rejected fail-closed) |
 

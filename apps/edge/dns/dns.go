@@ -13,9 +13,12 @@ import (
 	"zap-proto.io/zip"
 )
 
-// prefix is the one namespace this subsystem answers under. Every address in
-// [routes] carries it, and the group leaf is what remains after it.
-const prefix = "/v1/dns"
+// prefix is the public namespace of every address in [routes]; plane is the DNS
+// control plane's own namespace the relay forwards to.
+const (
+	prefix = "/v1/edge/dns"
+	plane  = "/v1/dns"
+)
 
 // route is one address the DNS control plane answers and everything this head
 // can state about it. Path is the WHOLE fiber pattern — the form the prose
@@ -30,7 +33,7 @@ type route struct {
 
 // routes is the DNS control plane's API as the plane itself registers it —
 // hanzoai/dns, plugin/hanzodns/api.go: registerRoutes mounts /v1/dns/health,
-// /v1/dns/zones, /v1/dns/zones/ and /v1/dns/sync, and apiRouter dispatches the
+// /v1/dns/zones, /v1/dns/zones/ and /v1/dns/sync (served here under [prefix]), and apiRouter dispatches the
 // zone and record addresses under them by segment count and method.
 //
 // It is read TWICE and written once: Mount registers from it and init describes
@@ -91,8 +94,8 @@ var routes = []route{
 // table. Stated once so twelve descriptions cannot drift into twelve accounts of
 // one forward.
 const relay = " The plane owns the authoritative zone and record store behind " +
-	"every name pointed at Hanzo; this head keeps none of it. The address and the " +
-	"query string ARE the plane's own, relayed verbatim, and the plane's answer comes " +
+	"every name pointed at Hanzo; this head keeps none of it. The address below " +
+	"/v1/edge/dns and the query string ARE the plane's own, relayed verbatim, and the plane's answer comes " +
 	"back unchanged — its status code, its Content-Type, and its Location on a " +
 	"redirect this head never follows.\n\n" +
 	"It travels under the CALLER'S OWN identity and substitutes no service " +
@@ -104,7 +107,7 @@ const relay = " The plane owns the authoritative zone and record store behind " 
 	"Fails closed before a byte leaves cloud: no validated principal is 403; an API " +
 	"key is 401, because a pk-/sk- key is not a JWT the OIDC-gated plane can " +
 	"validate and there is no substitute credential to send in its place; a path that " +
-	"normalizes outside /v1/dns, or still carries a percent-escape or a `..` after one " +
+	"normalizes outside /v1/edge/dns, or still carries a percent-escape or a `..` after one " +
 	"decode, is 400; an unconfigured plane is 503 and an unreachable one 502."
 
 // The prose for every address this subsystem serves. A relay authors no body —
@@ -125,7 +128,7 @@ func init() {
 // only the plane's.
 type edge struct{ p *hanzoPlane }
 
-// Mount registers the DNS control plane's addresses under /v1/dns, every one
+// Use registers the DNS control plane's addresses under /v1/edge/dns, every one
 // answered by the same relay. Registered as a subsystem in apps.Wire(); on by
 // default.
 func Use(app cloud.Router, deps cloud.Deps) error {
@@ -142,34 +145,34 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	return useDomain(app, deps)
 }
 
-// forward relays one /v1/dns request to the DNS control plane under the CALLER'S
+// forward relays one /v1/edge/dns request to the DNS control plane under the CALLER'S
 // OWN validated identity and returns the plane's response verbatim.
 //
-// GET /v1/dns/health is an unauthenticated readiness probe that genuinely checks
+// GET /v1/edge/dns/health is an unauthenticated readiness probe that genuinely checks
 // the DNS backend (returning 200 when healthy, 502 when unreachable, 503 when
 // unconfigured) instead of masking a backend failure behind 401.
 func (e *edge) forward(c *zip.Ctx) error {
-	// Path + query pass through verbatim, but ONLY within /v1/dns. uri.Path() is
+	// Path + query pass through verbatim, but ONLY within /v1/edge/dns. uri.Path() is
 	// normalized and decoded by ONE layer, so a single-encoded dot-segment traversal
-	// has ALREADY been resolved here -- e.g. /v1/dns/../../admin normalizes to
+	// has ALREADY been resolved here -- e.g. /v1/edge/dns/../../../admin normalizes to
 	// /admin -- and fails the prefix check. Guard the normalized path so the forward
-	// is LOCKED under /v1/dns; the caller can never walk the request onto another
+	// is LOCKED under [prefix]; the caller can never walk the request onto another
 	// path of the DNS host.
 	uri := c.Fiber().Request().URI()
 	p := string(uri.Path())
 	if p != prefix && !strings.HasPrefix(p, prefix+"/") {
-		return c.JSON(http.StatusBadRequest, fail("bad_request", "path must be under /v1/dns"))
+		return c.JSON(http.StatusBadRequest, fail("bad_request", "path must be under /v1/edge/dns"))
 	}
 	// Second layer: a DOUBLE-encoded traversal survives one decode as a literal `%2e`
-	// (e.g. /v1/dns/%252e%252e/admin -> /v1/dns/%2e%2e/admin) that KEEPS the prefix,
-	// so the upstream would decode the second layer and resolve outside /v1/dns. A
+	// (e.g. /v1/edge/dns/%252e%252e/admin -> /v1/edge/dns/%2e%2e/admin) that KEEPS the prefix,
+	// so the upstream would decode the second layer and resolve outside the plane. A
 	// residual `%` (still-encoded byte) or `..` (residual traversal) in the
 	// once-decoded path is the tell -- neither occurs in a legitimate DNS-API path
 	// (zone labels are DNS names / punycode xn--). Fail closed before a byte leaves
 	// cloud. The upstream host still comes ONLY from env (never caller-influenced),
 	// so a path can never re-target another host: no SSRF.
 	if strings.ContainsRune(p, '%') || strings.Contains(p, "..") {
-		return c.JSON(http.StatusBadRequest, fail("bad_request", "path must be under /v1/dns"))
+		return c.JSON(http.StatusBadRequest, fail("bad_request", "path must be under /v1/edge/dns"))
 	}
 
 	var (
@@ -222,7 +225,7 @@ func (e *edge) forward(c *zip.Ctx) error {
 		Org:         org,
 		Bearer:      bearer,
 		Method:      c.Method(),
-		Path:        p,
+		Path:        plane + strings.TrimPrefix(p, prefix),
 		Query:       string(uri.QueryString()),
 		Body:        c.Body(),
 		ContentType: c.Header("Content-Type"),
@@ -244,9 +247,17 @@ func (e *edge) forward(c *zip.Ctx) error {
 	// Relay Location so a plane's 3xx (which the adapter never follows) passes back
 	// verbatim: status + Location, for the caller to act on.
 	if a.Location != "" {
-		c.SetHeader("Location", a.Location)
+		c.SetHeader("Location", public(a.Location))
 	}
 	return c.Bytes(a.Status, a.Body)
+}
+
+// public rewrites a plane-relative Location to the address cloud serves it at.
+func public(location string) string {
+	if rest, ok := strings.CutPrefix(location, plane); ok && (rest == "" || rest[0] == '/' || rest[0] == '?') {
+		return prefix + rest
+	}
+	return location
 }
 
 // fail is the standard cloud-generated error body, matching the DNS plane's

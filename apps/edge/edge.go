@@ -3,10 +3,12 @@ package edge
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"regexp"
 	"strings"
 
+	"hanzo.ai/cloud/apps/edge/dns"
 	"hanzo.ai/cloud/apps/edge/gateway"
 	"hanzo.ai/cloud/apps/edge/ingress"
 	"hanzo.ai/cloud/sdk"
@@ -24,23 +26,26 @@ var zoneIDRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{1,127}$`)
 
 type state struct{}
 
-// Use mounts the unified Hanzo Edge surface: CDN/cache control (/v1/edge),
-// ingress TLS and hostname routing (/v1/ingress), and gateway policy (/v1/gateway).
+// Use mounts /v1/edge: CDN and cache control, ingress, gateway policy, DNS and
+// domains. The retired prefixes answer 410.
 func Use(app cloud.Router, deps cloud.Deps) error {
 	if err := cloud.Use(app, deps, "edge",
 		func(cloud.Base) (state, error) { return state{}, nil },
 		routes); err != nil {
 		return err
 	}
-	if err := ingress.Use(app, deps); err != nil {
-		return err
+	for _, use := range []func(cloud.Router, cloud.Deps) error{ingress.Use, gateway.Use, dns.Use} {
+		if err := use(app, deps); err != nil {
+			return err
+		}
 	}
-	return gateway.Use(app, deps)
+	gone(app)
+	return nil
 }
 
-// Shutdown stops the folded ingress edge listeners cleanly.
+// Shutdown stops the ingress listeners and closes the domain store.
 func Shutdown(ctx context.Context) error {
-	return ingress.Shutdown(ctx)
+	return errors.Join(ingress.Shutdown(ctx), dns.Shutdown())
 }
 
 type ops struct{ s *cloud.Service[state] }
@@ -152,7 +157,7 @@ type zonesIn struct {
 }
 
 // ZonesList lists the edge zones visible to the org's configured edge provider.
-// Any org member may read. DNS record management remains on /v1/dns.
+// Any org member may read. DNS record management remains on /v1/edge/dns.
 func (o ops) zonesList(ctx context.Context, in *zonesIn) (*Result, error) {
 	p, org, err := o.authRead(ctx, in.Provider)
 	if err != nil {

@@ -74,7 +74,7 @@ type Policy struct {
 	// exactly one scope: the anonymous lane, which has no tenant of its own.
 	//
 	// It is also not self-service. Writing it requires SuperAdmin (see the
-	// /v1/gateway config op): the subject of an abuse control does not get to
+	// /v1/edge config op): the subject of an abuse control does not get to
 	// switch the control off.
 	Mode string `json:"mode,omitempty"`
 
@@ -384,7 +384,7 @@ func (s *Store) Put(ctx context.Context, org string, p Policy) (Policy, error) {
 
 // PutPlatform upserts the PLATFORM policy — the row under the admin org — merged
 // over any existing platform row. This is the ONLY write that may touch the
-// pre-auth edge knobs (CORS, per-IP cap); the /v1/gateway subsystem gates it on
+// pre-auth edge knobs (CORS, per-IP cap); the /v1/edge subsystem gates it on
 // SuperAdmin. Targeting the admin org explicitly (not the caller's possibly
 // org-switched X-Org-Id) is what makes a SuperAdmin's platform PUT land on the
 // platform row regardless of which tenant they are currently viewing.
@@ -406,7 +406,7 @@ func (s *Store) AdminOrg() string {
 // Effective returns the read-back view for org: the platform edge policy (CORS +
 // per-IP + window) with the org's OWN per-org config (rate ceiling, cache TTL /
 // per-path overrides, method allowlist) overlaid. This is what
-// GET /v1/gateway/config returns — a tenant sees the platform edge policy in force
+// GET /v1/edge/config returns — a tenant sees the platform edge policy in force
 // plus its own configuration.
 func (s *Store) Effective(org string) Policy {
 	p := s.Platform()
@@ -475,7 +475,7 @@ func (s *Store) Cap(org string) int {
 // is that lane's OWN row, not an inherited one: a caller with no tenant still has
 // to be governed by something, and the platform scope is what governs a request
 // that has no tenant at evaluation time. A SuperAdmin arms it by targeting the
-// reserved admin org (PUT /v1/gateway/config?org=<adminOrg> {"mode":"live"}), since
+// reserved admin org (PUT /v1/edge/config?org=<adminOrg> {"mode":"live"}), since
 // the admin org's row IS the platform row. One mechanism, one scope per write.
 func (s *Store) Mode(org string) string {
 	var m string

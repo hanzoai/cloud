@@ -123,10 +123,6 @@ apps/destination datastore
 apps/destination harness/sqltest
 apps/dev harness/planetest
 apps/dev harness/sqltest
-apps/dns apps/provider
-apps/dns finance
-apps/dns harness/sqltest
-apps/dns money
 apps/entitlement apps/flags
 apps/entitlement harness/sqltest
 apps/entitlement internal/host
@@ -148,8 +144,11 @@ apps/functions apps/exec
 apps/functions apps/tools
 apps/functions harness/planetest
 apps/functions harness/sqltest
+apps/edge apps/provider
+apps/edge finance
 apps/edge harness/sqltest
 apps/edge internal/host
+apps/edge money
 apps/git apps/provider
 apps/git contract
 apps/git factory

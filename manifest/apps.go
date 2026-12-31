@@ -255,7 +255,6 @@ var Apps = []App{
 	{Name: "platform", Prefixes: []string{"/v1/platform", "/v1/build", "/v1/serve", "/v1/admin/platform"}, Eager: true, Embedded: true},
 	// Lazy (Embedded in-process): plane activity accounting keeps external site-edge and console instances warm without eager pinning.
 	{Name: "project", Pkg: "projects", Prefixes: []string{"/v1/project"}, Embedded: true},
-	{Name: "dns", Prefixes: []string{"/v1/dns"}, Embedded: true, Lazy: true},
 	{Name: "prompt", Prefixes: []string{"/v1/prompt"}, Embedded: true, Lazy: true},
 	// The coding endpoint answers at /v1/agent/coding. A coding run IS an agent run:
 	// the engine is in this process because it needs the live session store the
@@ -432,14 +431,7 @@ var Apps = []App{
 	{Name: "compute", Prefixes: []string{"/v1/compute", "/v1/gpus", "/v1/devices", "/v1/link", "/v1/node"}, Embedded: true},
 	{Name: "captable", Prefixes: []string{"/v1/captable"}, Embedded: true, Lazy: true},
 	{Name: "code", Prefixes: []string{"/v1/code", "/v1/lsp", "/v1/review"}, Embedded: true, Lazy: true},
-	// This row held "/v1/edge/nodes" — a top-level name for something that was never a
-	// product. Four unrelated things wore "edge": the on-device inference runtime
-	// (hanzoai/edge, a binary a customer runs on their own machine, so it has no cloud
-	// prefix and never should), the public catalogue cache, the gateway's policy role,
-	// and THESE — ZT fabric edge-routers, which are the nodes of an overlay network and
-	// are now addressed as such at "/v1/network/routers". A prefix belongs to a product
-	// a customer calls, so "edge" gets none: /v1/edge 404s at every depth, and that is
-	// the right answer rather than a missing product.
+	// ZT fabric edge-routers are nodes of the overlay network, at /v1/network/routers.
 	//
 	// The app was called zt and answered on two stems, /v1/network and /v1/mesh.
 	// "zt" abbreviates the UPSTREAM controller and is not a word anyone says for the
@@ -484,10 +476,9 @@ var Apps = []App{
 	// exactly once — two apps claiming one panics the host build.
 	// Eager: runs persistent destination JetStream consumer on the event plane with no HTTP wake trigger.
 	{Name: "destination", Prefixes: []string{"/v1/destination"}, Eager: true, Embedded: true},
-	// Hanzo Edge: provider-agnostic CDN & edge cache control plane (/v1/edge),
-	// embedded TLS/hostname ingress routing (/v1/ingress), and live gateway
-	// policy (/v1/gateway); DNS stays on /v1/dns.
-	{Name: "edge", Prefixes: []string{"/v1/edge", "/v1/ingress", "/v1/gateway"}, Embedded: true},
+	// Edge: CDN, ingress, gateway policy, DNS and domains under /v1/edge. The other
+	// prefixes are retired and answer 410 (apps/edge/retired.go).
+	{Name: "edge", Prefixes: []string{"/v1/edge", "/v1/ingress", "/v1/gateway", "/v1/dns"}, Embedded: true},
 	// The collaborator lanes — the Y.js WebSocket and the markup snapshot RPC — are
 	// branches of /v1/team now. They answered at a bare /collaborator, app-level
 	// because the Team front derives both from COLLABORATOR_URL rather than from the

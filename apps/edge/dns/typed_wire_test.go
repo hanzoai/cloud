@@ -21,7 +21,7 @@ import (
 // forever — and how a reason that has stopped being true keeps being believed.
 //
 // The cost being pinned is now much smaller than it was. This subsystem used to
-// publish five operations at ONE greedy wildcard: /v1/dns/{wildcard1}, an address
+// publish five operations at ONE greedy wildcard: /v1/edge/dns/{wildcard1}, an address
 // no client can call, which openapi/public.go's audience refuses the customer
 // document outright — so the whole DNS product reached no generated SDK, no CLI
 // command and no agent tool. It publishes the plane's twelve real addresses now.
@@ -118,7 +118,7 @@ func TestATypedOpAlwaysAnswersJSON(t *testing.T) {
 
 // TestNoAddressIsAWildcard holds the thing this subsystem just bought.
 //
-// A greedy `*` publishes one operation per method at /v1/dns/{wildcard1}: no
+// A greedy `*` publishes one operation per method at /v1/edge/dns/{wildcard1}: no
 // schema, no path a client can spell, and openapi/public.go's audience refuses
 // the whole family the customer document ("a `{wildcardN}` address publishes
 // whatever grows behind it and names nothing a client can call"). So a single

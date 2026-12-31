@@ -53,7 +53,6 @@ var capabilityEdition = map[string]Edition{
 	"dataroom":     EditionOSS,
 	"dataset":      EditionEnterprise,
 	"destination":  EditionOSS,
-	"dns":          EditionOSS,
 	"edge":         EditionOSS,
 	"engine":       EditionOSS,
 	"entitlement":  EditionEnterprise,

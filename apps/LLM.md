@@ -216,14 +216,14 @@ zip is getting multi-status `responses`, and these convert when it lands.
     the whole document.** Five refusals in this file say a bound In field and the
     published `{wildcardN}` parameter "cannot agree", which reads like a cosmetic
     loss. It is not. zip's own `Template` (v1.31.0 address.go:61) rewrites only
-    `:name` segments, so the typed registry publishes the path VERBATIM — `/v1/dns/*`,
+    `:name` segments, so the typed registry publishes the path VERBATIM — `/v1/edge/dns/*`,
     `/v1/kms/secrets/+` — while cloud's router reading names the segment
     `{wildcard1}` (openapi/openapi.go:795-811). `Fold` then looks the op up by zip's
     spelling, finds no live route at that key, and returns "the registry and the
     router disagree about its path" (openapi/openapi.go:687), so `make -C apps/<x>
     describe` fails outright and the app publishes NOTHING. Two tests now RUN it
     rather than assert it (`TestTheWildcardCannotBeATypedOp` in apps/kms,
-    `TestTheEndpointCannotBeATypedOp` in apps/dns): each registers a typed op on a
+    `TestTheEndpointCannotBeATypedOp` in apps/edge/dns): each registers a typed op on a
     wildcard and requires the refusal, so the day zip agrees the tests go red and
     say so. **The yielding side is zip's** — one function — because changing
     cloud's spelling would move every `{wildcardN}` path already published across

@@ -30,7 +30,7 @@ which AuditTrail already puts in the tamper-evident trail — there is no second
 audit write, because one event must not have two records.
 
 **SHADOW PER ORG BY DEFAULT** (`edge.Policy.Mode`, the one new knob). Shadow
-senses and records and enforces nothing. `PUT /v1/gateway/config {"mode":"live"}`
+senses and records and enforces nothing. `PUT /v1/edge/config {"mode":"live"}`
 is REFUSED while no scorer is installed: fail-closed on a component that was never
 wired is an outage, not a defense, and this is what makes the distinction real.
 Only live mode reaches the scorer, meters a screen, or fails closed.
@@ -156,7 +156,7 @@ the audit trail (`gateway.org_cap`, the cap before and after) before it is made 
 no trail, no change (503). The platform `org_rpm` is recorded the same way
 (`gateway.default_cap`), whether written on the admin row or beside a platform
 field. A validated caller with no org meets `Cap("")` by its
-subject. `GET /v1/gateway/config` reads back what is ENFORCED: `org_rpm` is the
+subject. `GET /v1/edge/config` reads back what is ENFORCED: `org_rpm` is the
 org's own clipped to its cap (`Store.Ceiling`), `org_cap` the cap in force.
 **Before deploying this, convert the rows it would clip.** On main an org's own
 `org_rpm` won over everything, so a row above the platform cap was honoured and is
@@ -165,7 +165,7 @@ now clipped to it. Read the gateway policy table (system database `gateway`, tab
 `SELECT org, json_extract(doc,'$.org_rpm') FROM policy WHERE org <> 'admin' AND
 json_extract(doc,'$.org_rpm') > <cap>`, where `<cap>` is the admin row's `org_rpm`,
 else 60000 — and for each one a SuperAdmin sets
-`PUT /v1/gateway/config?org=<org> {"org_cap": <its org_rpm>}` (audited).
+`PUT /v1/edge/config?org=<org> {"org_cap": <its org_rpm>}` (audited).
 **The signup org is counted per person** (`counted`): `account.SignupOrg` (`hanzo`,
 IAM's default org) holds every self-serve stranger, each paying from
 `person:hanzo/<name>`, so EVERY window it is charged — its whole ceiling, the
@@ -201,7 +201,7 @@ deleting every caller line of both, and over a unix socket — a subsystem behin
 host — `ClientIP`/`ClientCountry`/`ClientIPOf` read those stamps and never re-read the
 chain, which answers for whatever the host's own peer wrote.
 
-`GET /v1/gateway/traffic` (`gatewayTraffic`) reports the caller's own org: lane
+`GET /v1/edge/traffic` reports the caller's own org: lane
 split, denials, screens, and its busiest credentials by fingerprint. Screens are
 counted there from the first request AND metered on the org's usage ledger —
 `ResourceMeter.Meter` is a no-op while `CLOUD_RISK_SCREEN_CENTS` is unset (0),
@@ -234,16 +234,12 @@ Five unrelated things wore the word, which is why it read like a missing product
 |---|---|---|
 | `hanzoai/edge` | on-device inference runtime (Rust; candle + GGUF + WASM). A binary the customer runs on their OWN machine. | **none, forever** |
 | `hanzoai/catalog` | the public catalogue cache (Cloudflare Worker, `catalog.hanzo.ai`) | none — a cache is not a product |
-| `apps/gateway/edge` | the CORS allowlist + per-IP flood cap + per-org rate ceiling store | it IS the gateway role; `/v1/gateway/config` |
+| `apps/gateway/edge` | the CORS allowlist + per-IP flood cap + per-org rate ceiling store | it IS the gateway role; `/v1/edge/config` |
 | `apps/projects/edge.go` | the CDN in front of published sites — provider, reach, cache policy | it is a fact about projects; `/v1/projects/edge` |
 | `/v1/edge/nodes` (`apps/network`) | ZT fabric **edge-routers** — the nodes of an overlay network | now `/v1/network/routers` |
 
-**A prefix belongs to a product a customer calls.** Edge names a *position* in
-every one of those senses, so it gets none. `hanzoai/edge` keeps the repo name —
-it is the one honest use of the word, because it genuinely runs at the edge of
-the network, the user's device — and it gets no cloud prefix for the same reason
-the CLI has none. **`/v1/edge` 404s at every depth and that is CORRECT, not a
-gap.**
+`/v1/edge` is the customer product: CDN, ingress, gateway policy, DNS and
+domains. `hanzoai/edge`, the on-device runtime, has no cloud prefix.
 
 ## The public catalog is one copy at the edge (`publicCatalog`, `EdgeCORS` `shared`)
 

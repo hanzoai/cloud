@@ -25,7 +25,7 @@ var frozen = []string{
 	"account", "iam", "base", "o11y", "authz",
 	"commerce", "s3", "space", "provisioning",
 	"billing", "allowance", "platform", "project",
-	"dns", "prompt", "agent", "environment", "wallet",
+	"prompt", "agent", "environment", "wallet",
 	"x402", "cd", "function", "task", "template", "blueprint",
 	"framework", "knowledge", "graph", "help", "patrol", "content", "webhook",
 	"ml", "label", "reference", "dataset", "usage", "ad",

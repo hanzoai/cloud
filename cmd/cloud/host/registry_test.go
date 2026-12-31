@@ -91,7 +91,7 @@ func TestNotEnabledMiddleware(t *testing.T) {
 		"/v1/commerce/cart",
 		"/.well-known/acp.json",
 		"/.well-known/ucp",
-		"/v1/dns/health",
+		"/v1/edge/dns/health",
 		"/v1/billing/plans",
 		"/v1/platform/projects",
 		"/v1/sandbox/exec",

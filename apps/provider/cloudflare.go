@@ -49,7 +49,7 @@ const (
 //
 // The set grows with the /v1/cloudflare asset plane, one capability at a time — a
 // scope is added ONLY when its endpoint is actually callable, never speculatively.
-// DNS+Pages+Zone-Read back /v1/dns and /v1/cloudflare/{pages,zones}; Workers
+// DNS+Pages+Zone-Read back /v1/edge/dns and /v1/cloudflare/{pages,zones}; Workers
 // Scripts/Routes back /v1/cloudflare/workers; R2/KV/D1/Workers-AI/Analytics back
 // their /v1/cloudflare surfaces; and AI Gateway Read/Edit back
 // /v1/cloudflare/ai-gateway. The verify step cannot read a token's actual scopes,

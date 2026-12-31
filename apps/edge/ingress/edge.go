@@ -32,7 +32,7 @@ var edgeCurvePreferences = []tls.CurveID{
 type edgeConfig struct {
 	httpAddr  string   // :80 — ACME HTTP-01 + edge router fallback
 	httpsAddr string   // :443 — SNI TLS termination + edge router
-	cacheName string   // where the autocert cache lives, as /v1/ingress/status says it
+	cacheName string   // where the autocert cache lives, as /v1/edge/status says it
 	email     string   // ACME account contact
 	staging   bool     // use LE staging directory
 	localCA   *localCA // non-nil only in non-prod local dev mode (replaces ACME)
@@ -41,7 +41,7 @@ type edgeConfig struct {
 // Edge is the cloud-in-ingress-role DATA plane: the net/http listeners that
 // terminate TLS (ACME certs via autocert, or local dev CA in non-prod dev mode)
 // and reverse-proxy by Host through the Engine. It is orthogonal to the zip
-// control plane — /v1/ingress CONFIGURES the edge; the Edge SERVES it. It is
+// control plane — /v1/edge CONFIGURES the edge; the Edge SERVES it. It is
 // started only when the ingress role is enabled; in app role the listeners never
 // bind and cloud stays a pure application.
 type Edge struct {

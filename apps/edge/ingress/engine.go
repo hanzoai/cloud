@@ -117,7 +117,7 @@ func (e *Engine) TLSHost(host string) bool {
 	return ok
 }
 
-// counts reports the live host and TLS-host totals for /v1/ingress/status.
+// counts reports the live host and TLS-host totals for /v1/edge/status.
 func (e *Engine) counts() (hosts, tlsHosts int) {
 	c := e.cur.Load()
 	return len(c.byHost), len(c.tlsHosts)

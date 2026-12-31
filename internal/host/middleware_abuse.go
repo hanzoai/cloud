@@ -34,7 +34,7 @@ package host
 // then lets the request through whatever the answer was. A statistical judgement
 // that quietly started refusing an org's payments or logins because a feature
 // shipped is the worst failure available here, so it cannot happen by default —
-// only by decision, and the decision is visible at GET /v1/gateway/traffic.
+// only by decision, and the decision is visible at GET /v1/edge/traffic.
 //
 // FAIL POLICY. The gate never decides what to do when the scorer is unavailable;
 // cloud.Decide does, in one place, for every caller (see risk.go). An ordinary
@@ -236,7 +236,7 @@ func (g *abuseGate) handle(c *zip.Ctx) error {
 	// it does not ask — because asking has two costs an unarmed org must not pay:
 	// a metered screen on its ledger, and the fail-CLOSED branch. A privileged
 	// grant denied by a scorer that was never installed would be an outage, not a
-	// defense, so arming is a decision an operator makes (and PUT /v1/gateway/config
+	// defense, so arming is a decision an operator makes (and PUT /v1/edge/config
 	// refuses to arm an org while no scorer is installed).
 	if g.mode(org) != edge.ModeLive {
 		return g.watch(c, sig)
@@ -266,7 +266,7 @@ func (g *abuseGate) handle(c *zip.Ctx) error {
 	// questions and only one of them is live yet:
 	//
 	//	o11y     — Traffic.Screen counts it for the org from the first request,
-	//	           whatever a screen costs, and GET /v1/gateway/traffic reports it.
+	//	           whatever a screen costs, and GET /v1/edge/traffic reports it.
 	//	billing  — Meter puts it on the org's OWN usage ledger, the same
 	//	           rail every other metered resource rides, so a plan's included
 	//	           allowance and its overage are one ledger and not a second
