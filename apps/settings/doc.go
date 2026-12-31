@@ -13,7 +13,7 @@
 // Surface (all org-scoped; /v1 only):
 //
 //	GET /v1/settings/:product   org config (read, secrets masked)  -> View
-//	PUT /v1/settings/:product   org config (write)                 -> View
+//	PUT /v1/settings/:product   org config (write, owner or admin) -> View
 //
 // TENANT ISOLATION is enforced SERVER-SIDE on every request. The org is
 // principal.Org(c) — the value SanitizeIdentity minted from the VALIDATED bearer

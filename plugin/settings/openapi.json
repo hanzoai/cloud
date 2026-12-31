@@ -111,7 +111,7 @@
       "put": {
         "operationId": "put_settings_by_product",
         "summary": "Writes the caller org's configuration for one product and answers the stored result, secrets masked.",
-        "description": "Writes the caller org's configuration for one product and answers the\nstored result, secrets masked. Secret VALUES are sealed into KMS under\norgs/{org}/settings/{product}/{key} and never touch this deployment's database;\nwith no KMS configured a write that carries any secret is refused whole (503)\nrather than dropping it or persisting it in the clear. A secret the body omits\nkeeps its stored value, so a partial write never silently clears one.",
+        "description": "Writes the caller org's configuration for one product and answers the\nstored result, secrets masked. It takes an owner or admin of the org, or a\nSuperAdmin; any other member is refused (403) and reads only. Secret VALUES are sealed into KMS under\norgs/{org}/settings/{product}/{key} and never touch this deployment's database;\nwith no KMS configured a write that carries any secret is refused whole (503)\nrather than dropping it or persisting it in the clear. A secret the body omits\nkeeps its stored value, so a partial write never silently clears one.",
         "tags": [
           "settings"
         ],

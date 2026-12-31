@@ -271,7 +271,8 @@ type settingsReq struct {
 }
 
 // PutSettings writes the caller org's configuration for one product and answers the
-// stored result, secrets masked. Secret VALUES are sealed into KMS under
+// stored result, secrets masked. It takes an owner or admin of the org, or a
+// SuperAdmin; any other member is refused (403) and reads only. Secret VALUES are sealed into KMS under
 // orgs/{org}/settings/{product}/{key} and never touch this deployment's database;
 // with no KMS configured a write that carries any secret is refused whole (503)
 // rather than dropping it or persisting it in the clear. A secret the body omits
@@ -281,6 +282,9 @@ func (o settingsOps) putSettings(ctx context.Context, in *settingsReq) (*View, e
 	org, ok := s.tenant(ctx)
 	if !ok {
 		return nil, principal.RefusedFrom(ctx)
+	}
+	if !cloud.Admin.Admits(cloud.AuthorityIn(ctx)) {
+		return nil, zip.ErrForbidden("changing an organization's settings takes an owner or admin of it")
 	}
 	product, err := requireProduct(in.Product)
 	if err != nil {

@@ -46,7 +46,7 @@ func init() {
 		},
 	})
 	zip.Describe("hanzo.ai/cloud/apps/settings PUT /v1/settings/:product", zip.Doc{
-		Description: "Writes the caller org's configuration for one product and answers the\nstored result, secrets masked. Secret VALUES are sealed into KMS under\norgs/{org}/settings/{product}/{key} and never touch this deployment's database;\nwith no KMS configured a write that carries any secret is refused whole (503)\nrather than dropping it or persisting it in the clear. A secret the body omits\nkeeps its stored value, so a partial write never silently clears one.",
+		Description: "Writes the caller org's configuration for one product and answers the\nstored result, secrets masked. It takes an owner or admin of the org, or a\nSuperAdmin; any other member is refused (403) and reads only. Secret VALUES are sealed into KMS under\norgs/{org}/settings/{product}/{key} and never touch this deployment's database;\nwith no KMS configured a write that carries any secret is refused whole (503)\nrather than dropping it or persisting it in the clear. A secret the body omits\nkeeps its stored value, so a partial write never silently clears one.",
 		Fields: map[string]string{
 			"View.config":         "Config is the product's non-secret configuration, an opaque JSON object the\nserver stores and returns verbatim. `{}` when nothing has been saved.",
 			"View.createdAt":      "CreatedAt is when this configuration was first written, RFC 3339 UTC.",

@@ -103,6 +103,9 @@ func authReq(method, path, org string, body any) *http.Request {
 	}
 	req.Header.Set("X-Org-Id", org)
 	req.Header.Set("X-User-Id", "u_"+org)
+	// The caller administers org, which a settings write takes (authority_test.go
+	// drives the refusals through the identity boundary).
+	req.Header.Set("X-User-IsOrgAdmin", "true")
 	return req
 }
 
