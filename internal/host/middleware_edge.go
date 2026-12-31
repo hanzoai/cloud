@@ -166,6 +166,9 @@ func EdgeCORS(pol *edge.Store, identity []string) zip.Handler {
 		return origins
 	}
 	return func(c *zip.Ctx) error {
+		if sdkedge.OwnsCORS(c.Path()) {
+			return c.Continue()
+		}
 		if shared(c, pol) {
 			// An anonymous read of a catalog path is the same answer for every
 			// origin, so it says so: `*`, no credentials, no Vary: Origin, and one
@@ -344,7 +347,7 @@ func CORSAllows(ctx context.Context, origin string) bool {
 func EdgeOrigin() zip.Handler {
 	return func(c *zip.Ctx) error {
 		origin := c.Header("Origin")
-		if origin == "" || c.Header("Upgrade") != "" || !CORSAllows(c.Context(), origin) {
+		if origin == "" || c.Header("Upgrade") != "" || sdkedge.OwnsCORS(c.Path()) || !CORSAllows(c.Context(), origin) {
 			return c.Continue()
 		}
 		// The router matches the path as received, so a spelling that only
