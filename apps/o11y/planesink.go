@@ -342,7 +342,15 @@ func mountPlaneIngest(deps cloud.Deps) error {
 	// exactly as the Sentry error lens is installed once the runtime is (errorsink.go).
 	installSpanSink(log)
 	installPoAISink(ps.sink.conn, log)
-	log.Info("plane ingest running", "spans", planeSpanListen, "logs", planeLogListen,
+	spanTarget := planeSpanTCPListen()
+	if spanTarget == "" {
+		spanTarget = "multiplexed:9653"
+	}
+	logTarget := planeLogTCPListen()
+	if logTarget == "" {
+		logTarget = "multiplexed:9653"
+	}
+	log.Info("plane ingest running", "spans", spanTarget, "logs", logTarget,
 		"pq_mtls", ps.pqMTLS, "sink", planeSpanTable+" + "+planeLogTable)
 	return nil
 }

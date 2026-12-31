@@ -779,7 +779,7 @@ func listenOn(cfg *cloud.Config) (addrs []string, ops string) {
 	// listens on, so registering the internal ops on the edge-facing app would put
 	// the gate, the meter and the secret reads on :8080. Two apps, two address
 	// sets, and no path from the edge to an op that was never registered on it.
-	if env.ZAPOnly() {
+	if env.ZAPOnly() || strings.TrimSpace(cfg.ListenAddr) == "" || env.DisabledValue(cfg.ListenAddr) {
 		return []string{cfg.ZAPListenAddr}, ""
 	}
 	return []string{cfg.ZAPListenAddr, "http://" + cfg.ListenAddr}, cfg.HealthListenAddr

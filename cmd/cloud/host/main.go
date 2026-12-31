@@ -29,6 +29,7 @@ import (
 	"hanzo.ai/cloud/preview"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/brand"
+	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/edge"
 	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/env"
@@ -68,7 +69,7 @@ func Main() {
 		return
 	}
 
-	listen := flag.String("listen", env.Or("CLOUD_LISTEN", ":8080"), "HTTP listen address")
+	listen := flag.String("listen", env.ResolveHTTPListen(":8080"), "HTTP listen address")
 	// LOOPBACK, for the reason config.go states at ZAPListenAddr: this listener
 	// serves the identical route surface as HTTP over plaintext TCP, including
 	// arbitrary process execution, and a bare ":9653" is reachable from another
@@ -310,6 +311,7 @@ func run(addr, zapAddr string) (runErr error) {
 	if err != nil {
 		return err
 	}
+	defer plane.RegisterPeerTLS(coord.PeerServerName, nil)
 	defer func() {
 		ctx, cancel := context.WithTimeout(context.Background(), shutdownGrace)
 		defer cancel()

@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"hanzo.ai/cloud/internal/host"
-	"hanzo.ai/cloud/sdk/pin"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/coord"
-	"hanzo.ai/cloud/sdk/egress"
 	"hanzo.ai/cloud/sdk/geo"
+	"hanzo.ai/cloud/sdk/pin"
+	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/ha"
 	"zap-proto.io/zip"
@@ -101,14 +101,15 @@ func (o *ops) ask(ctx context.Context, c *zip.Ctx, m ha.Member, method, path str
 		rdr = bytes.NewReader(nil)
 	}
 	// The caller's credentials go with the request, so it goes only to a listener
-	// the deployment's authority certified, over mutual TLS (the peer listener).
+	// the deployment's authority certified, over Pure-PQ mTLS 1.3 binary ZAP (:9653).
 	tlsCfg, err := coord.Default().ClientTLS()
 	if err != nil {
 		return fmt.Errorf("peer %s: this host cannot prove itself to its peers: %w", m.ID, err)
 	}
 	ctx, cancel := context.WithTimeout(ctx, peerTimout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, method, "https://"+m.Addr+path, rdr)
+	target := plane.NormalizePeerAddr(m.Addr)
+	req, err := http.NewRequestWithContext(ctx, method, "https://"+target+path, rdr)
 	if err != nil {
 		return err
 	}
@@ -120,12 +121,7 @@ func (o *ops) ask(ctx context.Context, c *zip.Ctx, m ha.Member, method, path str
 	if creds.Cookie != "" {
 		req.Header.Set("Cookie", creds.Cookie)
 	}
-	client := egress.ClientWithTransport(30*time.Second, func(tr *http.Transport) {
-		tr.TLSClientConfig = tlsCfg
-		tr.Proxy = nil
-	})
-	defer client.CloseIdleConnections()
-	resp, err := client.Do(req)
+	resp, err := plane.DoPeerHTTP(ctx, target, tlsCfg, req)
 	if err != nil {
 		return err
 	}

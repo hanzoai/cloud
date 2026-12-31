@@ -22,6 +22,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,6 +32,7 @@ import (
 	"github.com/valyala/fasthttp"
 	cloud "hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/ha"
 	"hanzo.ai/namespace"
 	luxlog "lux.network/log"
@@ -58,14 +60,39 @@ func authority(t *testing.T, key byte) (server, client *tls.Config) {
 	return server, client
 }
 
-// peerListener is a peer's listener: TLS under srv, answering with h.
+// peerListener is a peer's Pure-PQ mTLS 1.3 binary ZAP listener under srv,
+// answering with h via the exact same plane server path as :9653.
 func peerListener(t *testing.T, srv *tls.Config, h http.HandlerFunc) string {
 	t.Helper()
-	p := httptest.NewUnstartedServer(h)
-	p.TLS = srv
-	p.StartTLS()
-	t.Cleanup(p.Close)
-	return strings.TrimPrefix(p.URL, "https://")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	closer := plane.ServePeerZAPListener(ln, srv, func(ctx *fasthttp.RequestCtx) {
+		req, err := http.NewRequest(string(ctx.Method()), "https://peer"+string(ctx.RequestURI()), bytes.NewReader(ctx.PostBody()))
+		if err != nil {
+			ctx.SetStatusCode(fasthttp.StatusBadRequest)
+			return
+		}
+		ctx.Request.Header.VisitAll(func(k, v []byte) {
+			req.Header.Add(string(k), string(v))
+		})
+		rec := httptest.NewRecorder()
+		h(rec, req)
+		ctx.SetStatusCode(rec.Code)
+		for k, vals := range rec.Header() {
+			for i, v := range vals {
+				if i == 0 {
+					ctx.Response.Header.Set(k, v)
+				} else {
+					ctx.Response.Header.Add(k, v)
+				}
+			}
+		}
+		ctx.SetBody(rec.Body.Bytes())
+	})
+	t.Cleanup(func() { _ = closer.Close() })
+	return ln.Addr().String()
 }
 
 // threePeers is a fixed 3-pod ring; pass the addr each ordinal should forward to.
@@ -103,7 +130,7 @@ func TestShardOwnership_AllPodsAgree(t *testing.T) {
 		// Each pod (self = cloud-0/1/2) decides "do I own it?"; exactly the owner says yes.
 		yes := 0
 		for _, self := range []string{"cloud-0", "cloud-1", "cloud-2"} {
-			r := &shardRouter{self: self, peers: peers, log: testLog(), clients: map[string]*fasthttp.HostClient{}}
+			r := &shardRouter{self: self, peers: peers, log: testLog()}
 			if amOwner := ownsLocally(r, slug); amOwner {
 				yes++
 				if self != want.ID {
@@ -127,7 +154,7 @@ func ownsLocally(r *shardRouter, slug string) bool {
 // local chain (the per-org store would be opened here, correctly).
 func TestShardRouter_OwnedServedLocally(t *testing.T) {
 	peers := threePeers("dead-0:1", "dead-1:1", "dead-2:1") // addrs unused: we must NOT forward
-	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), clients: map[string]*fasthttp.HostClient{}}
+	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog()}
 	org := findOrgOwnedBy(t, peers, "cloud-0")
 
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
@@ -176,7 +203,7 @@ func TestShardRouter_ForwardsUnownedToOwner(t *testing.T) {
 
 	// cloud-1's addr is the real peer; self is cloud-0. Route an org owned by cloud-1.
 	peers := threePeers("unused-0:1", peerAddr, "unused-2:1")
-	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: cli, clients: map[string]*fasthttp.HostClient{}}
+	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: cli}
 	org := findOrgOwnedBy(t, peers, "cloud-1")
 
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
@@ -225,7 +252,7 @@ func TestShardRouter_ForwardsUnownedToOwner(t *testing.T) {
 // must not be forwarded (there is nowhere to forward it).
 func TestShardRouter_NoOrgServedLocally(t *testing.T) {
 	peers := threePeers("no-0:1", "no-1:1", "no-2:1")
-	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), clients: map[string]*fasthttp.HostClient{}}
+	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog()}
 
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
 	app.Use(r.Middleware())
@@ -256,7 +283,7 @@ func TestShardRouter_LoopGuardFailsClosed(t *testing.T) {
 		w.WriteHeader(200)
 	})
 	peers := threePeers("unused-0:1", peerAddr, "unused-2:1")
-	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: cli, clients: map[string]*fasthttp.HostClient{}}
+	r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: cli}
 	org := findOrgOwnedBy(t, peers, "cloud-1")
 
 	app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
@@ -304,7 +331,7 @@ func TestShardRouter_ForwardsOnlyToAPeer(t *testing.T) {
 		{"a listener another authority certified", cli, http.StatusBadGateway},
 		{"a pod with no key", nil, http.StatusServiceUnavailable},
 	} {
-		r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: c.tls, clients: map[string]*fasthttp.HostClient{}}
+		r := &shardRouter{self: "cloud-0", peers: peers, log: testLog(), tls: c.tls}
 		app := zip.New(zip.Config{ReadBufferSize: 16 << 10})
 		app.Use(r.Middleware())
 		app.Raw(http.MethodGet, "/probe", func(c *zip.Ctx) error { return c.JSON(200, map[string]int{"local": 1}) })

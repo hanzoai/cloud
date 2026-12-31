@@ -56,12 +56,45 @@ var (
 	ErrNotHeld = errors.New("coord: this process does not hold the loop")
 )
 
-// PeerListenEnv names the address a pod's root listens on for its peers (mutual
-// TLS, see peer.go), and so the port every member's address carries.
+// PeerListenEnv names an optional standalone peer listener override (e.g.
+// ":8443"). By default it is empty and pod-to-pod peer RPCs multiplex onto the
+// primary :9653 Pure-PQ mTLS 1.3 ZAP listener.
 const PeerListenEnv = "CLOUD_PEER_LISTEN"
 
-// DefaultPeerListen is the peer listener when PeerListenEnv names none.
-const DefaultPeerListen = ":8443"
+// DefaultPeerListen is empty by default so standalone :8443 is not bound;
+// pod-to-pod peer RPCs ride the primary :9653 Pure-PQ ZAP listener.
+const DefaultPeerListen = ""
+
+// DefaultPeerZAPPort is the canonical primary Pure-PQ ZAP port peers dial
+// when CLOUD_PEER_LISTEN is unset.
+const DefaultPeerZAPPort = "9653"
+
+// PeerListenAddr returns the explicit standalone peer listen address when
+// opted-in via CLOUD_PEER_LISTEN, or "" when peer RPCs multiplex onto :9653.
+func PeerListenAddr() string {
+	v := strings.TrimSpace(env.Or(PeerListenEnv, DefaultPeerListen))
+	if env.DisabledValue(v) {
+		return ""
+	}
+	return v
+}
+
+// PeerDialPort returns the TCP port peers dial to reach this pod: the explicit
+// CLOUD_PEER_LISTEN port when configured, else the primary CLOUD_ZAP_LISTEN
+// port (defaulting to "9653").
+func PeerDialPort() string {
+	if p := PeerListenAddr(); p != "" {
+		if port := portOf(p); port != "" {
+			return port
+		}
+	}
+	if z := strings.TrimSpace(env.Or("CLOUD_ZAP_LISTEN", "")); z != "" && !env.DisabledValue(z) {
+		if port := portOf(z); port != "" {
+			return port
+		}
+	}
+	return DefaultPeerZAPPort
+}
 
 // Config is one process's place in its deployment.
 type Config struct {
@@ -141,7 +174,7 @@ func PodID() string {
 // pod alike. Root is false; the root says so itself.
 func Env() Config {
 	id := PodID()
-	addr := net.JoinHostPort(podHost(), portOf(env.Or(PeerListenEnv, DefaultPeerListen)))
+	addr := net.JoinHostPort(podHost(), PeerDialPort())
 	declared := 0
 	for p := range strings.SplitSeq(env.Or("CLOUD_PEERS", ""), ",") {
 		if strings.TrimSpace(p) != "" {

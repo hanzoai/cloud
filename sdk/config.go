@@ -343,7 +343,7 @@ var flagsOnce sync.Once
 // LoadConfig reads flags + env into a Config. Flags override env.
 func LoadConfig() *Config {
 	cfg := &Config{
-		ListenAddr: env.Or("CLOUD_LISTEN", ":8080"),
+		ListenAddr: env.ResolveHTTPListen(":8080"),
 		// LOOPBACK BY DEFAULT, and the reason is what sits behind these two ports.
 		// The ZAP listener serves the IDENTICAL route surface as HTTP over plaintext
 		// TCP — including /v1/function/{name}/invoke, which is arbitrary process

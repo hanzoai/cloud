@@ -12,7 +12,6 @@ apps/kms tls transport
 apps/kv driver
 apps/o11y capture dial listen sql
 apps/platform exec
-apps/plugin transport
 apps/provider capture vendor
 apps/pubsub driver listen
 apps/reward dial transport

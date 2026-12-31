@@ -60,4 +60,37 @@ func TestHostListenAddrs_ZAPOnlyKillSwitch(t *testing.T) {
 			t.Fatal("expected error when CLOUD_ZAP_ONLY=true with empty zapAddr")
 		}
 	})
+
+	t.Run("empty HTTP_ADDR binds ONLY :9653 with zero side listeners", func(t *testing.T) {
+		t.Setenv(env.CloudZAPOnlyEnv, "")
+		t.Setenv(env.HanzoZAPOnlyEnv, "")
+		t.Setenv("CLOUD_LISTEN", "")
+		t.Setenv(env.HTTPAddrEnv, "")
+
+		httpAddr := env.ResolveHTTPListen(":8080")
+		addrs, waitAddr, err := hostListenAddrs(httpAddr, ":9653", nil)
+		if err != nil {
+			t.Fatalf("hostListenAddrs: %v", err)
+		}
+		want := []string{":9653"}
+		if !reflect.DeepEqual(addrs, want) || waitAddr != ":9653" {
+			t.Fatalf("got (%v, %q), want (%v, :9653)", addrs, waitAddr, want)
+		}
+	})
+
+	t.Run("loopback HTTP_ADDR=127.0.0.1:8000 confines HTTP to loopback beside :9653", func(t *testing.T) {
+		t.Setenv(env.CloudZAPOnlyEnv, "")
+		t.Setenv(env.HanzoZAPOnlyEnv, "")
+		t.Setenv("CLOUD_LISTEN", "127.0.0.1:8000")
+
+		httpAddr := env.ResolveHTTPListen(":8080")
+		addrs, waitAddr, err := hostListenAddrs(httpAddr, ":9653", nil)
+		if err != nil {
+			t.Fatalf("hostListenAddrs: %v", err)
+		}
+		want := []string{":9653", "http://127.0.0.1:8000"}
+		if !reflect.DeepEqual(addrs, want) || waitAddr != "127.0.0.1:8000" {
+			t.Fatalf("got (%v, %q), want (%v, 127.0.0.1:8000)", addrs, waitAddr, want)
+		}
+	})
 }

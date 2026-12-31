@@ -94,3 +94,17 @@ func TestListenOn_ZAPOnlyDisablesHTTPAndOps(t *testing.T) {
 		})
 	}
 }
+
+func TestListenOn_EmptyListenAddrBindsOnlyZAP(t *testing.T) {
+	t.Setenv(zip.AddrEnv, "")
+	t.Setenv(env.CloudZAPOnlyEnv, "")
+	t.Setenv(env.HanzoZAPOnlyEnv, "")
+
+	cfg := testListenCfg()
+	cfg.ListenAddr = ""
+	addrs, ops := listenOn(cfg)
+	want := []string{":9653"}
+	if !reflect.DeepEqual(addrs, want) || ops != "" {
+		t.Fatalf("got (%q, %q), want (%q, \"\")", addrs, ops, want)
+	}
+}

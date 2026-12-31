@@ -56,7 +56,6 @@ import (
 	"net"
 	"os"
 	"strings"
-	"sync"
 	"syscall"
 	"time"
 
@@ -64,6 +63,7 @@ import (
 	"hanzo.ai/backoff"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/coord"
+	"hanzo.ai/cloud/sdk/plane"
 	"hanzo.ai/ha"
 	"hanzo.ai/namespace"
 	luxlog "lux.network/log"
@@ -102,10 +102,8 @@ type shardRouter struct {
 	// holds no master key to derive the authority from, and then it forwards nothing.
 	tls *tls.Config
 
-	mu        sync.Mutex
-	clients   map[string]*fasthttp.HostClient // addr → pooled streaming client, lazily built
-	breaker   *cloud.PeerBreaker              // fast-fails requests to peers with sustained dial failures
-	warnLimit *cloud.LogLimiter               // caps repeated forward-failure logs to <=1/sec per peer
+	breaker   *cloud.PeerBreaker // fast-fails requests to peers with sustained dial failures
+	warnLimit *cloud.LogLimiter  // caps repeated forward-failure logs to <=1/sec per peer
 }
 
 // newShardRouter builds the router, or returns nil when routing is off (CLOUD_SHARD_ROUTING
@@ -132,7 +130,6 @@ func newShardRouter(cfg *cloud.Config, log luxlog.Logger, live func() []ha.Membe
 			peers:     peers,
 			members:   live,
 			log:       log,
-			clients:   map[string]*fasthttp.HostClient{},
 			breaker:   cloud.NewPeerBreaker(3, 2*time.Second, 30*time.Second),
 			warnLimit: cloud.NewLogLimiter(time.Second),
 		}
@@ -143,7 +140,6 @@ func newShardRouter(cfg *cloud.Config, log luxlog.Logger, live func() []ha.Membe
 			self:      self,
 			peers:     peers,
 			log:       log,
-			clients:   map[string]*fasthttp.HostClient{},
 			breaker:   cloud.NewPeerBreaker(3, 2*time.Second, 30*time.Second),
 			warnLimit: cloud.NewLogLimiter(time.Second),
 		}
@@ -255,11 +251,8 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 		}
 	}()
 	req.Header.Set(shardHopHeader, r.self)
-	// The hop is TLS whatever the caller's leg was, and the client refuses a request
-	// whose scheme disagrees with its connection.
-	req.URI().SetScheme("https")
 
-	hc := r.hostClient(owner.Addr)
+	targetAddr := plane.NormalizePeerAddr(owner.Addr)
 	deadline := time.Now().Add(shardForwardTimeout)
 	step := backoff.NewStepper(backoff.Policy{
 		Initial: 100 * time.Millisecond,
@@ -269,7 +262,7 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 	})
 	resp.Reset()
 	for {
-		err := hc.Do(req, resp)
+		err := plane.DoPeerZAP(c.Context(), targetAddr, r.tls, req, resp)
 		if err == nil {
 			probeSettled = true
 			r.breaker.RecordSuccess(owner.Addr)
@@ -286,7 +279,7 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 				r.breaker.RecordFailure(owner.Addr)
 			}
 			if ok, sup := r.warnLimit.Allow("forward:" + owner.Addr); ok {
-				r.log.Warn("shard forward failed", "org_slug", slug, "owner", owner.ID, "addr", owner.Addr, "suppressed", sup, "err", err)
+				r.log.Warn("shard forward failed", "org_slug", slug, "owner", owner.ID, "addr", targetAddr, "suppressed", sup, "err", err)
 			}
 			resp.Reset()
 			resp.SetStatusCode(fasthttp.StatusBadGateway)
@@ -299,32 +292,6 @@ func (r *shardRouter) forward(c *zip.Ctx, owner ha.Member, slug string) error {
 		}
 		resp.Reset()
 	}
-}
-
-// hostClient returns the pooled streaming client for a peer addr, building it once.
-// StreamResponseBody keeps SSE/chat streams flowing token-by-token (never buffered);
-// no ReadTimeout so a long-lived stream is not cut. The client dials addr directly
-// (headless per-pod DNS cloud-N.<svc>:8000), forwarding the request — including its
-// original Host — verbatim.
-func (r *shardRouter) hostClient(addr string) *fasthttp.HostClient {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if hc, ok := r.clients[addr]; ok {
-		return hc
-	}
-	hc := &fasthttp.HostClient{
-		Addr:                     addr,
-		IsTLS:                    true,
-		TLSConfig:                r.tls,
-		StreamResponseBody:       true,
-		MaxConns:                 1024,
-		WriteTimeout:             30 * time.Second,
-		MaxIdleConnDuration:      90 * time.Second,
-		DisablePathNormalizing:   true,
-		NoDefaultUserAgentHeader: true,
-	}
-	r.clients[addr] = hc
-	return hc
 }
 
 // isPeerDialError reports whether err means the connection to the owner was never

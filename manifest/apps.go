@@ -134,7 +134,7 @@ var Apps = []App{
 	// and a long poll are one address in two protocols. The public status
 	// document was the third, and it is cloud's own route at /v1/o11y/summary —
 	// apps/o11y/summary.go.
-	// Eager (Embedded in-process): owns persistent OTLP/ZAP ingest listeners (:4317-:4319) and event-sentinel consumer.
+	// Eager (Embedded in-process): owns OTLP/ZAP ingest handlers multiplexed on primary Pure-PQ ZAP (:9653) and event-sentinel consumer.
 	{Name: "o11y", Prefixes: []string{"/v1/o11y"}, Eager: true, Embedded: true},
 	{Name: "authz", Prefixes: []string{"/v1/authz/check", "/v1/authz/health", "/v1/authz/policies", "/v1/authz/readyz"}, Embedded: true},
 	// ONE ROOT. As "/v1" this row was the fleet's route of last resort: every path

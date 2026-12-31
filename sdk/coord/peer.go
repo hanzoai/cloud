@@ -23,9 +23,13 @@ import (
 // authority, which is exactly the set of processes that can already open the
 // deployment's data.
 
-// peerName is the name every peer certificate is issued for and every caller
-// verifies; the authority, not the address, is what is being checked.
-const peerName = "peer.cloud.hanzo.internal"
+// PeerServerName is the TLS SNI every deployment peer certificate is issued
+// for and every peer caller verifies; the authority, not the address, is what
+// is being checked. The primary :9653 Pure-PQ ZAP listener inspects this SNI
+// to route pod-to-pod peer RPCs without binding a separate :8443 listener.
+const PeerServerName = "peer.cloud.hanzo.internal"
+
+const peerName = PeerServerName
 
 type peerTLS struct {
 	self  string

@@ -3,8 +3,39 @@ package coord
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"net"
 	"testing"
 )
+
+func TestPeerDefaultsMultiplexOnPrimaryZAPPort(t *testing.T) {
+	t.Setenv(PeerListenEnv, "")
+	t.Setenv("CLOUD_ZAP_LISTEN", "")
+
+	if got := PeerListenAddr(); got != "" {
+		t.Fatalf("PeerListenAddr() = %q, want empty (multiplexed onto :9653)", got)
+	}
+	if got := PeerDialPort(); got != DefaultPeerZAPPort {
+		t.Fatalf("PeerDialPort() = %q, want %q", got, DefaultPeerZAPPort)
+	}
+	cfg := Env()
+	_, port, err := net.SplitHostPort(cfg.Self.Addr)
+	if err != nil || port != DefaultPeerZAPPort {
+		t.Fatalf("Env().Self.Addr = %q (err=%v), want port %s", cfg.Self.Addr, err, DefaultPeerZAPPort)
+	}
+
+	t.Setenv("CLOUD_ZAP_LISTEN", ":19653")
+	if got := PeerDialPort(); got != "19653" {
+		t.Fatalf("PeerDialPort() with CLOUD_ZAP_LISTEN=:19653 = %q, want 19653", got)
+	}
+
+	t.Setenv(PeerListenEnv, ":8443")
+	if got := PeerListenAddr(); got != ":8443" {
+		t.Fatalf("PeerListenAddr() with explicit CLOUD_PEER_LISTEN=:8443 = %q, want :8443", got)
+	}
+	if got := PeerDialPort(); got != "8443" {
+		t.Fatalf("PeerDialPort() with explicit CLOUD_PEER_LISTEN=:8443 = %q, want 8443", got)
+	}
+}
 
 func TestPeerTLS_PurePQMLKEM1024AndMLDSA65(t *testing.T) {
 	secret := []byte("0123456789abcdef0123456789abcdef")

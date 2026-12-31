@@ -5,7 +5,10 @@
 
 package env
 
-import "strings"
+import (
+	"os"
+	"strings"
+)
 
 const (
 	// CloudZAPOnlyEnv disables legacy plaintext internal HTTP listeners
@@ -15,6 +18,11 @@ const (
 
 	// HanzoZAPOnlyEnv is the fleet-wide kill switch equivalent to CLOUD_ZAP_ONLY.
 	HanzoZAPOnlyEnv = "HANZO_ZAP_ONLY"
+
+	// HTTPAddrEnv is the explicit HTTP listen override. Setting HTTP_ADDR=""
+	// (or "off"/"disabled") disables the HTTP listener so only :9653 ZAP binds;
+	// setting HTTP_ADDR="127.0.0.1:8000" confines HTTP to loopback.
+	HTTPAddrEnv = "HTTP_ADDR"
 )
 
 // ZAPOnly reports whether legacy internal plaintext HTTP listeners are disabled
@@ -32,4 +40,25 @@ func DisabledValue(v string) bool {
 	default:
 		return false
 	}
+}
+
+// ResolveHTTPListen returns the effective HTTP listen address:
+//   - "" when CLOUD_ZAP_ONLY=true or HANZO_ZAP_ONLY=true;
+//   - trimmed CLOUD_LISTEN (or "" if explicitly set empty/disabled);
+//   - trimmed HTTP_ADDR (or "" if explicitly set empty/disabled);
+//   - def when neither variable is present in the environment.
+func ResolveHTTPListen(def string) string {
+	if ZAPOnly() {
+		return ""
+	}
+	for _, key := range []string{"CLOUD_LISTEN", HTTPAddrEnv} {
+		if v, ok := os.LookupEnv(key); ok {
+			v = strings.TrimSpace(v)
+			if DisabledValue(v) {
+				return ""
+			}
+			return v
+		}
+	}
+	return def
 }

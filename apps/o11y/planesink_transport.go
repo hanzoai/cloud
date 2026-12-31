@@ -167,14 +167,22 @@ func (ps *planeSink) logHandler(log luxlog.Logger, who sender, id Identify) zapl
 	}
 }
 
-// listen opens the span and log wires.
+// listen registers span and log ZAP handlers on the primary :9653 Pure-PQ ZAP
+// server and opens in-pod Unix sockets. Standalone :4317/:4318 TCP listeners
+// stay disabled by default unless explicitly opted-in via O11Y_OTLP_LISTEN or
+// O11Y_ZAP_ADDR.
 func (ps *planeSink) listen(log luxlog.Logger) {
 	id := iamIdentify(cloud.NewTokenValidator("", nil))
-	tlsCfg, err := zappqtls.ServerConfigFromEnv()
-	if err != nil {
-		log.Warn("plane ingest TCP listeners disabled: invalid PQ mTLS config", "err", err)
-	} else {
-		ps.listenTCP(log, planeSpanListen, planeLogListen, tlsCfg, id)
+	ps.registerZAPMux(log, id)
+	spanAddr := planeSpanTCPListen()
+	logAddr := planeLogTCPListen()
+	if spanAddr != "" || logAddr != "" {
+		tlsCfg, err := zappqtls.ServerConfigFromEnv()
+		if err != nil {
+			log.Warn("plane ingest legacy TCP listeners disabled: invalid PQ mTLS config", "err", err)
+		} else {
+			ps.listenTCP(log, spanAddr, logAddr, tlsCfg, id)
+		}
 	}
 	if run := runtimeDir(); run != "" {
 		ps.listenHostSockets(log, run, id)

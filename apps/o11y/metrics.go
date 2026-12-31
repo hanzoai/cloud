@@ -137,7 +137,7 @@ func ensureMetricsWriter(ctx context.Context) *metricsTarget {
 
 func installRecoveredMetricsTarget(conn datastore.Conn, owned *datastoreSink) *metricsTarget {
 	metricsMu.Lock()
-	if metricsIngest == nil {
+	if metricsIngest == nil && metricsBuffer == nil {
 		metricsMu.Unlock()
 		if owned != nil {
 			_ = owned.Close()
@@ -252,6 +252,7 @@ func stopNativeMetricsIngest() {
 		readiness.UnregisterVitalProbe(nativeMetricsProbeName)
 	}
 	readiness.Clear(nativeMetricsProbeName)
+	unregisterMetricsZAPMux()
 	if rcv != nil {
 		rcv.Stop()
 	}
@@ -273,6 +274,9 @@ func stopNativeMetricsIngest() {
 // when required.
 func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Logger) error {
 	listen := strings.TrimSpace(env.Or("O11Y_METRICS_ZAP_LISTEN", ""))
+	if env.DisabledValue(listen) {
+		listen = ""
+	}
 	if listen == "" {
 		if nativeMetricsIngestRequired("") {
 			metricsMu.Lock()
@@ -281,7 +285,30 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 			metricsMu.Unlock()
 			return err
 		}
-		return nil // disabled — the standalone collector keeps the metrics path
+		// Standalone :4319 listener disabled by default — multiplex metric
+		// ZAP batches (MsgMetricBatch / MsgMetricBatchBinary) and OTLP metrics
+		// directly onto the primary :9653 Pure-PQ ZAP listener whenever a
+		// datastore writer or DSN is configured.
+		metricsMu.Lock()
+		defer metricsMu.Unlock()
+		if conn := resolveMetricsDatastoreConn(store); conn != nil {
+			metricsWriter.Store(newMetricsTarget(conn))
+		}
+		if metricsWriter.Load() == nil && planeSinkDSN() == "" {
+			return nil
+		}
+		if metricsBuffer == nil {
+			metricsBuffer = newMetricBufferWithBreaker(func(ctx context.Context, batches []*zapmetricreceiver.MetricBatch) error {
+				w := ensureMetricsWriter(ctx)
+				if w == nil {
+					return errors.New("native metrics ingest: datastore writer not ready")
+				}
+				return w.WriteMetricsMany(ctx, batches)
+			}, 5*time.Second, 2048, slog.Default(), dsdriver.DefaultBreaker())
+		}
+		registerMetricsZAPMux(metricsBuffer, log)
+		log.Info("native datastore metrics ingest multiplexed on primary ZAP (:9653)")
+		return nil
 	}
 
 	metricsMu.Lock()
@@ -338,6 +365,7 @@ func startNativeMetricsIngest(store telemetrystore.TelemetryStore, log luxlog.Lo
 	metricsIngest = rcv
 	metricsErr = nil
 	readiness.Clear(nativeMetricsProbeName)
+	registerMetricsZAPMux(buf, log)
 	log.Info("native datastore metrics ingest listening (upstream ch-go, no fork)", "listen", listen)
 	return nil
 }

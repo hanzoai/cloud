@@ -102,6 +102,13 @@ func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 			}
 		}
 		if resolved.CertFile == "" && resolved.KeyFile == "" && resolved.CAFile == "" {
+			if peerCfg := defaultRegisteredPeerTLS(); peerCfg != nil {
+				return &nativePQZAPServer{
+					addr:        addr,
+					handler:     h,
+					fallbackTLS: peerCfg,
+				}
+			}
 			return zip.NewZAPServer(addr, h)
 		}
 		certVal, keyVal, caVal = resolved.CertFile, resolved.KeyFile, resolved.CAFile
@@ -116,12 +123,13 @@ func newPlaneZAPServer(addr string, h fasthttp.RequestHandler) zip.Server {
 }
 
 type nativePQZAPServer struct {
-	addr       string
-	handler    fasthttp.RequestHandler
-	certVal    string
-	keyVal     string
-	caVal      string
-	resolveErr error
+	addr        string
+	handler     fasthttp.RequestHandler
+	certVal     string
+	keyVal      string
+	caVal       string
+	fallbackTLS *tls.Config
+	resolveErr  error
 
 	mu     sync.Mutex
 	ln     net.Listener
@@ -133,9 +141,17 @@ func (s *nativePQZAPServer) ListenAndServe() error {
 	if s.resolveErr != nil {
 		return s.resolveErr
 	}
-	tlsCfg, err := loadPurePQServerTLSConfig(s.addr, s.certVal, s.keyVal, s.caVal)
-	if err != nil {
-		return err
+	var (
+		tlsCfg *tls.Config
+		err    error
+	)
+	if s.fallbackTLS != nil {
+		tlsCfg = wrapPlaneServerTLS(s.fallbackTLS)
+	} else {
+		tlsCfg, err = loadPurePQServerTLSConfig(s.addr, s.certVal, s.keyVal, s.caVal)
+		if err != nil {
+			return err
+		}
 	}
 	ln, err := net.Listen("tcp", s.addr)
 	if err != nil {
@@ -218,7 +234,27 @@ func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 	}()
 
 	peer := &peerAddrConn{local: tc.LocalAddr(), remote: tc.RemoteAddr()}
+	certPeerID := tc.RemoteAddr().String()
+	if len(st.PeerCertificates) > 0 && st.PeerCertificates[0] != nil && st.PeerCertificates[0].Subject.CommonName != "" {
+		certPeerID = st.PeerCertificates[0].Subject.CommonName
+	}
 	br := bufio.NewReaderSize(tc, zapConnReadBufSize)
+
+	// Peek the first 4 length bytes to distinguish lux.network/zap Node peers
+	// (LE NodeID handshake len=80 -> 0x50 0x00 0x00 0x00, whose BE reading
+	// 0x50000000 exceeds maxNativeZAPFrame) from Pure Native Binary PQ ZAP
+	// OpRequest streams (BE len <= maxNativeZAPFrame).
+	if hdr, perr := br.Peek(4); perr == nil {
+		beLen := binary.BigEndian.Uint32(hdr)
+		leLen := binary.LittleEndian.Uint32(hdr)
+		if beLen > maxNativeZAPFrame && leLen >= zaplib.HeaderSize && leLen <= 4096 {
+			s.serveZAPNodeConn(tc, br)
+			return
+		}
+	} else {
+		return
+	}
+
 	var rbuf, wbuf []byte
 
 	for {
@@ -233,6 +269,21 @@ func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 				[]byte("malformed ZAP frame: "+err.Error())))
 			return
 		}
+		if mt := msg.Flags() >> 8; mt != msgTypeOpRequest {
+			if h := lookupZAPHandler(mt); h != nil {
+				respMsg, herr := invokeZAPHandlerSafe(context.Background(), h, ZAPMsgContext{
+					PeerID: certPeerID,
+					PQMTLS: true,
+				}, msg)
+				if herr == nil && respMsg != nil {
+					wbuf, err = writeNativeZAPFrame(tc, wbuf, respMsg.Bytes())
+					if err != nil {
+						return
+					}
+				}
+				continue
+			}
+		}
 		opReq, err := readNativeOpRequest(msg)
 		if err != nil {
 			wbuf, _ = writeNativeZAPFrame(tc, wbuf, buildNativeOpResponse(fasthttp.StatusBadRequest, 0,
@@ -246,6 +297,110 @@ func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 			return
 		}
 	}
+}
+
+func (s *nativePQZAPServer) serveZAPNodeConn(tc *tls.Conn, br *bufio.Reader) {
+	hsBuf, err := readLEZAPFrameInto(br, nil, 4096)
+	if err != nil {
+		return
+	}
+	peerID, ok := zaplib.DecodeNodeIDHandshake(hsBuf)
+	if !ok {
+		return
+	}
+	var wbuf []byte
+	wbuf, err = writeLEZAPFrame(tc, wbuf, zaplib.EncodeNodeIDHandshake("cloud-zap"))
+	if err != nil {
+		return
+	}
+
+	var rbuf []byte
+	for {
+		rbuf, err = readLEZAPFrameInto(br, rbuf, maxNativeZAPFrame)
+		if err != nil {
+			return
+		}
+		if reqID, flag, body, isCall := zaplib.UnwrapCorrelated(rbuf); isCall {
+			if flag != zaplib.ReqFlagReq {
+				continue
+			}
+			msg, perr := zaplib.Parse(body)
+			if perr != nil {
+				continue
+			}
+			h := lookupZAPHandler(msg.Flags() >> 8)
+			if h == nil {
+				continue
+			}
+			respMsg, herr := invokeZAPHandlerSafe(context.Background(), h, ZAPMsgContext{
+				PeerID: peerID,
+				PQMTLS: true,
+			}, msg)
+			if herr == nil && respMsg != nil {
+				wbuf, err = writeLEZAPFrame(tc, wbuf, zaplib.WrapCorrelated(reqID, zaplib.ReqFlagResp, respMsg.Bytes()))
+				if err != nil {
+					return
+				}
+			}
+			continue
+		}
+
+		msg, perr := zaplib.Parse(rbuf)
+		if perr != nil {
+			continue
+		}
+		h := lookupZAPHandler(msg.Flags() >> 8)
+		if h == nil {
+			continue
+		}
+		respMsg, herr := invokeZAPHandlerSafe(context.Background(), h, ZAPMsgContext{
+			PeerID: peerID,
+			PQMTLS: true,
+		}, msg)
+		if herr == nil && respMsg != nil {
+			wbuf, err = writeLEZAPFrame(tc, wbuf, respMsg.Bytes())
+			if err != nil {
+				return
+			}
+		}
+	}
+}
+
+func readLEZAPFrameInto(r *bufio.Reader, buf []byte, maxFrame uint32) ([]byte, error) {
+	if maxFrame == 0 {
+		maxFrame = maxNativeZAPFrame
+	}
+	var hdr [4]byte
+	if _, err := io.ReadFull(r, hdr[:]); err != nil {
+		return buf, err
+	}
+	n := binary.LittleEndian.Uint32(hdr[:])
+	if n == 0 {
+		return buf, errors.New("plane zap: zero-length LE frame")
+	}
+	if n > maxFrame {
+		return buf, fmt.Errorf("plane zap: LE frame size %d exceeds max=%d", n, maxFrame)
+	}
+	if uint32(cap(buf)) < n {
+		buf = make([]byte, n)
+	} else {
+		buf = buf[:n]
+	}
+	if _, err := io.ReadFull(r, buf); err != nil {
+		return buf, err
+	}
+	return buf, nil
+}
+
+func writeLEZAPFrame(w io.Writer, wbuf []byte, raw []byte) ([]byte, error) {
+	if len(raw) == 0 || uint64(len(raw)) > uint64(maxNativeZAPFrame) {
+		return wbuf, fmt.Errorf("plane zap: invalid outgoing LE frame size %d", len(raw))
+	}
+	wbuf = wbuf[:0]
+	wbuf = binary.LittleEndian.AppendUint32(wbuf, uint32(len(raw)))
+	wbuf = append(wbuf, raw...)
+	_, err := w.Write(wbuf)
+	return wbuf, err
 }
 
 func (s *nativePQZAPServer) serveOp(w io.Writer, peer net.Conn, opReq nativeOpRequest, wbuf []byte) ([]byte, error) {
@@ -300,7 +455,11 @@ func (s *nativePQZAPServer) serveOp(w io.Writer, peer net.Conn, opReq nativeOpRe
 				log.Printf("plane native-pq-zap: handler panic on %s %s: %v", ctx.Method(), ctx.RequestURI(), r)
 			}
 		}()
-		s.handler(ctx)
+		if routeHandler := lookupZAPRoute(string(ctx.Method()), string(ctx.Path())); routeHandler != nil {
+			routeHandler(ctx)
+		} else {
+			s.handler(ctx)
+		}
 	}()
 
 	hdrs := collectFastHTTPRespHeaders(&ctx.Response.Header)
@@ -657,17 +816,7 @@ func loadPurePQServerTLSConfig(addr, certVal, keyVal, caVal string) (*tls.Config
 		SessionTicketsDisabled: true,
 		NextProtos:             nil,
 	})
-	prevVerify := cfg.VerifyConnection
-	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
-		if err := checkPlaneTLSStateNoP256(&cs); err != nil {
-			return err
-		}
-		if prevVerify != nil {
-			return prevVerify(cs)
-		}
-		return nil
-	}
-	return cfg, nil
+	return wrapPlaneServerTLS(cfg), nil
 }
 
 func readPEMOrFile(val, envName string) ([]byte, error) {
