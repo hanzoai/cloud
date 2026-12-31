@@ -72,7 +72,20 @@ func (s *zapStore) putPieces(ctx context.Context, bucket, key string, body io.Re
 	if size >= 0 && sent != size {
 		return object.Info{}, short(sent, size)
 	}
-	return s.Join(ctx, bucket, key, id, parts)
+	info, err := s.Join(ctx, bucket, key, id, parts)
+	if err != nil {
+		return object.Info{}, err
+	}
+	if info.ContentType == "" {
+		info.ContentType = o.ContentType
+	}
+	if info.CacheControl == "" {
+		info.CacheControl = o.CacheControl
+	}
+	if info.Meta == nil {
+		info.Meta = lowerMeta(o.Meta)
+	}
+	return info, nil
 }
 
 func (s *zapStore) Open(ctx context.Context, bucket, key string, o object.Get) (*object.Body, error) {

@@ -165,6 +165,8 @@ type mockDatastoreZAPServer struct {
 	releasedCaps  []uint32
 	totalInserts  atomic.Uint64
 	totalQueries  atomic.Uint64
+	accepted      atomic.Int64
+	dropNextOp    atomic.Int32
 }
 
 type mockInsertStreamState struct {
@@ -205,12 +207,25 @@ func startMockDatastoreZAPServer(t *testing.T, serverCert tls.Certificate, clien
 
 func (s *mockDatastoreZAPServer) addr() string { return s.ln.Addr().String() }
 
+func (s *mockDatastoreZAPServer) shouldDropOp() bool {
+	for {
+		cur := s.dropNextOp.Load()
+		if cur <= 0 {
+			return false
+		}
+		if s.dropNextOp.CompareAndSwap(cur, cur-1) {
+			return true
+		}
+	}
+}
+
 func (s *mockDatastoreZAPServer) serve() {
 	for {
 		c, err := s.ln.Accept()
 		if err != nil {
 			return
 		}
+		s.accepted.Add(1)
 		go s.handleConn(c)
 	}
 }
@@ -332,6 +347,9 @@ func (s *mockDatastoreZAPServer) handleConn(conn net.Conn) {
 					}))
 
 				case methodDSInsert:
+					if s.shouldDropOp() {
+						return
+					}
 					db := params.getText(0)
 					tbl := params.getText(1)
 					rowsData := params.getData(3)
@@ -362,6 +380,9 @@ func (s *mockDatastoreZAPServer) handleConn(conn net.Conn) {
 					}))
 
 				case methodDSInsertColumnarBatch:
+					if s.shouldDropOp() {
+						return
+					}
 					batch, _ := params.getStruct(0)
 					auth, hasAuth := batch.getStruct(5)
 					if err := checkAuth(auth, hasAuth); err != nil {
@@ -395,6 +416,9 @@ func (s *mockDatastoreZAPServer) handleConn(conn net.Conn) {
 					}))
 
 				case methodDSExecQuery:
+					if s.shouldDropOp() {
+						return
+					}
 					sqlText := params.getText(0)
 					format := params.getText(1)
 					auth, hasAuth := params.getStruct(2)
@@ -1025,4 +1049,111 @@ func TestDatastoreZAPRejectsClassicalAndPlaintextDowngrade(t *testing.T) {
 			t.Fatalf("expected ErrPurePQRequired for ECDSA client cert, got: %v", err)
 		}
 	})
+}
+
+func TestDatastoreZAPSingleflightNoStampede(t *testing.T) {
+	caPool, serverCert, clientCert, _ := generateDSMLDSAPKI(t)
+	srv := startMockDatastoreZAPServer(t, serverCert, caPool, "cloud", "pq-secret")
+
+	const lanes = 2
+	cli, err := NewZAPClient(ZAPOptions{
+		Addr: srv.addr(),
+		Auth: ZAPAuthCredentials{User: "cloud", Password: "pq-secret", Database: "hanzo"},
+		TLSConfig: &tls.Config{
+			RootCAs:      caPool,
+			Certificates: []tls.Certificate{clientCert},
+			ServerName:   "localhost",
+		},
+		Lanes: lanes,
+	})
+	if err != nil {
+		t.Fatalf("NewZAPClient: %v", err)
+	}
+	defer cli.Close()
+
+	const callers = 24
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make(chan error, callers)
+	for range callers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := cli.Ping(ctx); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatalf("concurrent Ping failed: %v", err)
+	}
+	if got := srv.accepted.Load(); got != lanes {
+		t.Fatalf("accepted lane dials = %d, want exactly %d (singleflight must prevent dial stampede)", got, lanes)
+	}
+}
+
+func TestDatastoreZAPStaleLaneRetryOnce(t *testing.T) {
+	caPool, serverCert, clientCert, _ := generateDSMLDSAPKI(t)
+	srv := startMockDatastoreZAPServer(t, serverCert, caPool, "", "")
+
+	cli, err := NewZAPClient(ZAPOptions{
+		Addr: srv.addr(),
+		TLSConfig: &tls.Config{
+			RootCAs:      caPool,
+			Certificates: []tls.Certificate{clientCert},
+			ServerName:   "localhost",
+		},
+		Lanes: 1,
+	})
+	if err != nil {
+		t.Fatalf("NewZAPClient: %v", err)
+	}
+	defer cli.Close()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := cli.Ping(ctx); err != nil {
+		t.Fatalf("initial Ping: %v", err)
+	}
+	if got := srv.accepted.Load(); got != 1 {
+		t.Fatalf("initial accepted = %d, want 1", got)
+	}
+
+	// 1. ExecQuery retries once after stale-lane EOF.
+	srv.dropNextOp.Store(1)
+	if _, err := cli.ExecQuery(ctx, "SELECT 1", "Native"); err != nil {
+		t.Fatalf("ExecQuery after stale lane drop: %v", err)
+	}
+	if got := srv.accepted.Load(); got != 2 {
+		t.Fatalf("accepted after ExecQuery retry = %d, want 2", got)
+	}
+
+	// 2. Insert retries once after stale-lane EOF.
+	srv.dropNextOp.Store(1)
+	if n, err := cli.Insert(ctx, "hanzo", "events", "JSONEachRow", []byte(`{"id":1}`+"\n")); err != nil || n != 1 {
+		t.Fatalf("Insert after stale lane drop = (%d, %v), want (1, nil)", n, err)
+	}
+	if got := srv.accepted.Load(); got != 3 {
+		t.Fatalf("accepted after Insert retry = %d, want 3", got)
+	}
+
+	// 3. InsertColumnarBatch retries once after stale-lane EOF.
+	srv.dropNextOp.Store(1)
+	if n, err := cli.InsertColumnarBatch(ctx, ColumnarBatch{
+		Database: "hanzo",
+		Table:    "metrics",
+		Format:   "Native",
+		RowCount: 3,
+	}); err != nil || n != 3 {
+		t.Fatalf("InsertColumnarBatch after stale lane drop = (%d, %v), want (3, nil)", n, err)
+	}
+	if got := srv.accepted.Load(); got != 4 {
+		t.Fatalf("accepted after InsertColumnarBatch retry = %d, want 4", got)
+	}
 }

@@ -25,6 +25,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -774,5 +775,171 @@ func TestBinarySQLZAP_FailClosedSecurity(t *testing.T) {
 		if err := db.PingContext(ctx); err == nil {
 			t.Fatal("expected untrusted ML-DSA CA server to be rejected")
 		}
+	})
+}
+
+func TestBinarySQLZAP_TxPoolReuseStaleRetryAndReap(t *testing.T) {
+	pki := genMLDSAPKI(t, "hanzo-pq-zap.internal")
+	t.Setenv("SQL_ZAP_TLS_CERT", pki.clientPath)
+	t.Setenv("SQL_ZAP_TLS_KEY", pki.keyPath)
+	t.Setenv("SQL_ZAP_TLS_CA", pki.caPath)
+
+	t.Run("reuse_skips_redial_and_identity_probe", func(t *testing.T) {
+		var (
+			identityChecks atomic.Int32
+			begins         atomic.Int32
+			commits        atomic.Int32
+			rollbacks      atomic.Int32
+		)
+		srv := startMockSQLZAPServer(t, pki, func(req *decodedReq) []byte {
+			switch req.op {
+			case OpSQLQuery:
+				if req.sql == identitySQL {
+					identityChecks.Add(1)
+					return identityResult("t")
+				}
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			case OpSQLBegin:
+				begins.Add(1)
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			case OpSQLCommit:
+				commits.Add(1)
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			case OpSQLRollback:
+				rollbacks.Add(1)
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			default:
+				return EncodeResponse(0, 0, 1, "", nil, nil)
+			}
+		})
+
+		db, err := Open("sql+pq://cloud:secret@" + srv.addr + "/cloud?server_name=hanzo-pq-zap.internal")
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+
+		ctx := context.Background()
+		for i := range 3 {
+			tx, err := db.BeginTx(ctx, nil)
+			if err != nil {
+				t.Fatalf("tx %d BeginTx: %v", i, err)
+			}
+			if _, err := tx.ExecContext(ctx, "UPDATE items SET n = 1"); err != nil {
+				t.Fatalf("tx %d Exec: %v", i, err)
+			}
+			if i == 1 {
+				if err := tx.Rollback(); err != nil {
+					t.Fatalf("tx %d Rollback: %v", i, err)
+				}
+			} else {
+				if err := tx.Commit(); err != nil {
+					t.Fatalf("tx %d Commit: %v", i, err)
+				}
+			}
+		}
+
+		// 1 stmtConn + 1 reused txConn across all 3 transactions.
+		if got := srv.connections(); got != 2 {
+			t.Fatalf("accepted connections = %d, want 2 (1 stmt + 1 pooled tx)", got)
+		}
+		if got := identityChecks.Load(); got != 2 {
+			t.Fatalf("identity checks = %d, want 2 (no redundant check on pooled tx reuse)", got)
+		}
+		if begins.Load() != 3 || commits.Load() != 2 || rollbacks.Load() != 1 {
+			t.Fatalf("ops begun=%d commit=%d rollback=%d, want 3/2/1", begins.Load(), commits.Load(), rollbacks.Load())
+		}
+	})
+
+	t.Run("stale_pooled_socket_retries_once", func(t *testing.T) {
+		var begins atomic.Int32
+		srv := startMockSQLZAPServer(t, pki, func(req *decodedReq) []byte {
+			switch req.op {
+			case OpSQLQuery:
+				if req.sql == identitySQL {
+					return identityResult("t")
+				}
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			case OpSQLBegin:
+				if begins.Add(1) == 2 {
+					// Simulate server closing the idle pooled tx socket right before BEGIN.
+					return nil
+				}
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			case OpSQLCommit, OpSQLRollback, OpSQLExec:
+				return EncodeResponse(0, 0, 1, "", nil, nil)
+			default:
+				return EncodeResponse(0, 0, 0, "", nil, nil)
+			}
+		})
+
+		db, err := Open("sql+pq://cloud:secret@" + srv.addr + "/cloud?server_name=hanzo-pq-zap.internal")
+		if err != nil {
+			t.Fatalf("Open: %v", err)
+		}
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+
+		ctx := context.Background()
+		tx1, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("tx1 BeginTx: %v", err)
+		}
+		if err := tx1.Commit(); err != nil {
+			t.Fatalf("tx1 Commit: %v", err)
+		}
+
+		// Second tx pops stale pooled socket, hits EOF on BEGIN, and retries once cleanly.
+		tx2, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			t.Fatalf("tx2 BeginTx after stale pooled socket: %v", err)
+		}
+		if err := tx2.Commit(); err != nil {
+			t.Fatalf("tx2 Commit: %v", err)
+		}
+		if got := srv.connections(); got != 3 {
+			t.Fatalf("accepted connections = %d, want 3 (1 stmt + 1 stale tx + 1 fresh retry tx)", got)
+		}
+		if got := begins.Load(); got != 3 {
+			t.Fatalf("OpSQLBegin count = %d, want 3", got)
+		}
+	})
+
+	t.Run("idle_ttl_reaps_tx_socket", func(t *testing.T) {
+		srv := startMockSQLZAPServer(t, pki, func(req *decodedReq) []byte {
+			if req.op == OpSQLQuery && req.sql == identitySQL {
+				return identityResult("t")
+			}
+			return EncodeResponse(0, 0, 0, "", nil, nil)
+		})
+		conn, err := OpenConnector("sql+pq://cloud:secret@" + srv.addr + "/cloud?server_name=hanzo-pq-zap.internal")
+		if err != nil {
+			t.Fatalf("OpenConnector: %v", err)
+		}
+		conn.txPoolTTL = 60 * time.Millisecond
+		db := sql.OpenDB(conn)
+		defer db.Close()
+		db.SetMaxOpenConns(1)
+
+		tx, err := db.BeginTx(context.Background(), nil)
+		if err != nil {
+			t.Fatalf("BeginTx: %v", err)
+		}
+		if err := tx.Commit(); err != nil {
+			t.Fatalf("Commit: %v", err)
+		}
+
+		deadline := time.Now().Add(time.Second)
+		for time.Now().Before(deadline) {
+			conn.txPoolMu.Lock()
+			n := len(conn.txPool)
+			conn.txPoolMu.Unlock()
+			if n == 0 {
+				return
+			}
+			time.Sleep(15 * time.Millisecond)
+		}
+		t.Fatal("idle pooled tx socket was not reaped after txPoolTTL")
 	})
 }

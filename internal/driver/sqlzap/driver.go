@@ -73,10 +73,211 @@ func Open(dsn string) (*sql.DB, error) {
 	return sql.OpenDB(c), nil
 }
 
+const (
+	// Bound idle verified transaction sockets per Connector and reap them well
+	// below zap_fdw's zap.tx_idle_timeout (10s) so idle connectors never pin
+	// scarce server tx_workers across pods.
+	defaultTxPoolMaxIdle = 4
+	defaultTxPoolIdleTTL = 4 * time.Second
+)
+
+type idleTxConn struct {
+	tc         *tls.Conn
+	returnedAt time.Time
+}
+
 // Connector implements database/sql/driver.Connector over Pure-PQ mTLS 1.3 binary SQL ZAP.
 type Connector struct {
 	opts   Options
 	tlsCfg *tls.Config
+
+	txPoolMu     sync.Mutex
+	txPool       []idleTxConn
+	txPoolClosed bool
+	txPoolReaper *time.Timer
+	txPoolMax    int           // zero -> defaultTxPoolMaxIdle
+	txPoolTTL    time.Duration // zero -> defaultTxPoolIdleTTL
+}
+
+var _ io.Closer = (*Connector)(nil)
+
+func (c *Connector) txMaxIdle() int {
+	if c.txPoolMax > 0 {
+		return c.txPoolMax
+	}
+	return defaultTxPoolMaxIdle
+}
+
+func (c *Connector) txTTL() time.Duration {
+	if c.txPoolTTL > 0 {
+		return c.txPoolTTL
+	}
+	return defaultTxPoolIdleTTL
+}
+
+// Close drains and closes any idle pooled transaction sockets.
+// database/sql.DB.Close invokes this automatically via io.Closer.
+func (c *Connector) Close() error {
+	c.txPoolMu.Lock()
+	if c.txPoolClosed {
+		c.txPoolMu.Unlock()
+		return nil
+	}
+	c.txPoolClosed = true
+	if c.txPoolReaper != nil {
+		c.txPoolReaper.Stop()
+		c.txPoolReaper = nil
+	}
+	conns := c.txPool
+	c.txPool = nil
+	c.txPoolMu.Unlock()
+
+	var errs []error
+	for _, entry := range conns {
+		if err := entry.tc.Close(); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// acquireTxConn returns a verified, non-expired Pure-PQ socket from txPool
+// (skipping dialPurePQ and redundant checkIdentity) or dials a fresh one.
+func (c *Connector) acquireTxConn(ctx context.Context) (*tls.Conn, bool, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, false, err
+	}
+	ttl := c.txTTL()
+	now := time.Now()
+
+	var expired []idleTxConn
+	c.txPoolMu.Lock()
+	if c.txPoolClosed {
+		c.txPoolMu.Unlock()
+		return nil, false, net.ErrClosed
+	}
+	// LIFO: the most recently returned socket is freshest against server idle
+	// timeout. If the tail is expired, every earlier entry is expired as well.
+	if n := len(c.txPool); n > 0 {
+		last := c.txPool[n-1]
+		if now.Sub(last.returnedAt) < ttl {
+			c.txPool[n-1] = idleTxConn{}
+			c.txPool = c.txPool[:n-1]
+			if len(c.txPool) == 0 && c.txPoolReaper != nil {
+				c.txPoolReaper.Stop()
+				c.txPoolReaper = nil
+			}
+			c.txPoolMu.Unlock()
+			return last.tc, true, nil
+		}
+		expired = c.txPool
+		c.txPool = nil
+		if c.txPoolReaper != nil {
+			c.txPoolReaper.Stop()
+			c.txPoolReaper = nil
+		}
+	}
+	c.txPoolMu.Unlock()
+
+	for _, entry := range expired {
+		_ = entry.tc.Close()
+	}
+
+	tc, err := c.dialPurePQ(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	return tc, false, nil
+}
+
+// releaseTxConn returns a clean, verified transaction socket to txPool after
+// OpSQLCommit or OpSQLRollback succeeds, or closes it if the pool is closed or full.
+func (c *Connector) releaseTxConn(tc *tls.Conn) {
+	if tc == nil {
+		return
+	}
+	if err := tc.SetDeadline(time.Time{}); err != nil {
+		_ = tc.NetConn().Close()
+		return
+	}
+	maxIdle := c.txMaxIdle()
+	ttl := c.txTTL()
+	now := time.Now()
+
+	var evict []idleTxConn
+	c.txPoolMu.Lock()
+	if c.txPoolClosed {
+		c.txPoolMu.Unlock()
+		_ = tc.Close()
+		return
+	}
+	cut := 0
+	for cut < len(c.txPool) && now.Sub(c.txPool[cut].returnedAt) >= ttl {
+		cut++
+	}
+	if cut > 0 {
+		evict = append(evict, c.txPool[:cut]...)
+		remaining := copy(c.txPool, c.txPool[cut:])
+		clear(c.txPool[remaining:])
+		c.txPool = c.txPool[:remaining]
+	}
+	if len(c.txPool) >= maxIdle {
+		c.txPoolMu.Unlock()
+		for _, entry := range evict {
+			_ = entry.tc.Close()
+		}
+		_ = tc.Close()
+		return
+	}
+	c.txPool = append(c.txPool, idleTxConn{tc: tc, returnedAt: now})
+	if c.txPoolReaper == nil {
+		delay := time.Until(c.txPool[0].returnedAt.Add(ttl))
+		if delay <= 0 {
+			delay = time.Millisecond
+		}
+		c.txPoolReaper = time.AfterFunc(delay, c.reapExpiredTxConns)
+	}
+	c.txPoolMu.Unlock()
+
+	for _, entry := range evict {
+		_ = entry.tc.Close()
+	}
+}
+
+func (c *Connector) reapExpiredTxConns() {
+	ttl := c.txTTL()
+	now := time.Now()
+
+	var expired []idleTxConn
+	c.txPoolMu.Lock()
+	if c.txPoolClosed {
+		c.txPoolMu.Unlock()
+		return
+	}
+	cut := 0
+	for cut < len(c.txPool) && now.Sub(c.txPool[cut].returnedAt) >= ttl {
+		cut++
+	}
+	if cut > 0 {
+		expired = append(expired, c.txPool[:cut]...)
+		remaining := copy(c.txPool, c.txPool[cut:])
+		clear(c.txPool[remaining:])
+		c.txPool = c.txPool[:remaining]
+	}
+	if len(c.txPool) > 0 {
+		delay := time.Until(c.txPool[0].returnedAt.Add(ttl))
+		if delay <= 0 {
+			delay = time.Millisecond
+		}
+		c.txPoolReaper = time.AfterFunc(delay, c.reapExpiredTxConns)
+	} else {
+		c.txPoolReaper = nil
+	}
+	c.txPoolMu.Unlock()
+
+	for _, entry := range expired {
+		_ = entry.tc.Close()
+	}
 }
 
 // NewConnector validates opts and builds a fail-closed Pure-PQ mTLS 1.3 Connector.
@@ -491,7 +692,7 @@ func (c *Conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 		return nil, err
 	}
 
-	txConn, err := c.connector.dialPurePQ(ctx)
+	txConn, pooled, err := c.connector.acquireTxConn(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -499,9 +700,18 @@ func (c *Conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, e
 	if opts.ReadOnly {
 		flags |= FlagReadOnly
 	}
-	resp, err := c.exchangeOn(ctx, txConn, EncodeRequest(OpSQLBegin, flags, "", "", nil))
+	beginFrame := EncodeRequest(OpSQLBegin, flags, "", "", nil)
+	resp, err := c.exchangeOn(ctx, txConn, beginFrame)
+	if err != nil && pooled && ctx.Err() == nil && isConnBroken(err) {
+		_ = txConn.NetConn().Close()
+		txConn, err = c.connector.dialPurePQ(ctx)
+		if err != nil {
+			return nil, err
+		}
+		resp, err = c.exchangeOn(ctx, txConn, beginFrame)
+	}
 	if err != nil {
-		_ = txConn.Close()
+		_ = txConn.NetConn().Close()
 		return nil, err
 	}
 	if resp.Status != 0 {
@@ -699,15 +909,17 @@ func (t *sqlTx) Commit() error {
 	if txConn == nil {
 		return driver.ErrBadConn
 	}
-	defer func() { _ = txConn.Close() }()
 
 	resp, err := t.conn.exchangeOn(context.Background(), txConn, EncodeRequest(OpSQLCommit, 0, "", "", nil))
 	if err != nil {
+		_ = txConn.NetConn().Close()
 		return err
 	}
 	if resp.Status != 0 {
+		_ = txConn.Close()
 		return &ZAPError{Status: resp.Status, State: resp.SQLState, Message: string(resp.Meta)}
 	}
+	t.conn.connector.releaseTxConn(txConn)
 	return nil
 }
 
@@ -727,15 +939,17 @@ func (t *sqlTx) Rollback() error {
 	if txConn == nil {
 		return nil
 	}
-	defer func() { _ = txConn.Close() }()
 
 	resp, err := t.conn.exchangeOn(context.Background(), txConn, EncodeRequest(OpSQLRollback, 0, "", "", nil))
 	if err != nil {
+		_ = txConn.NetConn().Close()
 		return err
 	}
 	if resp.Status != 0 {
+		_ = txConn.Close()
 		return &ZAPError{Status: resp.Status, State: resp.SQLState, Message: string(resp.Meta)}
 	}
+	t.conn.connector.releaseTxConn(txConn)
 	return nil
 }
 

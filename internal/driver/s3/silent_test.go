@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -428,5 +429,43 @@ func TestAFailedDialPauses(t *testing.T) {
 	t.Logf("%d calls, %d dials in a second", calls, dials.Load())
 	if n := dials.Load(); n < 2 || n > 4 {
 		t.Fatalf("%d dials in a second", n)
+	}
+}
+
+// Canceled calls release l.calls immediately via CallContext and do not leak
+// per-call goroutines for the lane's full patience window.
+func TestCanceledCallsReleaseLaneAndDoNotLeakGoroutines(t *testing.T) {
+	zs, p := behind(t)
+	zs.slots = make([]slot, 1)
+	zs.patience.read = 5 * time.Minute
+	ctx := context.Background()
+	if err := zs.Ensure(ctx, "b"); err != nil {
+		t.Fatal(err)
+	}
+	settle(t, zs)
+	p.silence()
+
+	before := runtime.NumGoroutine()
+	const burst = 32
+	for range burst {
+		short, cancel := context.WithTimeout(ctx, 20*time.Millisecond)
+		_, err := zs.Has(short, "b")
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("canceled Has err = %v, want DeadlineExceeded", err)
+		}
+	}
+
+	zs.mu.Lock()
+	var pinned int
+	if l := zs.slots[0].lane; l != nil {
+		pinned = l.calls
+	}
+	zs.mu.Unlock()
+	if pinned != 0 {
+		t.Fatalf("lane.calls = %d after %d canceled callers, want 0", pinned, burst)
+	}
+	if delta := runtime.NumGoroutine() - before; delta >= burst {
+		t.Fatalf("goroutine delta = %d after %d canceled callers (leak suspected)", delta, burst)
 	}
 }

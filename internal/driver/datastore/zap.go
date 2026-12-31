@@ -225,6 +225,11 @@ func buildDSPurePQTLS(opts ZAPOptions) (*tls.Config, error) {
 // Single Pure-PQ mTLS 1.3 Cap'n Proto Two-Party RPC lane
 // ---------------------------------------------------------------------------
 
+const (
+	zapWriteTimeout  = 30 * time.Second
+	zapFinishTimeout = 2 * time.Second
+)
+
 type pendingResult struct {
 	ret rpcReturn
 	err error
@@ -234,6 +239,7 @@ type zapLane struct {
 	conn         *tls.Conn
 	tlsState     tls.ConnectionState
 	bootstrapCap uint32
+	slot         int
 
 	writeMu sync.Mutex
 	nextQID atomic.Uint32
@@ -247,23 +253,23 @@ type zapLane struct {
 }
 
 func dialZAPLane(ctx context.Context, addr string, tlsCfg *tls.Config, timeout time.Duration, auth ZAPAuthCredentials) (*zapLane, error) {
+	dialCtx := ctx
+	var cancel context.CancelFunc
+	if timeout > 0 {
+		if deadline, hasDeadline := ctx.Deadline(); !hasDeadline || time.Until(deadline) > timeout {
+			dialCtx, cancel = context.WithTimeout(ctx, timeout)
+			defer cancel()
+		}
+	}
 	var (
 		raw net.Conn
 		err error
 	)
 	if svc, ok := cloudzt.ServiceName(addr); ok {
-		dialCtx := ctx
-		var cancel context.CancelFunc
-		if timeout > 0 {
-			if _, hasDeadline := ctx.Deadline(); !hasDeadline {
-				dialCtx, cancel = context.WithTimeout(ctx, timeout)
-				defer cancel()
-			}
-		}
 		raw, err = ztDialFunc(dialCtx, svc)
 	} else {
-		dialer := &net.Dialer{Timeout: timeout}
-		raw, err = dialer.DialContext(ctx, "tcp", addr)
+		dialer := &net.Dialer{Timeout: timeout, KeepAlive: 30 * time.Second}
+		raw, err = dialer.DialContext(dialCtx, "tcp", addr)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("datastore zap dial %s: %w", addr, err)
@@ -272,7 +278,7 @@ func dialZAPLane(ctx context.Context, addr string, tlsCfg *tls.Config, timeout t
 		_ = tcp.SetNoDelay(true)
 	}
 	tc := tls.Client(raw, tlsCfg)
-	if err := tc.HandshakeContext(ctx); err != nil {
+	if err := tc.HandshakeContext(dialCtx); err != nil {
 		_ = tc.Close()
 		return nil, fmt.Errorf("datastore zap pure-pq handshake %s: %w", addr, err)
 	}
@@ -291,7 +297,7 @@ func dialZAPLane(ctx context.Context, addr string, tlsCfg *tls.Config, timeout t
 	go l.readLoop()
 
 	// Bootstrap DB::Zap::Datastore capability.
-	bootCap, err := l.bootstrap(ctx)
+	bootCap, err := l.bootstrap(dialCtx)
 	if err != nil {
 		_ = l.Close()
 		return nil, err
@@ -300,7 +306,7 @@ func dialZAPLane(ctx context.Context, addr string, tlsCfg *tls.Config, timeout t
 
 	// Bind session identity once per lane when credentials are supplied.
 	if auth.User != "" || auth.Password != "" || auth.Token != "" {
-		if _, err := l.authenticate(ctx, auth); err != nil {
+		if _, err := l.authenticate(dialCtx, auth); err != nil {
 			_ = l.Close()
 			return nil, fmt.Errorf("datastore zap authenticate: %w", err)
 		}
@@ -332,13 +338,31 @@ func (l *zapLane) Close() error {
 	return nil
 }
 
-func (l *zapLane) writeFrame(frame []byte) error {
+func (l *zapLane) writeFrame(ctx context.Context, frame []byte, fallbackTimeout time.Duration) error {
+	if fallbackTimeout <= 0 {
+		fallbackTimeout = zapWriteTimeout
+	}
+	deadline := time.Now().Add(fallbackTimeout)
+	if ctx != nil {
+		if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+			deadline = d
+		}
+	}
 	l.writeMu.Lock()
-	defer l.writeMu.Unlock()
 	if l.closed.Load() {
+		l.writeMu.Unlock()
 		return transport.ErrClosed
 	}
+	if err := l.conn.SetWriteDeadline(deadline); err != nil {
+		l.writeMu.Unlock()
+		l.fail(err)
+		return err
+	}
 	_, err := l.conn.Write(frame)
+	l.writeMu.Unlock()
+	if err != nil {
+		l.fail(err)
+	}
 	return err
 }
 
@@ -388,11 +412,10 @@ func (l *zapLane) sendQuestion(ctx context.Context, qid uint32, frame []byte, ke
 	l.pending[qid] = ch
 	l.pendMu.Unlock()
 
-	if err := l.writeFrame(frame); err != nil {
+	if err := l.writeFrame(ctx, frame, zapWriteTimeout); err != nil {
 		l.pendMu.Lock()
 		delete(l.pending, qid)
 		l.pendMu.Unlock()
-		l.fail(err)
 		return rpcReturn{}, err
 	}
 
@@ -402,7 +425,7 @@ func (l *zapLane) sendQuestion(ctx context.Context, qid uint32, frame []byte, ke
 			return rpcReturn{}, res.err
 		}
 		if !res.ret.noFinishNeeded {
-			_ = l.writeFrame(encodeFinishMessage(qid, !keepResultCaps))
+			_ = l.writeFrame(nil, encodeFinishMessage(qid, !keepResultCaps), zapFinishTimeout)
 		}
 		if res.ret.which != rpcRetResults {
 			return rpcReturn{}, fmt.Errorf("datastore zap: %s", res.ret.errText)
@@ -412,7 +435,7 @@ func (l *zapLane) sendQuestion(ctx context.Context, qid uint32, frame []byte, ke
 		l.pendMu.Lock()
 		delete(l.pending, qid)
 		l.pendMu.Unlock()
-		_ = l.writeFrame(encodeFinishMessage(qid, true))
+		_ = l.writeFrame(nil, encodeFinishMessage(qid, true), zapFinishTimeout)
 		return rpcReturn{}, ctx.Err()
 	}
 }
@@ -447,7 +470,7 @@ func (l *zapLane) release(capID uint32) {
 	if l == nil || l.closed.Load() {
 		return
 	}
-	_ = l.writeFrame(encodeReleaseMessage(capID, 1))
+	_ = l.writeFrame(nil, encodeReleaseMessage(capID, 1), zapFinishTimeout)
 }
 
 func (l *zapLane) authenticate(ctx context.Context, auth ZAPAuthCredentials) (string, error) {
@@ -472,6 +495,12 @@ func (l *zapLane) authenticate(ctx context.Context, auth ZAPAuthCredentials) (st
 // Striped multi-lane Pure-PQ mTLS 1.3 ZAPClient
 // ---------------------------------------------------------------------------
 
+type laneDial struct {
+	done chan struct{}
+	lane *zapLane
+	err  error
+}
+
 // ZAPClient is a concurrency-safe, multi-lane striped Pure-PQ mTLS 1.3 client
 // for hanzoai/datastore's native ZapServer (:9996, datastore.zap).
 type ZAPClient struct {
@@ -480,10 +509,14 @@ type ZAPClient struct {
 	tlsCfg      *tls.Config
 	dialTimeout time.Duration
 
-	mu     sync.Mutex
-	lanes  []*zapLane
-	rr     atomic.Uint64
-	closed atomic.Bool
+	closeCtx    context.Context
+	closeCancel context.CancelFunc
+
+	mu      sync.Mutex
+	lanes   []*zapLane
+	dialing []*laneDial
+	rr      atomic.Uint64
+	closed  atomic.Bool
 
 	schemaMu    sync.RWMutex
 	schemaCache map[string]map[string]string
@@ -519,54 +552,143 @@ func NewZAPClient(opts ZAPOptions) (*ZAPClient, error) {
 	if opts.Auth.Database == "" {
 		opts.Auth.Database = zapDSDefaultDB
 	}
+	closeCtx, closeCancel := context.WithCancel(context.Background())
 	return &ZAPClient{
 		addr:        opts.Addr,
 		auth:        opts.Auth,
 		tlsCfg:      tlsCfg,
 		dialTimeout: timeout,
+		closeCtx:    closeCtx,
+		closeCancel: closeCancel,
 		lanes:       make([]*zapLane, nLanes),
+		dialing:     make([]*laneDial, nLanes),
 		schemaCache: make(map[string]map[string]string),
 	}, nil
 }
 
 func (c *ZAPClient) acquireLane(ctx context.Context) (*zapLane, error) {
+	idx := int(c.rr.Add(1)-1) % len(c.lanes)
+	return c.acquireLaneSlot(ctx, idx)
+}
+
+func (c *ZAPClient) acquireLaneSlot(ctx context.Context, idx int) (*zapLane, error) {
 	if c.closed.Load() {
 		return nil, transport.ErrClosed
 	}
-	idx := int(c.rr.Add(1)-1) % len(c.lanes)
-
-	c.mu.Lock()
-	if l := c.lanes[idx]; l != nil && !l.isClosed() {
-		c.mu.Unlock()
-		return l, nil
-	}
-	c.mu.Unlock()
-
-	lane, err := dialZAPLane(ctx, c.addr, c.tlsCfg, c.dialTimeout, c.auth)
-	if err != nil {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
+	for {
+		c.mu.Lock()
+		if c.closed.Load() {
+			c.mu.Unlock()
+			return nil, transport.ErrClosed
+		}
+		if l := c.lanes[idx]; l != nil && !l.isClosed() {
+			c.mu.Unlock()
+			return l, nil
+		}
+		inflight := c.dialing[idx]
+		if inflight == nil {
+			inflight = &laneDial{done: make(chan struct{})}
+			c.dialing[idx] = inflight
+			go c.dialSlot(idx, inflight, ctx)
+		}
+		c.mu.Unlock()
+
+		select {
+		case <-inflight.done:
+			if inflight.err != nil {
+				return nil, inflight.err
+			}
+			if inflight.lane != nil && !inflight.lane.isClosed() {
+				return inflight.lane, nil
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+}
+
+func (c *ZAPClient) dialSlot(idx int, d *laneDial, originCtx context.Context) {
+	dialCtx, cancel := context.WithTimeout(context.WithoutCancel(originCtx), c.dialTimeout)
+	stopClose := context.AfterFunc(c.closeCtx, cancel)
+	lane, err := dialZAPLane(dialCtx, c.addr, c.tlsCfg, c.dialTimeout, c.auth)
+	stopClose()
+	cancel()
+
+	var closeExtra *zapLane
 	c.mu.Lock()
-	if c.closed.Load() {
-		c.mu.Unlock()
-		_ = lane.Close()
-		return nil, transport.ErrClosed
+	if c.dialing[idx] == d {
+		c.dialing[idx] = nil
 	}
-	if existing := c.lanes[idx]; existing != nil && !existing.isClosed() {
-		c.mu.Unlock()
-		_ = lane.Close()
-		return existing, nil
+	if err != nil {
+		d.err = err
+	} else if c.closed.Load() {
+		d.err = transport.ErrClosed
+		closeExtra = lane
+	} else if existing := c.lanes[idx]; existing != nil && !existing.isClosed() {
+		d.lane = existing
+		closeExtra = lane
+	} else {
+		lane.slot = idx
+		c.lanes[idx] = lane
+		d.lane = lane
 	}
-	c.lanes[idx] = lane
+	close(d.done)
 	c.mu.Unlock()
-	return lane, nil
+
+	if closeExtra != nil {
+		_ = closeExtra.Close()
+	}
+}
+
+func isStaleLaneErr(err error) bool {
+	if err == nil || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return false
+	}
+	var mid midFrameReadErr
+	if errors.As(err, &mid) {
+		return false
+	}
+	if errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) || errors.Is(err, transport.ErrClosed) {
+		return true
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "broken pipe") ||
+		strings.Contains(msg, "connection reset") ||
+		strings.Contains(msg, "closed network connection")
+}
+
+func (c *ZAPClient) callBootstrap(
+	ctx context.Context,
+	methodID uint16,
+	writeParams func(payload capnpStructBuilder),
+) (rpcReturn, error) {
+	lane, err := c.acquireLane(ctx)
+	if err != nil {
+		return rpcReturn{}, err
+	}
+	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodID, false, writeParams)
+	if err != nil && isStaleLaneErr(err) && ctx.Err() == nil && !c.closed.Load() {
+		lane.fail(err)
+		fresh, dialErr := c.acquireLaneSlot(ctx, lane.slot)
+		if dialErr != nil {
+			return rpcReturn{}, dialErr
+		}
+		return fresh.call(ctx, fresh.bootstrapCap, ifaceIDDatastore, methodID, false, writeParams)
+	}
+	return ret, err
 }
 
 // Close shuts down every Pure-PQ mTLS 1.3 lane.
 func (c *ZAPClient) Close() error {
 	if c == nil || !c.closed.CompareAndSwap(false, true) {
 		return nil
+	}
+	if c.closeCancel != nil {
+		c.closeCancel()
 	}
 	c.mu.Lock()
 	lanes := c.lanes
@@ -611,14 +733,10 @@ func (c *ZAPClient) Ping(ctx context.Context) error {
 // ExecQuery invokes DB::Zap::Datastore.execQuery and returns raw bytes in format
 // (defaulting to ClickHouse binary columnar "Native" format; zero HTTP/JSON).
 func (c *ZAPClient) ExecQuery(ctx context.Context, sql, format string) ([]byte, error) {
-	lane, err := c.acquireLane(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if format == "" {
 		format = "Native"
 	}
-	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSExecQuery, false, func(payload capnpStructBuilder) {
+	ret, err := c.callBootstrap(ctx, methodDSExecQuery, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 3)
 		params.setText(0, sql)
 		params.setText(1, format)
@@ -666,17 +784,13 @@ func (c *ZAPClient) Query(ctx context.Context, sql string, args ...any) ([]map[s
 
 // Insert invokes DB::Zap::Datastore.insert and returns the number of written rows.
 func (c *ZAPClient) Insert(ctx context.Context, database, table, format string, rows []byte) (uint64, error) {
-	lane, err := c.acquireLane(ctx)
-	if err != nil {
-		return 0, err
-	}
 	if database == "" {
 		database = c.auth.Database
 	}
 	if format == "" {
 		format = "Native"
 	}
-	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSInsert, false, func(payload capnpStructBuilder) {
+	ret, err := c.callBootstrap(ctx, methodDSInsert, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 5)
 		params.setText(0, database)
 		params.setText(1, table)
@@ -765,17 +879,13 @@ func (c *ZAPClient) lookupTableColumnTypes(ctx context.Context, db, tbl string) 
 
 // InsertColumnarBatch invokes DB::Zap::Datastore.insertColumnarBatch.
 func (c *ZAPClient) InsertColumnarBatch(ctx context.Context, batch ColumnarBatch) (uint64, error) {
-	lane, err := c.acquireLane(ctx)
-	if err != nil {
-		return 0, err
-	}
 	if batch.Database == "" {
 		batch.Database = c.auth.Database
 	}
 	if batch.Auth == (ZAPAuthCredentials{}) {
 		batch.Auth = c.auth
 	}
-	ret, err := lane.call(ctx, lane.bootstrapCap, ifaceIDDatastore, methodDSInsertColumnarBatch, false, func(payload capnpStructBuilder) {
+	ret, err := c.callBootstrap(ctx, methodDSInsertColumnarBatch, func(payload capnpStructBuilder) {
 		params := payload.initStruct(0, 0, 1)
 		writeColumnarBatch(params.initStruct(0, 1, 6), batch)
 	})

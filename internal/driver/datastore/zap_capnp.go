@@ -236,9 +236,21 @@ type capnpMessage struct {
 	segments [][]byte
 }
 
+// midFrameReadErr marks a transport error that occurred after at least one
+// response byte was already read from the stream (never safe to retry).
+type midFrameReadErr struct {
+	err error
+}
+
+func (e midFrameReadErr) Error() string { return e.err.Error() }
+func (e midFrameReadErr) Unwrap() error { return e.err }
+
 func readCapnpMessage(r io.Reader) (*capnpMessage, error) {
 	var hdr [8]byte
-	if _, err := io.ReadFull(r, hdr[:]); err != nil {
+	if n, err := io.ReadFull(r, hdr[:]); err != nil {
+		if n > 0 {
+			return nil, midFrameReadErr{err: err}
+		}
 		return nil, err
 	}
 	segCount := uint64(binary.LittleEndian.Uint32(hdr[0:4])) + 1
@@ -255,7 +267,7 @@ func readCapnpMessage(r io.Reader) (*capnpMessage, error) {
 		}
 		extra := make([]byte, extraU32*4)
 		if _, err := io.ReadFull(r, extra); err != nil {
-			return nil, err
+			return nil, midFrameReadErr{err: err}
 		}
 		for i := uint64(1); i < segCount; i++ {
 			segWords[i] = binary.LittleEndian.Uint32(extra[(i-1)*4 : i*4])
@@ -276,7 +288,7 @@ func readCapnpMessage(r io.Reader) (*capnpMessage, error) {
 		buf := make([]byte, n)
 		if n > 0 {
 			if _, err := io.ReadFull(r, buf); err != nil {
-				return nil, err
+				return nil, midFrameReadErr{err: err}
 			}
 		}
 		segs[i] = buf

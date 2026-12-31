@@ -294,6 +294,9 @@ func (s *zapStore) Close() error {
 			gone = append(gone, at.lane)
 		}
 	}
+	for _, l := range gone {
+		l.stopWatchLocked()
+	}
 	clear(s.slots)
 	s.closes++
 	close(s.changed)
@@ -749,17 +752,30 @@ func (s *zapStore) Join(ctx context.Context, bucket, key, id string, parts []obj
 	if err != nil {
 		return object.Info{}, err
 	}
+	etag := strings.Trim(resp.Etag(), `"`)
+	size := resp.Size()
+	var mod time.Time
+	switch {
+	case resp.LastModifiedUnixNs() > 0:
+		mod = time.Unix(0, resp.LastModifiedUnixNs()).UTC()
+	case resp.LastModifiedUnix() > 0:
+		mod = time.Unix(resp.LastModifiedUnix(), 0).UTC()
+	}
+	if etag != "" && (size > 0 || len(parts) == 0) && !mod.IsZero() {
+		return object.Info{
+			Key:      key,
+			Size:     size,
+			ETag:     etag,
+			Modified: mod,
+		}, nil
+	}
 	if in, err := s.Stat(ctx, bucket, key); err == nil {
 		return in, nil
 	}
-	var mod time.Time
-	if ts := resp.LastModifiedUnix(); ts > 0 {
-		mod = time.Unix(ts, 0).UTC()
-	}
 	return object.Info{
 		Key:      key,
-		Size:     resp.Size(),
-		ETag:     strings.Trim(resp.Etag(), `"`),
+		Size:     size,
+		ETag:     etag,
 		Modified: mod,
 	}, nil
 }

@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,10 +42,11 @@ import (
 // memObjectStore is a full in-memory s3obj.ObjectStore backing a live
 // hanzo.ai/s3/s3/svc/object ZAP server (:18901 protocol) in tests.
 type memObjectStore struct {
-	mu      sync.Mutex
-	buckets map[string]*memBucket
-	uploads map[string]*memUpload
-	nextID  int
+	mu        sync.Mutex
+	buckets   map[string]*memBucket
+	uploads   map[string]*memUpload
+	nextID    int
+	statCalls atomic.Int32
 }
 
 type memBucket struct {
@@ -142,6 +144,7 @@ func (m *memObjectStore) RemoveBucket(_ context.Context, bucket string, force bo
 }
 
 func (m *memObjectStore) Stat(_ context.Context, bucket, key string) (s3obj.ObjectInfo, error) {
+	m.statCalls.Add(1)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	b, ok := m.buckets[bucket]
@@ -634,12 +637,16 @@ func TestZAPStore_PurePQ_ConformanceAndAuth(t *testing.T) {
 	if err != nil || len(listed) != 2 || listed[0].Number != 1 || listed[1].Number != 2 {
 		t.Fatalf("Parts = %+v, err=%v", listed, err)
 	}
+	statsBeforeJoin := mem.statCalls.Load()
 	joined, err := zs.Join(ctx, "mp-bkt", "joined.bin", uploadID, []object.Part{
 		{Number: 1, ETag: p1.ETag},
 		{Number: 2, ETag: p2.ETag},
 	})
-	if err != nil || joined.Size != 9 {
+	if err != nil || joined.Size != 9 || joined.ETag == "" || joined.Modified.IsZero() {
 		t.Fatalf("Join = %+v, err=%v", joined, err)
+	}
+	if delta := mem.statCalls.Load() - statsBeforeJoin; delta != 0 {
+		t.Fatalf("Join issued %d redundant StatObject RPC(s), want 0", delta)
 	}
 	body, err := zs.Open(ctx, "mp-bkt", "joined.bin", object.Get{})
 	if err != nil {

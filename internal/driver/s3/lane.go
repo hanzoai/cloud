@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -65,8 +66,19 @@ type lane struct {
 	moved atomic.Int64 // Unix nanoseconds: when it last moved
 	born  time.Time
 
-	calls int  // calls still waiting on it, under the store's mu
-	left  bool // out of its slot; closed when the last call leaves
+	calls      int         // calls still waiting on it, under the store's mu
+	left       bool        // out of its slot; closed when the last call leaves
+	watch      *time.Timer // single shared silence check after canceled callers, under s.mu
+	watchBegan time.Time
+	watchQuiet time.Duration
+	watchAt    time.Time
+}
+
+func (l *lane) stopWatchLocked() {
+	if l.watch != nil {
+		l.watch.Stop()
+		l.watch = nil
+	}
 }
 
 func (l *lane) close() {
@@ -152,48 +164,144 @@ func lost(err error) bool {
 }
 
 // ride sends one call on l, which the caller took. It returns when the answer
-// arrives, the lane has been silent for this call's patience, or ctx ends. The
-// watch on l goes on past a caller who left, so that a silent connection is found
-// however short the callers' patience is.
+// arrives, the lane has been silent for this call's patience, or ctx ends.
+// Using CallContext on the caller goroutine releases l.calls and the pending
+// promise map entry immediately when ctx ends without leaking per-call
+// goroutines, while a single shared per-lane timer still retires silent lanes
+// after impatient callers leave.
 func (s *zapStore) ride(ctx context.Context, l *lane, envelope []byte, quiet time.Duration) (rpc.Response, error) {
-	type answer struct {
-		res rpc.Response
-		err error
+	var leaveOnce sync.Once
+	leave := func() { leaveOnce.Do(func() { s.leave(l) }) }
+	defer leave()
+
+	if err := ctx.Err(); err != nil {
+		return rpc.Response{}, err
 	}
-	sent, done := make(chan answer, 1), make(chan answer, 1)
+
 	began := time.Now()
-	go func() {
-		res, err := l.conn.Call(envelope)
-		sent <- answer{res, err}
-	}()
-	go func() {
-		defer s.leave(l)
-		wait := time.NewTimer(quiet)
-		defer wait.Stop()
-		for {
-			select {
-			case a := <-sent:
-				done <- a
-				return
-			case <-wait.C:
-				if silent := l.silentFor(began); silent < quiet {
-					wait.Reset(quiet - silent)
-					continue
-				}
-				// The call gives up here. A call on the same lane with more
-				// patience keeps waiting on it: the server may only be slow.
-				s.retire(l, began)
-				done <- answer{err: fmt.Errorf("%w for %v", errSilent, quiet)}
-				return
-			}
+	callCtx, cancelCall := context.WithCancel(ctx)
+	defer cancelCall()
+
+	var (
+		mu         sync.Mutex
+		stopped    bool
+		timedOut   bool
+		retireDone chan struct{}
+		timer      *time.Timer
+	)
+	var checkSilence func()
+	checkSilence = func() {
+		mu.Lock()
+		if stopped {
+			mu.Unlock()
+			return
 		}
-	}()
-	select {
-	case a := <-done:
-		return a.res, a.err
-	case <-ctx.Done():
-		return rpc.Response{}, ctx.Err()
+		if silent := l.silentFor(began); silent < quiet {
+			timer.Reset(quiet - silent)
+			mu.Unlock()
+			return
+		}
+		timedOut = true
+		stopped = true
+		done := make(chan struct{})
+		retireDone = done
+		mu.Unlock()
+		defer close(done)
+
+		// The call gives up here. A call on the same lane with more patience
+		// keeps waiting on it: the server may only be slow. Calling leave()
+		// before cancelCall() ensures that if this was the last call on l,
+		// l.raw.Close() unblocks any large write stalled in CallContext.
+		s.retire(l, began)
+		leave()
+		cancelCall()
 	}
+	mu.Lock()
+	timer = time.AfterFunc(quiet, checkSilence)
+	mu.Unlock()
+
+	res, err := l.conn.CallContext(callCtx, envelope)
+
+	mu.Lock()
+	wasTimedOut := timedOut
+	done := retireDone
+	stopped = true
+	timer.Stop()
+	mu.Unlock()
+
+	if wasTimedOut {
+		<-done
+		return rpc.Response{}, fmt.Errorf("%w for %v", errSilent, quiet)
+	}
+	if err != nil {
+		if ctx.Err() != nil {
+			s.watchSilence(l, began, quiet)
+			return rpc.Response{}, ctx.Err()
+		}
+		return rpc.Response{}, err
+	}
+	return res, nil
+}
+
+// watchSilence arms at most one shared timer on l after a caller cancels early
+// so a silently dead lane is still retired once quiet elapses without pinning
+// l.calls or retaining per-call goroutines.
+func (s *zapStore) watchSilence(l *lane, began time.Time, quiet time.Duration) {
+	if quiet <= 0 {
+		return
+	}
+	at := began.Add(quiet)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if l.left || l.conn.IsClosed() {
+		return
+	}
+	inSlot := false
+	for i := range s.slots {
+		if s.slots[i].lane == l {
+			inSlot = true
+			break
+		}
+	}
+	if !inSlot {
+		return
+	}
+	if l.watch != nil && !at.Before(l.watchAt) {
+		return
+	}
+	l.stopWatchLocked()
+	l.watchBegan = began
+	l.watchQuiet = quiet
+	l.watchAt = at
+	delay := time.Until(at)
+	if delay < 0 {
+		delay = 0
+	}
+	l.watch = time.AfterFunc(delay, func() { s.checkWatch(l) })
+}
+
+func (s *zapStore) checkWatch(l *lane) {
+	s.mu.Lock()
+	if l.left || l.conn.IsClosed() || l.watch == nil {
+		l.watch = nil
+		s.mu.Unlock()
+		return
+	}
+	began, quiet := l.watchBegan, l.watchQuiet
+	if l.moved.Load() > began.UnixNano() {
+		l.watch = nil
+		s.mu.Unlock()
+		return
+	}
+	if silent := l.silentFor(began); silent < quiet {
+		l.watchAt = time.Now().Add(quiet - silent)
+		l.watch = time.AfterFunc(quiet-silent, func() { s.checkWatch(l) })
+		s.mu.Unlock()
+		return
+	}
+	l.watch = nil
+	s.mu.Unlock()
+	s.retire(l, began)
 }
 
 // lane takes a live connection, dialing those that are missing. It waits for the
@@ -301,10 +409,13 @@ func (s *zapStore) dial(ctx context.Context) (*lane, error) {
 	if s.ztService != "" {
 		raw, err = s.dialZT(ctx, s.ztService)
 	} else {
-		raw, err = (&net.Dialer{}).DialContext(ctx, "tcp", s.addr)
+		raw, err = (&net.Dialer{KeepAlive: 30 * time.Second}).DialContext(ctx, "tcp", s.addr)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("s3 zap dial %s: %w", s.addr, err)
+	}
+	if tc, ok := raw.(*net.TCPConn); ok {
+		_ = tc.SetNoDelay(true)
 	}
 	l := &lane{raw: raw}
 	tc := tls.Client(watched{raw, &l.moved}, s.tlsCfg)
@@ -333,12 +444,18 @@ func (s *zapStore) retire(silent *lane, began time.Time) {
 		switch {
 		case l == nil:
 		case l.calls == 0 && l.moved.Load() < began.UnixNano():
+			l.stopWatchLocked()
 			s.slots[i].lane = nil
 			gone = append(gone, l)
 		case l == silent:
+			l.stopWatchLocked()
 			s.slots[i].lane = nil
-			l.left = true
-			s.left[l] = struct{}{}
+			if l.calls == 0 {
+				gone = append(gone, l)
+			} else {
+				l.left = true
+				s.left[l] = struct{}{}
+			}
 		}
 	}
 	s.mu.Unlock()
