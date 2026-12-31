@@ -232,19 +232,19 @@ func loadMLDSAKeyPair(certFile, keyFile string) (tls.Certificate, error) {
 // ResolvePQTLSFiles.
 func LoadPurePQClientTLS(caFile, certFile, keyFile, serverName string) (*tls.Config, error) {
 	files, err := ResolvePQTLSFiles(PQTLSFiles{
-		CA:         strings.TrimSpace(caFile),
-		Cert:       strings.TrimSpace(certFile),
-		Key:        strings.TrimSpace(keyFile),
+		CAFile:     strings.TrimSpace(caFile),
+		CertFile:   strings.TrimSpace(certFile),
+		KeyFile:    strings.TrimSpace(keyFile),
 		ServerName: strings.TrimSpace(serverName),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("zt pq-tls: resolve client credentials: %w", err)
 	}
-	pool, err := loadMLDSACAPool(files.CA)
+	pool, err := loadMLDSACAPool(files.CAFile)
 	if err != nil {
 		return nil, err
 	}
-	cert, err := loadMLDSAKeyPair(files.Cert, files.Key)
+	cert, err := loadMLDSAKeyPair(files.CertFile, files.KeyFile)
 	if err != nil {
 		return nil, err
 	}
