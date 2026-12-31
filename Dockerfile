@@ -32,8 +32,9 @@ ENV GOTOOLCHAIN=auto \
     GOWORK=off \
     GOPROXY=https://proxy.golang.org|direct \
     GOSUMDB=sum.golang.org \
-    GONOPROXY=none \
-    GONOSUMDB=github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/hanzozt/* \
+    GOPRIVATE=github.com/hanzokv/* \
+    GONOPROXY=github.com/hanzokv/* \
+    GONOSUMDB=github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/hanzozt/*,github.com/hanzokv/* \
     GOFLAGS=-mod=readonly \
     CGO_ENABLED=0
 
@@ -48,7 +49,12 @@ RUN apk add --no-cache git
 # Username" and is added to this list. They are in sum.golang.org, so luxfi is not
 # in GONOSUMDB.
 RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
-    GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=11 \
+    --mount=type=secret,id=GIT_AUTH_TOKEN \
+    --mount=type=secret,id=package_token \
+    KV_URL="https://git.hanzo.ai/hanzoai/kv-go"; \
+    if [ -s /run/secrets/GIT_AUTH_TOKEN ]; then KV_URL="https://x:$(cat /run/secrets/GIT_AUTH_TOKEN)@git.hanzo.ai/hanzoai/kv-go"; \
+    elif [ -s /run/secrets/package_token ]; then KV_URL="https://x:$(cat /run/secrets/package_token)@git.hanzo.ai/hanzoai/kv-go"; fi; \
+    GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=13 \
     GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/consensus.insteadOf GIT_CONFIG_VALUE_0=https://github.com/luxfi/consensus \
     GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/luxfi/corona.insteadOf GIT_CONFIG_VALUE_1=https://github.com/luxfi/corona \
     GIT_CONFIG_KEY_2=url.https://git.hanzo.ai/luxfi/crypto.insteadOf GIT_CONFIG_VALUE_2=https://github.com/luxfi/crypto \
@@ -60,6 +66,8 @@ RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     GIT_CONFIG_KEY_8=url.https://git.hanzo.ai/luxfi/mlwe.insteadOf GIT_CONFIG_VALUE_8=https://github.com/luxfi/mlwe \
     GIT_CONFIG_KEY_9=url.https://git.hanzo.ai/luxfi/pulsar.insteadOf GIT_CONFIG_VALUE_9=https://github.com/luxfi/pulsar \
     GIT_CONFIG_KEY_10=url.https://git.hanzo.ai/luxfi/threshold.insteadOf GIT_CONFIG_VALUE_10=https://github.com/luxfi/threshold \
+    GIT_CONFIG_KEY_11="url.${KV_URL}.git.insteadOf" GIT_CONFIG_VALUE_11=https://github.com/hanzokv/go.git \
+    GIT_CONFIG_KEY_12="url.${KV_URL}.insteadOf" GIT_CONFIG_VALUE_12=https://github.com/hanzokv/go \
     go mod download
 
 COPY . .
