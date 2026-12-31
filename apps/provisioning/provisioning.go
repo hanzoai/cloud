@@ -22,17 +22,17 @@ import (
 // kinds is the closed set of resource kinds this control plane provisions.
 // These strings are the Hanzo product names ("sql", "s3"), never the upstream
 // OSS name of the backend.
-var kinds = []string{"sql", "vector", "datastore", "kv", "search", "s3", "docdb"}
+var kinds = []string{"sql", "vector", "datastore", "kv", "search", "s3"}
 
 // unavailableKinds are kinds whose backend cannot currently grant a per-tenant-
 // SAFE credential. The control plane REFUSES to provision them — an honest 503
 // "not yet available" — rather than mint a cross-tenant capability. This is the
 // security bar: never a shared/cluster-wide grant.
 //
-// It is now EMPTY: datastore + docdb — the only two kinds a shared
-// datastore/FerretDB could never scope a per-tenant role on — moved to the
-// DEDICATED-instance strategy (dedicated.go, dedicatedEngines), where the org
-// owns the whole instance so its admin credential is naturally tenant-scoped.
+// It is now EMPTY: datastore — the kind a shared backend could never scope a
+// per-tenant role on — moved to the DEDICATED-instance strategy (dedicated.go,
+// dedicatedEngines), where the org owns the whole instance so its admin
+// credential is naturally tenant-scoped.
 // The mechanism stays so any FUTURE kind can be honest-gated before it can mint
 // a cross-tenant capability; a kind is never both gated and dedicated.
 var unavailableKinds = map[string]string{}
@@ -47,7 +47,7 @@ var unavailableKinds = map[string]string{}
 // PUBLIC_<KIND>_HOST / PUBLIC_<KIND>_PORT.
 func publicEndpoint(kind string) (host string, port int) {
 	switch kind {
-	case "vector", "search", "docdb", "s3":
+	case "vector", "search", "s3":
 		host, port = "api.hanzo.ai", 443 // https://api.hanzo.ai/v1/<kind>/*
 	case "sql":
 		host, port = "sql.hanzo.ai", 5432
@@ -86,8 +86,8 @@ func endpointFor(r Resource) (string, int) {
 // per-resource credential (so the generated password is meaningful and gets
 // sealed in KMS / returned once). It is now EMPTY: the only shared-logical kinds
 // left are vector, search and s3, which authenticate with a shared, out-of-band
-// key, so no per-resource password is produced. The four dedicated add-ons (kv,
-// sql, docdb, datastore) DO carry a real per-instance admin credential, but the
+// key, so no per-resource password is produced. The three dedicated add-ons
+// (kv, sql, datastore) DO carry a real per-instance admin credential, but the
 // dedicated strategy handles their secret lifecycle directly (see dedicated.go);
 // this map only governs the shared-logical path. Kept as the mechanism so a
 // FUTURE secretful shared kind can opt in with one entry.
@@ -122,7 +122,7 @@ type state struct {
 	sec   *secrets
 	reg   map[string]Provisioner
 	// orch is the cluster orchestrator for the DEDICATED-instance strategy
-	// (datastore, docdb). Nil off-cluster: dedicated create then fails closed 503.
+	// (sql, kv, datastore). Nil off-cluster: dedicated create then fails closed 503.
 	orch orchestrator
 	// stopMeter halts the recurring footprint meter (set by startFootprintMeter).
 	stopMeter func()
@@ -155,8 +155,8 @@ type provisionResult struct {
 	// ID is the resource's server-minted handle, "rs_"-prefixed. The caller does
 	// not choose it, and it is what every read and the delete address.
 	ID string `json:"id"`
-	// Kind is the product provisioned: sql, vector, datastore, kv, search, s3 or
-	// docdb. It is the route that was called, not a body field.
+	// Kind is the product provisioned: sql, kv, datastore, vector, search, or s3.
+	// It is the route that was called, not a body field.
 	Kind string `json:"kind"`
 	// Name is the org-unique slug the caller asked for, lower-cased. Every
 	// physical name on the backend derives from it.
@@ -245,7 +245,7 @@ func routes(z cloud.Router, s *cloud.Service[state]) {
 // create provisions a new resource of kind for the caller's org. Two strategies
 // share one preamble (auth, name validation, billing gate, dedup): the shared-
 // logical kinds create a resource inside a live shared backend; the dedicated
-// kinds (datastore, docdb) launch the org's OWN instance (createDedicated).
+// kinds (sql, kv, datastore) launch the org's OWN instance (createDedicated).
 // ----- tenancy + naming -----------------------------------------------------
 
 // tenant resolves the org for a request. Empty org is allowed only for admins,

@@ -116,7 +116,6 @@ var custodied = map[string]holding{
 	// apps/provisioning: a provisioned resource's admin password, one subtree
 	// per kind (orgs/<org>/<kind>/<name>).
 	"datastore": {app: "provisioning"},
-	"docdb":     {app: "provisioning"},
 	"kv":        {app: "provisioning"},
 	"s3":        {app: "provisioning"},
 	"search":    {app: "provisioning"},

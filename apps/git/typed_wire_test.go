@@ -180,7 +180,6 @@ var voidOps = map[string]bool{
 	"DELETE /v1/git/repos/{name}/issues/{number}/comments/{id}": true,
 	"DELETE /v1/git/repos/{name}/subscriptions/{id}":            true,
 	"DELETE /v1/git/repos/{name}/targets/{id}":                  true,
-	"DELETE /v1/git/keys/{id}":                                  true,
 }
 
 // TestVoidOpsPublishTheStatusTheySend holds every typed op's DOCUMENTED success

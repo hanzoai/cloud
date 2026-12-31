@@ -2,9 +2,9 @@ package provisioning
 
 // Dedicated-instance strategy — TRUE multitenancy by isolation-by-instance.
 //
-// datastore (datastore) and docdb (FerretDB) are NOT provisioned as a logical
-// resource inside a shared backend. A shared datastore/FerretDB cannot scope a
-// per-tenant role (that is why both were honest-gated: unavailableKinds). Here
+// Dedicated add-ons (sql, kv, datastore) are NOT provisioned as a logical
+// resource inside a shared backend. A shared datastore cannot scope a
+// per-tenant role (that is why it was honest-gated: unavailableKinds). Here
 // each create() launches the org's OWN dedicated instance — a StatefulSet +
 // Service + PVC materialized by the Hanzo operator from a `Datastore` CR the
 // control plane writes into the org's namespace (tenant-<org>). Because the org
@@ -23,7 +23,7 @@ package provisioning
 //     create, and a recurring footprint charge for as long as it runs. Drop
 //     stops the meter (the row is removed).
 //
-// FOUR kinds are dedicated (sql, kv, datastore, docdb — dedicatedEngines below);
+// THREE kinds are dedicated (sql, kv, datastore — dedicatedEngines below);
 // the three shared-logical ones (vector, search, s3) keep their strategy in
 // provisioner.go. sql and kv moved here after this file's header was first
 // written, so the split is stated once, from the two maps, and not twice.
@@ -127,7 +127,7 @@ type enginePort struct {
 // (admin) user. Adding a dedicated kind = one more entry here. Nothing else in
 // the control plane special-cases a kind.
 type engine struct {
-	prefix     string // instance-name prefix (keeps a datastore and a docdb of one (org,name) distinct)
+	prefix     string // instance-name prefix (keeps dedicated engines of one (org,name) distinct)
 	dsType     string // Datastore CR spec.type (selects the operator's engine branch)
 	image      string // container image repository
 	tag        string // container image tag (pinned; never :latest)
@@ -146,7 +146,7 @@ type engine struct {
 	// adminUser overrides the DSN/role username (else dedicatedAdminUser="admin").
 	// Valkey ("kv") authenticates its built-in "default" user via requirepass —
 	// there is no "admin" ACL user — so kv sets this to "default"; a made-up
-	// username would fail AUTH. Empty ⇒ "admin" (datastore/sql/docdb).
+	// username would fail AUTH. Empty ⇒ "admin" (datastore/sql).
 	adminUser string
 	// env is non-secret plain env stamped on the CR's spec.env. sql needs
 	// SQL_DATA=<mount>/sqldata: a fresh block PVC root holds a lost+found that
@@ -180,21 +180,21 @@ type engine struct {
 	dataMount string
 	// fsGroup, when non-zero, is the pod-level securityContext.fsGroup the
 	// operator stamps on the StatefulSet (spec.fsGroup). A freshly-provisioned
-	// block PVC is mounted root:root, so a NON-root image (FerretDB runs as UID
-	// 1000, distroless — no entrypoint can chown) cannot write its data dir until
-	// the kubelet group-owns the volume to fsGroup. Only engines whose image runs
-	// non-root and self-manages nothing need this; a root/self-chowning image
-	// (datastore) leaves it 0 and gets no securityContext (byte-identical STS).
+	// block PVC is mounted root:root, so a non-root image (no entrypoint can
+	// chown) cannot write its data dir until the kubelet group-owns the volume
+	// to fsGroup. Only engines whose image runs non-root and self-manages
+	// nothing need this; a root/self-chowning image (datastore) leaves it 0
+	// and gets no securityContext (byte-identical STS).
 	fsGroup int64
 }
 
 // dedicatedEngines is the closed set of kinds provisioned as a dedicated
-// instance. It is exactly the FOUR on-demand data add-ons — Hanzo KV / SQL /
-// DocDB / Datastore — every product runs on Base/SQLite by default and an org
+// instance. It is the THREE on-demand data add-ons — Hanzo KV / SQL /
+// Datastore — every product runs on Base/SQLite by default and an org
 // ENABLES one of these per instance on demand (disabling reverts to Base). All
-// four route through the ONE identical dedicated path (createDedicated), varying
+// three route through the ONE identical dedicated path (createDedicated), varying
 // only by the data in this table: the operator materializes each as a Datastore
-// CR of the matching spec.type (valkey / postgresql / docdb / datastore). Adding
+// CR of the matching spec.type (valkey / postgresql / datastore). Adding
 // an add-on kind = one more entry here; nothing else in the control plane
 // special-cases a kind. sql + kv moved here from the shared-logical registry so
 // each org OWNS its instance — a per-tenant credential is naturally scoped and a
@@ -276,7 +276,7 @@ var dedicatedEngines = map[string]engine{
 	// DATASTORE_USER (with DATASTORE_PASSWORD) on DATASTORE_DB at entrypoint and
 	// drops the built-in default user, so the provisioned user is the instance
 	// admin — the exact env the shared datastore StatefulSet uses. Tag is pinned
-	// to an IMMUTABLE build (env-overridable, symmetric with sql/kv/docdb): a
+	// to an IMMUTABLE build (env-overridable, symmetric with sql/kv): a
 	// floating ":26" resolves to whichever of the two datastore lineages (bridge
 	// vs fork, distinct data dirs) last pushed under it — a per-org instance must
 	// boot a deterministic image, so pin the digest-stable tag the shared
@@ -298,44 +298,6 @@ var dedicatedEngines = map[string]engine{
 			return fmt.Sprintf("datastore://%s:%s@%s:%d/%s?protocol=http", user, pw, host, port, db)
 		},
 	},
-	// FerretDB on Hanzo SQL ("docdb"): the managed "document database" is a
-	// dedicated per-org FerretDB instance speaking the MongoDB wire protocol on
-	// :27017, backed by Hanzo SQL (SQLite, pure-Go modernc — Mongo databases map
-	// to SQLite files under /state, collections to tables, documents to JSON1
-	// rows). Existing MongoDB drivers/clients (mongodb://) work unchanged. ZERO
-	// raw mongod (no WiredTiger), ZERO Postgres. Per-instance SCRAM auth via
-	// FerretDB's SQLite-backend authentication (FERRETDB_SETUP_*). Runs on the
-	// generic Datastore controller — image/ports/volumeMounts drive the
-	// StatefulSet verbatim, no operator branch needed.
-	"docdb": {
-		prefix: "ddb", dsType: "docdb",
-		image: "ghcr.io/hanzoai/docdb-sqlite", tag: env.Or("CLOUD_DEDICATED_DOCDB_TAG", "1.24.0"),
-		ports:      []enginePort{{"mongo", 27017}},
-		clientPort: 27017,
-		dataMount:  "/state",
-		fsGroup:    1000, // FerretDB image runs as UID:GID 1000 (distroless); PVC must be group-writable
-		memReq:     env.Or("CLOUD_DEDICATED_DOCDB_MEM_REQUEST", "128Mi"), memLim: env.Or("CLOUD_DEDICATED_DOCDB_MEM_LIMIT", "512Mi"),
-		secretEnv: func(user, pw, db string) map[string]string {
-			// FerretDB v1.24 SQLite backend + per-instance SCRAM auth. Data at
-			// rest is SQLite files under /state — NO mongod, NO Postgres. The
-			// SQLite backend requires new-auth to bootstrap the setup user, and
-			// --setup-database is rejected without it (FerretDB main.go). State
-			// dir is pinned to the PVC so process state persists across restarts.
-			return map[string]string{
-				"FERRETDB_HANDLER":              "sqlite",
-				"FERRETDB_SQLITE_URL":           "file:/state/",
-				"FERRETDB_STATE_DIR":            "/state",
-				"FERRETDB_LISTEN_ADDR":          ":27017",
-				"FERRETDB_TEST_ENABLE_NEW_AUTH": "true",
-				"FERRETDB_SETUP_USERNAME":       user,
-				"FERRETDB_SETUP_PASSWORD":       pw,
-				"FERRETDB_SETUP_DATABASE":       db,
-			}
-		},
-		dsn: func(user, pw, host string, port int, db string) string {
-			return fmt.Sprintf("mongodb://%s:%s@%s:%d/%s?authSource=%s", user, pw, host, port, db, db)
-		},
-	},
 }
 
 // tenantNamespace is the org's physical namespace — the cross-tenant isolation
@@ -354,7 +316,7 @@ func tenantNamespace(org string) string {
 // instanceName is the dedicated instance's deterministic, DNS-1123 name:
 // <prefix>-<orgHash10>-<name>. The fixed-width org hash keeps the org→name
 // boundary unambiguous (two orgs never fold onto one instance); the kind prefix
-// keeps a datastore and a docdb of the same (org,name) distinct. Bounded well
+// keeps dedicated kinds of the same (org,name) distinct. Bounded well
 // inside 63 chars even after the StatefulSet pod (-0) and PVC (data-…-0)
 // suffixes (name ≤ 40 by nameRE).
 func instanceName(kind, org, name string) string {
@@ -763,8 +725,8 @@ func sizeToGB(size string) int {
 // instance. It lives in tenant-<org>, is labeled with the org + resource id (the
 // ownership/cost-attribution boundary), and pins image/ports/storage/resources
 // explicitly. The admin credential is referenced by name only (envFrom
-// secretRef) — never inlined. The `Datastore` Kind is used (not `DocDB`) because
-// only its controller writes status.phase, the readiness signal.
+// secretRef) — never inlined. The `Datastore` Kind is used because only its
+// controller writes status.phase, the readiness signal.
 func datastoreCR(ns, org, inst, resourceID, kind string, e engine, size, storageClass, secretName, pullSecret string) *unstructured.Unstructured {
 	ports := make([]any, 0, len(e.ports))
 	for _, p := range e.ports {
@@ -786,7 +748,7 @@ func datastoreCR(ns, org, inst, resourceID, kind string, e engine, size, storage
 		},
 		"partOf": "managed-database",
 	}
-	// Admin-credential wiring. Env-configured engines (datastore/sql/docdb) read
+	// Admin-credential wiring. Env-configured engines (datastore/sql) read
 	// it via one envFrom secretRef. A mounted engine (kv) instead reads a config
 	// FILE the same Secret projects — mounted read-only at secretMount and loaded
 	// via args — because the kv-server binary takes no password from env. Either

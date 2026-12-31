@@ -43,7 +43,7 @@ func productOf(md map[string]any) string {
 		return "agents" // meter surface (singular) → console product id (plural).
 	case "provisioning":
 		if k := mStr(md, "model"); k != "" {
-			return k // the provisioned kind IS the product: sql/kv/vector/docdb/...
+			return k // the provisioned kind IS the product: sql/kv/vector/datastore/...
 		}
 		return "provisioning"
 	case "security.scan":

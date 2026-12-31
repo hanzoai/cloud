@@ -1,19 +1,19 @@
-// Package provisioning is one-click data add-ons: a SQL, key-value, document,
-// vector, search or object store, wired straight into your app.
+// Package provisioning is one-click data add-ons: a SQL, key-value,
+// analytical datastore, vector, search or object store, wired straight into
+// your app.
 //
 // It turns "create a database" into a real logical resource inside an
 // already-live, shared product backend, per the unified /v1 binary (HIP-0106).
 //
-// One HTTP surface, seven kinds, two strategies:
+// One HTTP surface, six kinds, two strategies:
 //
-// DEDICATED-instance — the four on-demand data add-ons. Each org OWNS its
+// DEDICATED-instance — the three on-demand data add-ons. Each org OWNS its
 // instance (an operator Datastore CR in tenant-<org>), so its admin credential
 // is naturally tenant-scoped; the assembled DSN is injected as <KIND>_URL into
 // the app instance's addons Secret, switching it off Base onto the backend:
 //
 //	kv        -> Hanzo KV        Datastore type=valkey       kv://…:6379
 //	sql       -> Hanzo SQL       Datastore type=postgresql   postgres://…:5432
-//	docdb     -> Hanzo DocDB     Datastore type=docdb        mongodb://…:27017
 //	datastore -> Hanzo Datastore Datastore type=datastore    datastore://…:8123
 //
 // SHARED-logical — a logical resource inside an already-live shared backend:

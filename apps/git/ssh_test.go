@@ -23,9 +23,9 @@ import (
 	"hanzo.ai/ha/hanzodlease"
 )
 
-// TestGitKeysRetiredGone proves /v1/git/keys fails closed with HTTP 410 Gone
-// directing callers to /v1/iam/ssh/ca and never creates a legacy ssh_keys.db.
-func TestGitKeysRetiredGone(t *testing.T) {
+// TestGitKeysRemoved proves the retired bare-key SSH endpoints (/v1/git/keys*)
+// are no longer mounted (404 Not Found) and never create a legacy ssh_keys.db.
+func TestGitKeysRemoved(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
 		app := mountApp(t)
 		dataDir := mounted.Load().State.dataDir
@@ -41,11 +41,8 @@ func TestGitKeysRetiredGone(t *testing.T) {
 		}
 		for _, tc := range cases {
 			code, body := do(t, app, tc.method, tc.path, "acme", tc.body)
-			if code != http.StatusGone {
-				t.Fatalf("%s %s = %d (%s), want 410 Gone", tc.method, tc.path, code, body)
-			}
-			if !strings.Contains(string(body), "/v1/iam/ssh/ca") {
-				t.Fatalf("%s %s body = %s, want pointer to /v1/iam/ssh/ca", tc.method, tc.path, body)
+			if code != http.StatusNotFound {
+				t.Fatalf("%s %s = %d (%s), want 404 Not Found", tc.method, tc.path, code, body)
 			}
 		}
 

@@ -37030,62 +37030,6 @@ components:
             where that workflow says.
           type: string
       type: object
-    git.keyIn:
-      properties:
-        key:
-          description: Key is the public key as one authorized_keys line ("ssh-ed25519
-            AAAA… comment"). Required.
-          type: string
-        readOnly:
-          description: ReadOnly limits a deploy key to fetching. Ignored for a user
-            key.
-          type: boolean
-        repo:
-          description: Repo makes it a deploy key for that repository of the caller's
-            project scope; absent registers a user key.
-          type: string
-        title:
-          description: Title is a label for the key ("laptop"). Required.
-          type: string
-      type: object
-    git.keyList:
-      properties:
-        data:
-          description: Data holds the keys.
-          items:
-            $ref: '#/components/schemas/git.keyView'
-          type: array
-      type: object
-    git.keyView:
-      properties:
-        createdAt:
-          description: CreatedAt is RFC 3339 UTC.
-          type: string
-        creator:
-          description: Creator is the subject that registered it.
-          type: string
-        fingerprint:
-          description: Fingerprint is the key's SHA256 fingerprint, the form `ssh-keygen
-            -l` prints.
-          type: string
-        id:
-          description: ID is the key's identifier ("key_…"), the handle to delete
-            it by.
-          type: string
-        kind:
-          description: Kind is "user" for a person's key or "deploy" for a repository's.
-          type: string
-        readOnly:
-          description: ReadOnly is whether a deploy key may only fetch.
-          type: boolean
-        repo:
-          description: Repo is the repository a deploy key is bound to; empty for
-            a user key.
-          type: string
-        title:
-          description: Title is the label given at registration.
-          type: string
-      type: object
     git.link:
       properties:
         cloneUrl:
@@ -73656,8 +73600,8 @@ components:
           type: string
         kind:
           description: |-
-            Kind is the product provisioned: sql, vector, datastore, kv, search, s3 or
-            docdb. It is the route that was called, not a body field.
+            Kind is the product provisioned: sql, kv, datastore, vector, search, or s3.
+            It is the route that was called, not a body field.
           type: string
         name:
           description: |-
@@ -73704,8 +73648,7 @@ components:
           description: ID is the resource's server-minted handle, "rs_"-prefixed.
           type: string
         kind:
-          description: 'Kind is the product: sql, vector, datastore, kv, search, s3
-            or docdb.'
+          description: Kind is sql, kv, datastore, vector, search, or s3.
           type: string
         name:
           description: Name is the org-unique slug the caller provisioned the resource
@@ -73744,8 +73687,7 @@ components:
           description: ID is the resource's server-minted handle, "rs_"-prefixed.
           type: string
         kind:
-          description: 'Kind is the product: sql, vector, datastore, kv, search, s3
-            or docdb.'
+          description: Kind is sql, kv, datastore, vector, search, or s3.
           type: string
         name:
           description: Name is the org-unique slug the caller provisioned the resource
@@ -158766,90 +158708,6 @@ paths:
       x-app: git
       x-public: true
       x-tool: true
-  /v1/git/keys:
-    get:
-      description: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      operationId: get_git_keys
-      parameters:
-      - description: Repo narrows to one repository's deploy keys.
-        in: query
-        name: repo
-        required: false
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/git.keyList'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      tags:
-      - git
-      x-app: git
-      x-public: true
-      x-tool: true
-    post:
-      description: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      operationId: post_git_keys
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/git.keyIn'
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/git.keyView'
-          description: created
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      tags:
-      - git
-      x-app: git
-      x-public: true
-      x-tool: true
-  /v1/git/keys/{id}:
-    delete:
-      description: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      operationId: delete_git_keys_by_id
-      parameters:
-      - description: ID is the key's identifier, from the :id path segment.
-        in: path
-        name: id
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: no content
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Is retired (410 Gone); SSH authentication uses /v1/iam/ssh/ca.
-      tags:
-      - git
-      x-app: git
-      x-public: true
-      x-tool: true
   /v1/git/link:
     post:
       description: |-
@@ -207413,141 +207271,6 @@ paths:
                 $ref: '#/components/schemas/problem-details'
           description: refused
       summary: Returns one Hanzo Datastore warehouse's metadata.
-      tags:
-      - provisioning
-      x-app: provisioning
-      x-public: true
-      x-tool: true
-  /v1/provisioning/docdb:
-    get:
-      description: |-
-        Lists the caller org's Hanzo DocDB document databases. Each one is
-        a DEDICATED FerretDB instance the org alone runs, speaking the MongoDB wire
-        protocol, so the host is that instance's own in-cluster Service and the port
-        is 27017.
-      operationId: get_provisioning_docdb
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                items:
-                  $ref: '#/components/schemas/provisioning.provisionedSummary'
-                type: array
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Lists the caller org's Hanzo DocDB document databases.
-      tags:
-      - provisioning
-      x-app: provisioning
-      x-public: true
-      x-tool: true
-    post:
-      description: |-
-        Launches your org's OWN document-database instance and answers with
-        its `mongodb://` connection string. It speaks the MongoDB wire protocol, so
-        existing MongoDB drivers connect unchanged.
-
-        The instance is yours alone — a deployment in your own tenant namespace, so its
-        admin credential is naturally scoped to you and no other tenant shares the
-        process. Off-cluster this fails closed with 503 rather than handing back a
-        shared one.
-      operationId: post_provisioning_docdb
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/provisioning.provisionRequest'
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/provisioning.provisionResult'
-          description: created
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Launches your org's OWN document-database instance and answers with
-        its `mongodb://` connection string.
-      tags:
-      - provisioning
-      x-app: provisioning
-      x-public: true
-      x-tool: true
-  /v1/provisioning/docdb/{name}:
-    delete:
-      description: |-
-        Deprovisions one Hanzo DocDB database. It reverts any app instance
-        bound to it back to Base BEFORE tearing down the org's dedicated FerretDB
-        instance, then deletes the sealed credential and removes the metadata row.
-        Answers 204 with no body; a second call is a 404.
-      operationId: delete_provisioning_docdb_by_name
-      parameters:
-      - description: |-
-          Name is the resource's org-unique slug, from the path. Lower-cased and
-          trimmed before lookup, exactly as it was at create.
-        example: sessions
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "204":
-          description: no content
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Deprovisions one Hanzo DocDB database.
-      tags:
-      - provisioning
-      x-app: provisioning
-      x-public: true
-      x-tool: true
-    get:
-      description: |-
-        Returns one Hanzo DocDB database's metadata. It carries the
-        database's status, its instance address and the SCRAM user the instance was
-        set up with — never the password. A still-booting instance reads
-        "provisioning", reconciled from the operator's live view.
-      operationId: get_provisioning_docdb_by_name
-      parameters:
-      - description: |-
-          Name is the resource's org-unique slug, from the path. Lower-cased and
-          trimmed before lookup, exactly as it was at create.
-        example: sessions
-        in: path
-        name: name
-        required: true
-        schema:
-          type: string
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/provisioning.provisionedResource'
-          description: ok
-        default:
-          content:
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/problem-details'
-          description: refused
-      summary: Returns one Hanzo DocDB database's metadata.
       tags:
       - provisioning
       x-app: provisioning

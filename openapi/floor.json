@@ -1,6 +1,6 @@
 {
-  "paths": 2445,
-  "operations": 3344,
+  "paths": 2441,
+  "operations": 3337,
   "products": {
     "account": 11,
     "ad": 8,
@@ -42,7 +42,7 @@
     "form": 29,
     "framework": 16,
     "function": 11,
-    "git": 54,
+    "git": 51,
     "graph": 20,
     "guide": 24,
     "help": 5,
@@ -70,7 +70,7 @@
     "project": 31,
     "prompt": 6,
     "provider": 124,
-    "provisioning": 30,
+    "provisioning": 26,
     "pubsub": 17,
     "reference": 6,
     "referral": 5,

@@ -94,7 +94,7 @@ var ResponsesCall = MeteredFee{
 
 // ProvisionKinds are the kinds POST /v1/provisioning/<kind> creates, each its own
 // fee because each has its own knob.
-var ProvisionKinds = []string{"sql", "kv", "docdb", "datastore", "vector", "search", "s3"}
+var ProvisionKinds = []string{"sql", "kv", "datastore", "vector", "search", "s3"}
 
 // Provision is the flat fee for creating one resource of kind. ok is false for a
 // kind provisioning does not create.

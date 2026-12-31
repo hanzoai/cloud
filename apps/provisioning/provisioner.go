@@ -20,8 +20,8 @@ import (
 	"hanzo.ai/cloud/sdk"
 
 	"hanzo.ai/cloud/sdk/env"
-	cloudzt "hanzo.ai/cloud/sdk/zt"
 	"hanzo.ai/cloud/sdk/text"
+	cloudzt "hanzo.ai/cloud/sdk/zt"
 )
 
 // errAlreadyExists is returned by a Provisioner when the backend reports the
@@ -44,7 +44,7 @@ type Provisioner interface {
 // configuration. Construction never dials a backend — connections open lazily
 // per request so a single down backend cannot block startup.
 // The registry holds ONLY the shared-logical kinds (vector, search, s3). The
-// four on-demand data add-ons (kv, sql, docdb, datastore) are provisioned by the
+// three on-demand data add-ons (kv, sql, datastore) are provisioned by the
 // dedicated-instance strategy (dedicated.go, dedicatedEngines) — each org owns
 // its instance — and are deliberately absent here: create() routes a dedicated
 // kind before consulting reg.

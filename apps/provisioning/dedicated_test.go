@@ -1,6 +1,6 @@
 package provisioning
 
-// Tests for the dedicated-instance strategy: a datastore/docdb create launches
+// Tests for the dedicated-instance strategy: a dedicated create launches
 // the org's OWN operator Datastore CR + admin Secret in tenant-<org>, isolated
 // by instance, metered to the org, reconciled provisioning->ready off the CR
 // status, and torn down on drop. A fake orchestrator stands in for the cluster
@@ -246,15 +246,15 @@ func TestDedicated_TwoOrgsSeparateInstances(t *testing.T) {
 		orch := newFakeOrch()
 		s := newDedicatedService(t, orch)
 
-		if resp := postCreate(t, s, "docdb", "acme", "events"); resp.StatusCode != http.StatusCreated {
+		if resp := postCreate(t, s, "datastore", "acme", "events"); resp.StatusCode != http.StatusCreated {
 			t.Fatalf("acme create = %d", resp.StatusCode)
 		}
-		if resp := postCreate(t, s, "docdb", "globex", "events"); resp.StatusCode != http.StatusCreated {
+		if resp := postCreate(t, s, "datastore", "globex", "events"); resp.StatusCode != http.StatusCreated {
 			t.Fatalf("globex create = %d", resp.StatusCode)
 		}
 
-		acme := instanceName("docdb", "acme", "events")
-		globex := instanceName("docdb", "globex", "events")
+		acme := instanceName("datastore", "acme", "events")
+		globex := instanceName("datastore", "globex", "events")
 		if acme == globex {
 			t.Fatalf("two orgs collided on one instance name %q", acme)
 		}
@@ -311,12 +311,12 @@ func TestDedicated_DropTearsDownInstance(t *testing.T) {
 		orch := newFakeOrch()
 		s := newDedicatedService(t, orch)
 
-		if resp := postCreate(t, s, "docdb", "acme", "sessions"); resp.StatusCode != http.StatusCreated {
+		if resp := postCreate(t, s, "datastore", "acme", "sessions"); resp.StatusCode != http.StatusCreated {
 			t.Fatalf("create = %d", resp.StatusCode)
 		}
-		inst := instanceName("docdb", "acme", "sessions")
+		inst := instanceName("datastore", "acme", "sessions")
 
-		resp := doReq(t, mountDelete("/v1/docdb/:name", ops{s}.dropDocDB), http.MethodDelete, "/v1/docdb/sessions", "acme", "")
+		resp := doReq(t, mountDelete("/v1/datastore/:name", ops{s}.dropDatastore), http.MethodDelete, "/v1/datastore/sessions", "acme", "")
 		if resp.StatusCode != http.StatusNoContent {
 			body, _ := io.ReadAll(resp.Body)
 			t.Fatalf("drop = %d body=%s, want 204", resp.StatusCode, body)
@@ -332,7 +332,7 @@ func TestDedicated_DropTearsDownInstance(t *testing.T) {
 		if len(orch.deletedPVC) != 1 || orch.deletedPVC[0] != wantPVC {
 			t.Fatalf("drop deleted PVCs %v, want [%s]", orch.deletedPVC, wantPVC)
 		}
-		if _, err := s.State.store.Get(context.Background(), "acme", "docdb", "sessions"); err == nil {
+		if _, err := s.State.store.Get(context.Background(), "acme", "datastore", "sessions"); err == nil {
 			t.Fatalf("row still present after drop")
 		}
 	})

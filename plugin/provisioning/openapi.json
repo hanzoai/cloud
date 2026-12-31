@@ -252,168 +252,6 @@
         "x-tool": true
       }
     },
-    "/v1/provisioning/docdb": {
-      "get": {
-        "operationId": "get_provisioning_docdb",
-        "summary": "Lists the caller org's Hanzo DocDB document databases.",
-        "description": "Lists the caller org's Hanzo DocDB document databases. Each one is\na DEDICATED FerretDB instance the org alone runs, speaking the MongoDB wire\nprotocol, so the host is that instance's own in-cluster Service and the port\nis 27017.",
-        "tags": [
-          "provisioning"
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/provisioning.provisionedSummary"
-                  },
-                  "type": "array"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "post": {
-        "operationId": "post_provisioning_docdb",
-        "summary": "Launches your org's OWN document-database instance and answers with its `mongodb://` connection string.",
-        "description": "Launches your org's OWN document-database instance and answers with\nits `mongodb://` connection string. It speaks the MongoDB wire protocol, so\nexisting MongoDB drivers connect unchanged.\n\nThe instance is yours alone — a deployment in your own tenant namespace, so its\nadmin credential is naturally scoped to you and no other tenant shares the\nprocess. Off-cluster this fails closed with 503 rather than handing back a\nshared one.",
-        "tags": [
-          "provisioning"
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/provisioning.provisionRequest"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/provisioning.provisionResult"
-                }
-              }
-            },
-            "description": "created"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
-    "/v1/provisioning/docdb/{name}": {
-      "delete": {
-        "operationId": "delete_provisioning_docdb_by_name",
-        "summary": "Deprovisions one Hanzo DocDB database.",
-        "description": "Deprovisions one Hanzo DocDB database. It reverts any app instance\nbound to it back to Base BEFORE tearing down the org's dedicated FerretDB\ninstance, then deletes the sealed credential and removes the metadata row.\nAnswers 204 with no body; a second call is a 404.",
-        "tags": [
-          "provisioning"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the resource's org-unique slug, from the path. Lower-cased and\ntrimmed before lookup, exactly as it was at create.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "sessions"
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "no content"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      },
-      "get": {
-        "operationId": "get_provisioning_docdb_by_name",
-        "summary": "Returns one Hanzo DocDB database's metadata.",
-        "description": "Returns one Hanzo DocDB database's metadata. It carries the\ndatabase's status, its instance address and the SCRAM user the instance was\nset up with — never the password. A still-booting instance reads\n\"provisioning\", reconciled from the operator's live view.",
-        "tags": [
-          "provisioning"
-        ],
-        "parameters": [
-          {
-            "name": "name",
-            "in": "path",
-            "required": true,
-            "description": "Name is the resource's org-unique slug, from the path. Lower-cased and\ntrimmed before lookup, exactly as it was at create.",
-            "schema": {
-              "type": "string"
-            },
-            "example": "sessions"
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/provisioning.provisionedResource"
-                }
-              }
-            },
-            "description": "ok"
-          },
-          "default": {
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/problem-details"
-                }
-              }
-            },
-            "description": "refused"
-          }
-        },
-        "x-public": true,
-        "x-tool": true
-      }
-    },
     "/v1/provisioning/kv": {
       "get": {
         "operationId": "get_provisioning_kv",
@@ -1291,7 +1129,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind is the product provisioned: sql, vector, datastore, kv, search, s3 or\ndocdb. It is the route that was called, not a body field.",
+            "description": "Kind is the product provisioned: sql, kv, datastore, vector, search, or s3.\nIt is the route that was called, not a body field.",
             "type": "string"
           },
           "name": {
@@ -1333,7 +1171,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind is the product: sql, vector, datastore, kv, search, s3 or docdb.",
+            "description": "Kind is sql, kv, datastore, vector, search, or s3.",
             "type": "string"
           },
           "name": {
@@ -1372,7 +1210,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "Kind is the product: sql, vector, datastore, kv, search, s3 or docdb.",
+            "description": "Kind is sql, kv, datastore, vector, search, or s3.",
             "type": "string"
           },
           "name": {

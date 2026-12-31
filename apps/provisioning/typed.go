@@ -65,7 +65,7 @@ type provisionedSummary struct {
 	ID string `json:"id"`
 	// Name is the org-unique slug the caller provisioned the resource under.
 	Name string `json:"name"`
-	// Kind is the product: sql, vector, datastore, kv, search, s3 or docdb.
+	// Kind is sql, kv, datastore, vector, search, or s3.
 	Kind string `json:"kind"`
 	// Status is "ready", or "provisioning" while a dedicated instance is still
 	// being materialized by the operator.
@@ -92,7 +92,7 @@ type provisionedResource struct {
 	ID string `json:"id"`
 	// Name is the org-unique slug the caller provisioned the resource under.
 	Name string `json:"name"`
-	// Kind is the product: sql, vector, datastore, kv, search, s3 or docdb.
+	// Kind is sql, kv, datastore, vector, search, or s3.
 	Kind string `json:"kind"`
 	// Status is "ready", or "provisioning" while a dedicated instance is still
 	// being materialized. A dedicated resource's status is reconciled from the
@@ -221,7 +221,7 @@ func (o ops) createOf(ctx context.Context, kind string, in *provisionRequest) (*
 		return nil, zip.Errorf(http.StatusInternalServerError, "lookup: %v", err)
 	}
 
-	// DEDICATED-instance strategy (sql, kv, docdb, datastore): the org's OWN
+	// DEDICATED-instance strategy (sql, kv, datastore): the org's OWN
 	// isolated instance, launched via an operator Datastore CR in tenant-<org>.
 	if e, dedicated := dedicatedEngines[kind]; dedicated {
 		return createDedicated(o.s, c, ctx, kind, org, name, e, fee, pay, instance)
@@ -549,36 +549,6 @@ func (o ops) dropDatastore(ctx context.Context, in *resourceRef) (*cloud.Unit, e
 	return nil, o.dropOf(ctx, "datastore", in.Name)
 }
 
-// ----- docdb: Hanzo DocDB, a dedicated MongoDB-wire instance ----------------
-
-// ListDocDB lists the caller org's Hanzo DocDB document databases. Each one is
-// a DEDICATED FerretDB instance the org alone runs, speaking the MongoDB wire
-// protocol, so the host is that instance's own in-cluster Service and the port
-// is 27017.
-func (o ops) listDocDB(ctx context.Context, _ *cloud.Unit) (*provisionedList, error) {
-	return o.listOf(ctx, "docdb")
-}
-
-// GetDocDB returns one Hanzo DocDB database's metadata. It carries the
-// database's status, its instance address and the SCRAM user the instance was
-// set up with — never the password. A still-booting instance reads
-// "provisioning", reconciled from the operator's live view.
-//
-// Example: {"name": "sessions"}
-func (o ops) getDocDB(ctx context.Context, in *resourceRef) (*provisionedResource, error) {
-	return o.viewOf(ctx, "docdb", in.Name)
-}
-
-// DropDocDB deprovisions one Hanzo DocDB database. It reverts any app instance
-// bound to it back to Base BEFORE tearing down the org's dedicated FerretDB
-// instance, then deletes the sealed credential and removes the metadata row.
-// Answers 204 with no body; a second call is a 404.
-//
-// Example: {"name": "sessions"}
-func (o ops) dropDocDB(ctx context.Context, in *resourceRef) (*cloud.Unit, error) {
-	return nil, o.dropOf(ctx, "docdb", in.Name)
-}
-
 // ----- vector: a collection on the shared vector backend --------------------
 
 // ListVector lists the caller org's vector collections. A collection is a
@@ -716,18 +686,6 @@ func (o ops) createKV(ctx context.Context, in *provisionRequest) (*provisionResu
 	return o.createOf(ctx, "kv", in)
 }
 
-// CreateDocDB launches your org's OWN document-database instance and answers with
-// its `mongodb://` connection string. It speaks the MongoDB wire protocol, so
-// existing MongoDB drivers connect unchanged.
-//
-// The instance is yours alone — a deployment in your own tenant namespace, so its
-// admin credential is naturally scoped to you and no other tenant shares the
-// process. Off-cluster this fails closed with 503 rather than handing back a
-// shared one.
-func (o ops) createDocDB(ctx context.Context, in *provisionRequest) (*provisionResult, error) {
-	return o.createOf(ctx, "docdb", in)
-}
-
 // CreateDatastore launches your org's OWN Hanzo Datastore instance and answers
 // with its `datastore://` connection string.
 //
@@ -763,7 +721,6 @@ func mountTyped(z cloud.Router, o ops) {
 	provisioning := z.Group("/v1/provisioning")
 	provisioning.Post("/sql", o.createSQL, created)
 	provisioning.Post("/kv", o.createKV, created)
-	provisioning.Post("/docdb", o.createDocDB, created)
 	provisioning.Post("/datastore", o.createDatastore, created)
 	provisioning.Post("/vector", o.createVector, created)
 	provisioning.Post("/search", o.createSearch, created)
@@ -780,10 +737,6 @@ func mountTyped(z cloud.Router, o ops) {
 	provisioning.Get("/datastore", o.listDatastore)
 	provisioning.Get("/datastore/:name", o.getDatastore)
 	provisioning.Delete("/datastore/:name", o.dropDatastore)
-
-	provisioning.Get("/docdb", o.listDocDB)
-	provisioning.Get("/docdb/:name", o.getDocDB)
-	provisioning.Delete("/docdb/:name", o.dropDocDB)
 
 	provisioning.Get("/vector", o.listVector)
 	provisioning.Get("/vector/:name", o.getVector)

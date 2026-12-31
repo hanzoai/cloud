@@ -587,11 +587,6 @@ func routes(app cloud.Router, s *cloud.Service[state]) {
 	//
 	// Static leaves, registered ahead of the :org/:repo pack routes below so a
 	// real org can never shadow them — the same rule /repos and /usage follow.
-	// SSH keys (sshkeys.go): a person's key, or — with `repo` — a repository's deploy key.
-	g.Post("/keys", o.addKey, zip.WithStatus(http.StatusCreated))
-	g.Get("/keys", o.listKeys)
-	g.Delete("/keys/:id", o.deleteKey)
-
 	g.Post("/pools", o.declarePool, zip.WithStatus(http.StatusCreated))
 	g.Get("/pools", o.listPools)
 	g.Get("/runners", o.listRunners)

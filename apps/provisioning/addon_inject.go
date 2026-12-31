@@ -3,13 +3,13 @@ package provisioning
 // Instance binding — the ONE uniform <KIND>_URL injection mechanism.
 //
 // Every product runs on Base/SQLite by default. When an org ENABLES an add-on
-// (Hanzo KV / SQL / DocDB / Datastore) for one app instance, the dedicated
+// (Hanzo KV / SQL / Datastore) for one app instance, the dedicated
 // provision projects the assembled DSN as the canonical env var <KIND>_URL
-// (KV_URL / SQL_URL / DOCDB_URL / DATASTORE_URL) into the Secret
+// (KV_URL / SQL_URL / DATASTORE_URL) into the Secret
 // "<instance>-addons" in that org's namespace (tenant-<org>). The instance reads
 // <KIND>_URL and switches off Base onto the backend; DISABLING (drop) removes
-// the key and the instance reverts to Base. ONE derivation, four kinds — the
-// selection is parameterized by kind, never four bespoke systems.
+// the key and the instance reverts to Base. ONE derivation, three kinds — the
+// selection is parameterized by kind, never bespoke systems.
 //
 // The addons Secret is the injection SINK. Its keys are the <KIND>_URL env vars;
 // the instance mounts it with `envFrom: [{secretRef: {name: <instance>-addons,
@@ -48,7 +48,7 @@ const (
 )
 
 // addonKey is the canonical env var a backend kind is injected under:
-// KV_URL, SQL_URL, DATASTORE_URL, DOCDB_URL. ONE uniform derivation.
+// KV_URL, SQL_URL, DATASTORE_URL. ONE uniform derivation.
 func addonKey(kind string) string { return strings.ToUpper(kind) + "_URL" }
 
 // addonsSecretName is the Secret an instance reads its add-on <KIND>_URL keys

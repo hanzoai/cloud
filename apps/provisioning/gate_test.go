@@ -18,8 +18,8 @@ import (
 	"hanzo.ai/cloud/harness/sqltest"
 )
 
-// TestUnavailableKinds_EmptyAfterDedicated pins the topology: the FOUR on-demand
-// data add-ons — kv, sql, docdb, datastore — are the dedicated set (isolation by
+// TestUnavailableKinds_EmptyAfterDedicated pins the topology: the THREE on-demand
+// data add-ons — kv, sql, datastore — are the dedicated set (isolation by
 // instance); vector, search and s3 stay shared-logical; and unavailableKinds is
 // EMPTY (no kind is honest-gated). A regression that re-gates a working kind,
 // moves an add-on off the dedicated path, or promotes a shared kind, fails here.
@@ -35,13 +35,13 @@ func TestUnavailableKinds_EmptyAfterDedicated(t *testing.T) {
 			t.Fatalf("shared kind %q must NOT be a dedicated engine", k)
 		}
 	}
-	for _, k := range []string{"kv", "sql", "docdb", "datastore"} {
+	for _, k := range []string{"kv", "sql", "datastore"} {
 		if _, dedicated := dedicatedEngines[k]; !dedicated {
 			t.Fatalf("add-on %q must be a dedicated engine (true isolation by instance)", k)
 		}
 	}
-	if len(dedicatedEngines) != 4 {
-		t.Fatalf("dedicatedEngines should hold exactly {kv,sql,docdb,datastore}, got %d: %v", len(dedicatedEngines), dedicatedEngines)
+	if len(dedicatedEngines) != 3 {
+		t.Fatalf("dedicatedEngines should hold exactly {kv,sql,datastore}, got %d: %v", len(dedicatedEngines), dedicatedEngines)
 	}
 }
 
@@ -52,7 +52,7 @@ func TestUnavailableKinds_EmptyAfterDedicated(t *testing.T) {
 // dedicated launch; when the cluster is unreachable we still fail closed.)
 func TestCreate_DedicatedFailsClosedWithoutCluster(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
-		for _, kind := range []string{"datastore", "docdb", "sql", "kv"} {
+		for _, kind := range []string{"datastore", "sql", "kv"} {
 			t.Run(kind, func(t *testing.T) {
 				s, _ := newTestService(t) // no orch, no bill
 				resp := postCreate(t, s, kind, "acme", "warehouse")

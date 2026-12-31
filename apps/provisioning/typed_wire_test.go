@@ -140,10 +140,10 @@ func TestEveryRouteIsTypedOrNamed(t *testing.T) {
 // here as a nameless tool.
 func TestEveryTypedOpIsDescribed(t *testing.T) {
 	_, typed := provisioningOps(t)
-	// 7 kinds × list/get/delete, plus the operator's two whole-backend reads of
-	// the vector store this app allocates into (inventory.go).
-	if len(typed) != 30 {
-		t.Errorf("typed ops = %d, want 30 (7 kinds × create/list/get/delete, + 2 operator reads)", len(typed))
+	// 6 kinds × create/list/get/delete, plus the operator's two whole-backend
+	// reads of the vector store this app allocates into (inventory.go).
+	if len(typed) != 26 {
+		t.Errorf("typed ops = %d, want 26 (6 kinds × create/list/get/delete, + 2 operator reads)", len(typed))
 	}
 	for key, desc := range typed {
 		if strings.TrimSpace(desc) == "" {

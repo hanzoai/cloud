@@ -42,7 +42,8 @@ import (
 // /v1/git/runs/:id/cancel and /rerun, which stop and start a run as the caller.
 // 66 with the full /v1/git control plane: PR update/close/reopen/diff/comments/
 // reviews (10), ref delete (1), and issues + issue comments (9) minus overlap = +19.
-const typedOpCount = 66
+// 63 after removing the retired 410 Gone /v1/git/keys* tombstones (-3).
+const typedOpCount = 63
 
 // TestTypedOpsProject pins the payoff of registering ops instead of handlers:
 // zip's registry — the single value REST, OpenAPI, MCP and the CLI are each

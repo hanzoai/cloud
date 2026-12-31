@@ -481,7 +481,7 @@ func TestForgedOrgWithoutPrincipalRefused(t *testing.T) {
 // create returns the generated instance-admin password ONCE and persists NO
 // plaintext — the row carries an empty secret_ref and the password appears in no
 // stored column (it lives only in the runtime admin Secret the instance boots
-// from). Exercised on the dedicated path (kv/sql/docdb/datastore) since those are
+// from). Exercised on the dedicated path (kv/sql/datastore) since those are
 // the only kinds that mint a per-resource credential.
 func TestCreateKMSDegradePersistsNoPlaintext(t *testing.T) {
 	sqltest.Engines(t, func(t *testing.T, _ sqltest.Open) {
