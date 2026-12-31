@@ -72,7 +72,7 @@ func Serve(addr, cert, key string) (*quic.WebTransportServer, error) {
 		Certificates:     []tls.Certificate{pair},
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
 	},
 		cloud.NewTokenValidator(cloud.DiscoveryURL(), nil))
 }

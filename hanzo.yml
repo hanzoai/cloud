@@ -26,12 +26,14 @@ test:
       FORGE_TOK="${HANZO_API_TOKEN:-${GIT_AUTH_TOKEN:-${PACKAGE_TOKEN:-${GITHUB_TOKEN:-}}}}"
       KV_URL="https://git.hanzo.ai/hanzoai/kv-go"
       OCI_URL="https://git.hanzo.ai/hanzoai/oci"
+      PKG_URL="https://git.hanzo.ai/hanzoai/pkg"
       if [ -n "$FORGE_TOK" ]; then
         KV_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/kv-go"
         OCI_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/oci"
+        PKG_URL="https://x:${FORGE_TOK}@git.hanzo.ai/hanzoai/pkg"
       fi
       export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 \
-        GIT_CONFIG_COUNT=11 \
+        GIT_CONFIG_COUNT=15 \
         GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/.insteadOf \
         GIT_CONFIG_VALUE_0=https://github.com/luxfi/ \
         GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/zap-proto/.insteadOf \
@@ -54,9 +56,17 @@ test:
         GIT_CONFIG_VALUE_9=https://github.com/hanzoai/oci.git \
         GIT_CONFIG_KEY_10="url.${OCI_URL}.insteadOf" \
         GIT_CONFIG_VALUE_10=https://github.com/hanzoai/oci \
+        GIT_CONFIG_KEY_11="url.${PKG_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_11=https://git.hanzo.ai/hanzoai/pkg.git \
+        GIT_CONFIG_KEY_12="url.${PKG_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_12=https://git.hanzo.ai/hanzoai/pkg \
+        GIT_CONFIG_KEY_13="url.${PKG_URL}.git.insteadOf" \
+        GIT_CONFIG_VALUE_13=https://github.com/hanzoai/pkg.git \
+        GIT_CONFIG_KEY_14="url.${PKG_URL}.insteadOf" \
+        GIT_CONFIG_VALUE_14=https://github.com/hanzoai/pkg \
         GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="false" GOENV=off GOWORK=off \
         GOPROXY='https://proxy.golang.org|direct' GOSUMDB=sum.golang.org \
-        GOPRIVATE='github.com/hanzokv/*,hanzo.ai/oci' GONOPROXY='github.com/hanzokv/*,hanzo.ai/oci' \
+        GOPRIVATE='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg' GONOPROXY='github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg' \
         GONOSUMDB='github.com/luxdao/*,github.com/luxfi/*,lux.network/*,github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzozt/*,github.com/hanzokv/*' \
         CGO_ENABLED=0
       # Resolve the packages build and vet use, including test imports. Downloading

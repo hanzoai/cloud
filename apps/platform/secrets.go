@@ -109,7 +109,7 @@ func newKMSSyncConfig() kmsSyncConfig {
 		// :8000 is cloud's app listener (HIP-0113 §1 — the http port the Service
 		// exposes; every in-cluster caller reaches cloud at cloud.hanzo.svc:8000,
 		// NOT :80). The operator appends /v1/kms/auth/login and /v1/kms/orgs/… .
-		hostAPI:     env.Or("CLOUD_PLATFORM_KMS_HOST_API", "http://cloud.zt:8000"),
+		hostAPI:     env.Or("CLOUD_PLATFORM_KMS_HOST_API", "zap+pq://cloud.zt:9653"),
 		credsSecret: env.Or("CLOUD_PLATFORM_KMS_CREDS_SECRET", "platform-kms-auth"),
 	}
 }
@@ -347,7 +347,7 @@ func newKMSOrgIdentity(kms secret.Store, iamIssuer, brand string) tenantKMSIdent
 	token := env.Or("IAM_SERVICE_TOKEN", "")
 	base := iam.BaseURL(iamIssuer)
 	if base == "" && iam.HasLocalDispatcher() {
-		base = "http://cloud.zt:8000"
+		base = "zap+pq://cloud.zt:9653"
 	}
 	if base != "" && token != "" {
 		id.mint = &identityMinter{

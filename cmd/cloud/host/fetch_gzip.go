@@ -147,7 +147,7 @@ func newGzipFetchTransportWithInternal(base, internal http.RoundTripper) *gzipFe
 		}
 		c.TLSClientConfig.MinVersion = tls.VersionTLS13
 		c.TLSClientConfig.MaxVersion = tls.VersionTLS13
-		c.TLSClientConfig.CurvePreferences = []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768}
+		c.TLSClientConfig.CurvePreferences = []tls.CurveID{tls.MLKEM1024}
 		c.TLSClientConfig.CipherSuites = nil
 		// Force ALPN to HTTP/1.1 only; tr.Clone() preserves NextProtos=["h2","http/1.1"]
 		// after net/http upgrades base to HTTP/2, which otherwise makes TLS negotiate h2

@@ -32,8 +32,8 @@ ENV GOTOOLCHAIN=auto \
     GOWORK=off \
     GOPROXY=https://proxy.golang.org|direct \
     GOSUMDB=sum.golang.org \
-    GOPRIVATE=github.com/hanzokv/*,hanzo.ai/oci \
-    GONOPROXY=github.com/hanzokv/*,hanzo.ai/oci \
+    GOPRIVATE=github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg \
+    GONOPROXY=github.com/hanzokv/*,hanzo.ai/oci,hanzo.ai/pkg \
     GONOSUMDB=github.com/zap-proto/*,zap-proto.io/*,github.com/hanzoai/*,hanzo.ai/*,github.com/hanzo-inc/*,github.com/hanzozt/*,github.com/hanzokv/* \
     GOFLAGS=-mod=readonly \
     CGO_ENABLED=0
@@ -53,16 +53,19 @@ RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     --mount=type=secret,id=package_token \
     KV_URL="https://git.hanzo.ai/hanzoai/kv-go"; \
     OCI_URL="https://git.hanzo.ai/hanzoai/oci"; \
+    PKG_URL="https://git.hanzo.ai/hanzoai/pkg"; \
     if [ -s /run/secrets/GIT_AUTH_TOKEN ]; then \
       TOK="$(cat /run/secrets/GIT_AUTH_TOKEN)"; \
       KV_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/kv-go"; \
       OCI_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/oci"; \
+      PKG_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/pkg"; \
     elif [ -s /run/secrets/package_token ]; then \
       TOK="$(cat /run/secrets/package_token)"; \
       KV_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/kv-go"; \
       OCI_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/oci"; \
+      PKG_URL="https://x:${TOK}@git.hanzo.ai/hanzoai/pkg"; \
     fi; \
-    GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=17 \
+    GIT_TERMINAL_PROMPT=0 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_COUNT=21 \
     GIT_CONFIG_KEY_0=url.https://git.hanzo.ai/luxfi/consensus.insteadOf GIT_CONFIG_VALUE_0=https://github.com/luxfi/consensus \
     GIT_CONFIG_KEY_1=url.https://git.hanzo.ai/luxfi/corona.insteadOf GIT_CONFIG_VALUE_1=https://github.com/luxfi/corona \
     GIT_CONFIG_KEY_2=url.https://git.hanzo.ai/luxfi/crypto.insteadOf GIT_CONFIG_VALUE_2=https://github.com/luxfi/crypto \
@@ -80,6 +83,10 @@ RUN --mount=type=cache,id=cloud-gomod,target=/go/pkg/mod \
     GIT_CONFIG_KEY_14="url.${OCI_URL}.insteadOf" GIT_CONFIG_VALUE_14=https://git.hanzo.ai/hanzoai/oci \
     GIT_CONFIG_KEY_15="url.${OCI_URL}.git.insteadOf" GIT_CONFIG_VALUE_15=https://github.com/hanzoai/oci.git \
     GIT_CONFIG_KEY_16="url.${OCI_URL}.insteadOf" GIT_CONFIG_VALUE_16=https://github.com/hanzoai/oci \
+    GIT_CONFIG_KEY_17="url.${PKG_URL}.git.insteadOf" GIT_CONFIG_VALUE_17=https://git.hanzo.ai/hanzoai/pkg.git \
+    GIT_CONFIG_KEY_18="url.${PKG_URL}.insteadOf" GIT_CONFIG_VALUE_18=https://git.hanzo.ai/hanzoai/pkg \
+    GIT_CONFIG_KEY_19="url.${PKG_URL}.git.insteadOf" GIT_CONFIG_VALUE_19=https://github.com/hanzoai/pkg.git \
+    GIT_CONFIG_KEY_20="url.${PKG_URL}.insteadOf" GIT_CONFIG_VALUE_20=https://github.com/hanzoai/pkg \
     go mod download
 
 COPY . .

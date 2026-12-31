@@ -54,7 +54,7 @@ func (p *ociPullRefreshParams) withDefaults() {
 	}
 	if p.FactoryTokenURL == "" {
 		p.FactoryTokenURL = env.Or("OCI_PULL_REFRESH_FACTORY_TOKEN_URL",
-			"http://git:3030/v2/token?service=container_registry&scope=repository:hanzo-inc/cloud:pull")
+			"zap+pq://cloud.zt:9653/v2/token?service=container_registry&scope=repository:hanzo-inc/cloud:pull")
 	}
 	if p.ServiceAccountNamespace == "" {
 		p.ServiceAccountNamespace = "hanzo-build"

@@ -34,11 +34,11 @@ const (
 	ociMediaTypeManifest  = "application/vnd.oci.image.manifest.v1+json"
 	ociMediaTypeIndex     = "application/vnd.oci.image.index.v1+json"
 
-	defaultPQTLSDir       = "/etc/hanzo/pq-zap-tls"
-	defaultPQCAPath       = "/etc/hanzo/pq-zap-tls/ca.crt"
-	defaultPQTLSLeafSAN   = "hanzo-pq-zap.internal"
-	canonicalOCIRegistry  = "oci.hanzo.ai"
-	inClusterOCIRegistry  = "oci.zt"
+	defaultPQTLSDir      = "/etc/hanzo/pq-zap-tls"
+	defaultPQCAPath      = "/etc/hanzo/pq-zap-tls/ca.crt"
+	defaultPQTLSLeafSAN  = "hanzo-pq-zap.internal"
+	canonicalOCIRegistry = "oci.hanzo.ai"
+	inClusterOCIRegistry = "oci.zt"
 )
 
 // OCIFileMapping maps a host file or directory into a clean path inside an OCI layer.
@@ -179,7 +179,7 @@ func newPurePQTLSConfig(targetHost, caPath, pqDir string) (*tls.Config, error) {
 	cfg := &tls.Config{
 		RootCAs:          pool,
 		MinVersion:       tls.VersionTLS13,
-		CurvePreferences: []tls.CurveID{tls.MLKEM1024, tls.X25519MLKEM768},
+		CurvePreferences: []tls.CurveID{tls.MLKEM1024},
 	}
 	if (strings.HasSuffix(strings.ToLower(hostname), ".zt") || strings.HasSuffix(strings.ToLower(hostname), ".internal")) && pqClientBundlePresent(pqDir) {
 		cert, lerr := tls.LoadX509KeyPair(filepath.Join(pqDir, "tls.crt"), filepath.Join(pqDir, "tls.key"))

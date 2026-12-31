@@ -41,7 +41,7 @@ func (p *datastoreBackupParams) withDefaults() {
 	if p.S3URL == "" {
 		ep := strings.TrimSpace(env.Or("BACKUP_DATASTORE_S3_URL", ""))
 		if ep == "" {
-			ep = "http://s3-ha:9005"
+			ep = "https://s3-http.zt:9005"
 		}
 		p.S3URL = strings.TrimRight(ep, "/")
 	}

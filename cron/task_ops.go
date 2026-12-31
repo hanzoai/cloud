@@ -34,7 +34,7 @@ type gitStandbyParams struct {
 
 func (p *gitStandbyParams) withDefaults() {
 	if p.FactoryURL == "" {
-		p.FactoryURL = env.Or("GIT_STANDBY_FACTORY_URL", "http://cloud-http.zt:8000")
+		p.FactoryURL = env.Or("GIT_STANDBY_FACTORY_URL", "zap+pq://cloud.zt:9653")
 	}
 	if p.GitBucket == "" {
 		p.GitBucket = "git"

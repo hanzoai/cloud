@@ -18,6 +18,7 @@ import (
 
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/oci/oci"
+	"hanzo.ai/pkg/pkg"
 )
 
 func newTestOCIPlugin(t *testing.T) (*oci.Handler, *mldsa.PrivateKey) {
@@ -70,9 +71,59 @@ func signTestOCIToken(t *testing.T, priv *mldsa.PrivateKey, issuer, owner string
 	return signed
 }
 
+func newTestPkgPlugin(t *testing.T) (*pkg.Handler, *mldsa.PrivateKey) {
+	t.Helper()
+	priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("generate ML-DSA-65 key: %v", err)
+	}
+	verifier := pkg.NewIAMVerifier(pkg.IAMVerifierConfig{
+		Service: pkg.DefaultAuthService,
+		Issuers: []string{pkg.DefaultIAMIssuer, pkg.DefaultRegistryIssuer},
+	})
+	if err := verifier.AddMLDSA65Key("test-pkg-pq-1", priv.PublicKey()); err != nil {
+		t.Fatalf("add ML-DSA-65 key: %v", err)
+	}
+	h, err := pkg.NewHandler(pkg.NewMemoryStore(), verifier, pkg.Config{
+		PublicURL: "https://pkg.hanzo.ai",
+		BasePath:  "/v1/pkg",
+		Realm:     pkg.DefaultAuthRealm,
+		Service:   pkg.DefaultAuthService,
+	})
+	if err != nil {
+		t.Fatalf("pkg.NewHandler: %v", err)
+	}
+	return h, priv
+}
+
+func signTestPkgToken(t *testing.T, priv *mldsa.PrivateKey, issuer, owner string) string {
+	t.Helper()
+	now := time.Now().UTC()
+	claims := pkg.Claims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Issuer:    issuer,
+			Subject:   owner + "/tester",
+			Audience:  jwt.ClaimStrings{pkg.DefaultAuthService},
+			ExpiresAt: jwt.NewNumericDate(now.Add(15 * time.Minute)),
+			NotBefore: jwt.NewNumericDate(now.Add(-5 * time.Second)),
+			IssuedAt:  jwt.NewNumericDate(now),
+		},
+		Owner: owner,
+		Org:   owner,
+	}
+	tok := jwt.NewWithClaims(pkg.SigningMethodMLDSA65, claims)
+	tok.Header["kid"] = "test-pkg-pq-1"
+	signed, err := tok.SignedString(priv)
+	if err != nil {
+		t.Fatalf("sign ML-DSA-65 pkg token: %v", err)
+	}
+	return signed
+}
+
 func TestRegistryUseMountsOCIWhenEnabled(t *testing.T) {
 	// Default (OCI_V2_ENABLED unset): /v2/ is not mounted.
 	t.Setenv("OCI_V2_ENABLED", "")
+	t.Setenv("PKG_ENABLED", "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 	appOff := zip.New(zip.Config{Logger: luxlog.New("ocitest"), DisableStartupMessage: true})
 	compose(appOff)
@@ -229,7 +280,7 @@ func TestOCIIAMVerifierFromEnvTrustsCloudIssuerAndDefaultIAM(t *testing.T) {
 	if err != nil {
 		t.Fatalf("generate ML-DSA-65 key: %v", err)
 	}
-	v, err := ociIAMVerifierFromEnv(cloud.Deps{IAMIssuer: "https://hanzo.ai"}, oci.DefaultAuthService)
+	v, err := ociIAMVerifierFromEnv(cloud.Deps{IAMIssuer: "https://hanzo.ai"}, oci.DefaultAuthService, nil)
 	if err != nil {
 		t.Fatalf("ociIAMVerifierFromEnv: %v", err)
 	}
@@ -253,49 +304,123 @@ func TestOCIIAMVerifierFromEnvTrustsCloudIssuerAndDefaultIAM(t *testing.T) {
 
 func TestRegistryUseMountsPkgWhenEnabled(t *testing.T) {
 	t.Setenv("OCI_V2_ENABLED", "")
+	t.Setenv("PKG_ENABLED", "")
 	t.Setenv("CLOUD_DATA_DIR", t.TempDir())
 
-	// PKG_ENABLED=true with nil PkgFactory must be a safe no-op (never crash cloud boot).
-	prevPkgFactory := PkgFactory
-	t.Cleanup(func() { PkgFactory = prevPkgFactory })
-	PkgFactory = nil
-	t.Setenv("PKG_ENABLED", "true")
-	appNoop := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
-	compose(appNoop)
-	if err := Use(appNoop, cloud.Deps{}); err != nil {
-		t.Fatalf("Use(PKG_ENABLED=true, nil PkgFactory): %v", err)
+	// Default (PKG_ENABLED unset): /v1/pkg/ and /-/ping are not mounted.
+	appOff := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
+	compose(appOff)
+	if err := Use(appOff, cloud.Deps{}); err != nil {
+		t.Fatalf("Use(pkg off): %v", err)
 	}
-	resp, err := appNoop.Test(httptest.NewRequest(http.MethodGet, "/-/ping", nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
-	if err != nil {
-		t.Fatalf("GET /-/ping (noop): %v", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusNotFound {
-		t.Fatalf("GET /-/ping (noop) = %d, want 404", resp.StatusCode)
+	for _, p := range []string{"/-/ping", "/v1/pkg/-/ping"} {
+		resp, err := appOff.Test(httptest.NewRequest(http.MethodGet, p, nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s (off): %v", p, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Fatalf("GET %s with PKG_ENABLED unset = %d, want 404", p, resp.StatusCode)
+		}
 	}
 
-	// PKG_ENABLED=true with PkgFactory mounts /-/ and /pkg/ cleanly.
+	// Enabled (PKG_ENABLED=true): mounts embedded hanzo.ai/pkg Handler on both
+	// /v1/pkg/* and pkg.hanzo.ai native prefixes (/-, /go, /cargo, /pypi, /generic).
+	prevPkgFactory := PkgFactory
+	t.Cleanup(func() { PkgFactory = prevPkgFactory })
+	pkgHandler, priv := newTestPkgPlugin(t)
 	PkgFactory = func(cloud.Deps) (http.Handler, error) {
-		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusOK)
-			_, _ = w.Write([]byte(`{"ok":true,"path":"` + r.URL.Path + `"}`))
-		}), nil
+		return pkgHandler, nil
 	}
+	t.Setenv("PKG_ENABLED", "true")
 	appOn := zip.New(zip.Config{Logger: luxlog.New("pkgtest"), DisableStartupMessage: true})
 	compose(appOn)
 	if err := Use(appOn, cloud.Deps{}); err != nil {
-		t.Fatalf("Use(PKG_ENABLED=true, stub): %v", err)
+		t.Fatalf("Use(PKG_ENABLED=true): %v", err)
 	}
-	for _, path := range []string{"/-/ping", "/pkg/healthz"} {
-		resp, err := appOn.Test(httptest.NewRequest(http.MethodGet, path, nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+
+	for _, p := range []string{"/-/ping", "/v1/pkg/-/ping", "/v1/pkg/healthz"} {
+		resp, err := appOn.Test(httptest.NewRequest(http.MethodGet, p, nil), zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 		if err != nil {
-			t.Fatalf("GET %s: %v", path, err)
+			t.Fatalf("GET %s: %v", p, err)
 		}
-		body, _ := io.ReadAll(resp.Body)
 		_ = resp.Body.Close()
-		if resp.StatusCode != http.StatusOK || !strings.Contains(string(body), `"ok":true`) {
-			t.Fatalf("GET %s = %d %s", path, resp.StatusCode, string(body))
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s = %d, want 200", p, resp.StatusCode)
+		}
+	}
+
+	// Generic artifact publish & fetch under /v1/pkg/generic/<org>/<pkg>/<ver>/<file>
+	// with Pure-PQ ML-DSA-65 bearer auth + cross-tenant isolation.
+	acmeTok := signTestPkgToken(t, priv, pkg.DefaultIAMIssuer, "acme")
+	globexTok := signTestPkgToken(t, priv, pkg.DefaultIAMIssuer, "globex")
+	artifact := []byte("hanzo-pkg-generic-artifact-bytes")
+
+	req := httptest.NewRequest(http.MethodPut, "/v1/pkg/generic/acme/cli/1.0.0/hanzo.tar.gz", bytes.NewReader(artifact))
+	req.Header.Set("Authorization", "Bearer "+acmeTok)
+	resp, err := appOn.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("PUT generic artifact: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("PUT generic artifact = %d, want 201", resp.StatusCode)
+	}
+
+	// Fetch back via both /v1/pkg/generic/... and root /generic/... (pkg.hanzo.ai).
+	for _, p := range []string{"/v1/pkg/generic/acme/cli/1.0.0/hanzo.tar.gz", "/generic/acme/cli/1.0.0/hanzo.tar.gz"} {
+		req = httptest.NewRequest(http.MethodGet, p, nil)
+		req.Header.Set("Authorization", "Bearer "+acmeTok)
+		resp, err = appOn.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("GET %s: %v", p, err)
+		}
+		got, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || !bytes.Equal(got, artifact) {
+			t.Fatalf("GET %s = %d body=%q", p, resp.StatusCode, string(got))
+		}
+	}
+
+	// Cross-tenant read must fail closed with 403 Forbidden.
+	req = httptest.NewRequest(http.MethodGet, "/v1/pkg/generic/acme/cli/1.0.0/hanzo.tar.gz", nil)
+	req.Header.Set("Authorization", "Bearer "+globexTok)
+	resp, err = appOn.Test(req, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+	if err != nil {
+		t.Fatalf("cross-tenant GET generic artifact: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("cross-tenant GET generic artifact = %d, want 403", resp.StatusCode)
+	}
+}
+
+func TestPkgIAMVerifierFromEnvTrustsCloudIssuerAndDefaultIAM(t *testing.T) {
+	t.Setenv("PKG_IAM_ISSUER", "")
+	t.Setenv("IAM_ISSUER", "")
+	t.Setenv("CLOUD_IAM_ISSUER", "")
+	t.Setenv("IAM_URL", "")
+	t.Setenv("PKG_AUTH_ISSUERS", "")
+	t.Setenv("PKG_AUTH_JWKS_URL", "")
+	t.Setenv("PKG_AUTH_CERT_FILE", "")
+
+	priv, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	if err != nil {
+		t.Fatalf("generate ML-DSA-65 key: %v", err)
+	}
+	v, err := pkgIAMVerifierFromEnv(cloud.Deps{IAMIssuer: "https://hanzo.ai"}, pkg.DefaultAuthService, nil)
+	if err != nil {
+		t.Fatalf("pkgIAMVerifierFromEnv: %v", err)
+	}
+	if err := v.AddMLDSA65Key("test-pkg-pq-1", priv.PublicKey()); err != nil {
+		t.Fatalf("AddMLDSA65Key: %v", err)
+	}
+
+	for _, iss := range []string{"https://hanzo.ai", pkg.DefaultIAMIssuer, pkg.DefaultRegistryIssuer} {
+		tok := signTestPkgToken(t, priv, iss, "hanzo")
+		claims, err := v.Verify(context.Background(), tok)
+		if err != nil || claims.Owner != "hanzo" {
+			t.Fatalf("Verify(issuer=%q) = %+v, err=%v", iss, claims, err)
 		}
 	}
 }
