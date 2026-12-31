@@ -192,6 +192,7 @@ const (
 	KMSPut  = "kms_put"
 	KMSSign = "kms_sign"
 	KMSDel  = "kms_delete"
+	KMSList = "kms_list"
 
 	IAMMailable = "iam_mailable"
 
@@ -1906,6 +1907,17 @@ type SecretIn struct {
 // Secret is one secret's value, or a signature.
 type Secret struct {
 	Value []byte `json:"value,omitempty"`
+}
+
+// SecretListIn names the exact (path, env) coordinate whose secret names to list.
+type SecretListIn struct {
+	Path string `json:"path" validate:"required"`
+	Env  string `json:"env" validate:"required"`
+}
+
+// SecretList carries secret names (never values) at the requested coordinate.
+type SecretList struct {
+	Names []string `json:"names,omitempty"`
 }
 
 // ---- iam.mailable ----------------------------------------------------------

@@ -195,5 +195,12 @@ func init() {
 			}
 			return out.Value, nil
 		},
+		KMSList: func(ctx context.Context, path, env string) ([]string, error) {
+			out, err := cloud.Ask[client.SecretListIn, client.SecretList](ctx, "kms", client.KMSList, &client.SecretListIn{Path: path, Env: env})
+			if err != nil || out == nil {
+				return nil, err
+			}
+			return out.Names, nil
+		},
 	})
 }

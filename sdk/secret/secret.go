@@ -41,6 +41,13 @@ type Store interface {
 	Sign(ctx context.Context, keyRef string, payload []byte) ([]byte, error)
 }
 
+// Lister is optionally implemented by a Store that can enumerate secret names
+// at an exact (path, env) coordinate without decrypting values. Used by Tier-1
+// in-process KMS self-hydration at boot (internal/host/hydrate.go).
+type Lister interface {
+	ListSecrets(ctx context.Context, path, env string) ([]string, error)
+}
+
 // Get reads ref from s. A nil s is ErrUnconfigured.
 func Get(ctx context.Context, s Store, ref string) ([]byte, error) {
 	if s == nil {

@@ -58,6 +58,8 @@ type Peers struct {
 	BetaOn func(ctx context.Context) (bool, error)
 	// KMS runs one op (get, put, delete or sign) of the kms app over the plane.
 	KMS func(ctx context.Context, op KMSOp, ref string, value []byte) ([]byte, error)
+	// KMSList lists secret names at an exact (path, env) coordinate over the plane.
+	KMSList func(ctx context.Context, path, env string) ([]string, error)
 }
 
 // ModelPrice is what a model lists at, in US dollars a million tokens by class, each an

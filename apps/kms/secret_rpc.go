@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"hanzo.ai/cloud/client"
@@ -56,6 +57,10 @@ func exposeSecrets(c secret.Store) {
 	p.Post("/kms/delete", o.del,
 		zip.WithOperationID(client.KMSDel),
 		zip.WithSummary("Forget one secret"))
+
+	p.Post("/kms/list", o.list,
+		zip.WithOperationID(client.KMSList),
+		zip.WithSummary("List secret names at a path"))
 }
 
 // Delete forgets one secret. It is here for the same reason put is: exactly one
@@ -149,6 +154,36 @@ func (o secretOps) sign(ctx context.Context, in *client.SecretIn) (*client.Secre
 		return nil, fmt.Errorf("kms.sign: %w", err)
 	}
 	return &client.Secret{Value: sig}, nil
+}
+
+// List returns the secret names (never values) stored at an exact (path, env)
+// coordinate. The same kernel-attested authorization rule as get governs listing:
+// a tenant path is listed only for a caller acting for that tenant, and a
+// deployment-wide path is listed only for the custodian.
+//
+// A named handler, not a closure, so zipdoc can lift this prose into the registry.
+func (o secretOps) list(ctx context.Context, in *client.SecretListIn) (*client.SecretList, error) {
+	rawPath := strings.TrimSpace(in.Path)
+	if rawPath == "" {
+		return nil, zip.ErrBadRequest("kms.list: empty path")
+	}
+	norm := normalizePath(rawPath)
+	authRef := "/"
+	if trimmed := strings.TrimPrefix(norm, "/"); trimmed != "" {
+		authRef = trimmed + "/_"
+	}
+	if err := o.authorize(ctx, authRef, Read); err != nil {
+		return nil, err
+	}
+	lister, ok := o.c.(secret.Lister)
+	if !ok {
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "kms.list: store does not support listing")
+	}
+	names, err := lister.ListSecrets(ctx, norm, strings.TrimSpace(in.Env))
+	if err != nil {
+		return nil, fmt.Errorf("kms.list: %w", err)
+	}
+	return &client.SecretList{Names: names}, nil
 }
 
 // authorize decides one call: who the kernel and the kubelet say is asking,

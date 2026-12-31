@@ -28,6 +28,11 @@ import (
 // request named. A job that means to act for a tenant says so on its context.
 type KMSPeer struct{}
 
+var (
+	_ secret.Store  = KMSPeer{}
+	_ secret.Lister = KMSPeer{}
+)
+
 const kmsPeerTimeout = 10 * time.Second
 
 func (k KMSPeer) call(ctx context.Context, op KMSOp, ref string, value []byte) ([]byte, error) {
@@ -78,4 +83,20 @@ func (k KMSPeer) DeleteSecret(ctx context.Context, ref string) error {
 // is the reason signing is an op here rather than a key fetch.
 func (k KMSPeer) Sign(ctx context.Context, keyRef string, payload []byte) ([]byte, error) {
 	return k.call(ctx, KMSSign, keyRef, payload)
+}
+
+// ListSecrets returns the secret names stored at exact (path, env) over the
+// internal plane without fetching any secret values.
+func (k KMSPeer) ListSecrets(ctx context.Context, path, env string) ([]string, error) {
+	ask := peersOf().KMSList
+	if ask == nil {
+		return nil, fmt.Errorf("kms list: %w", ErrNoPeer)
+	}
+	ctx, cancel := context.WithTimeout(ctx, kmsPeerTimeout)
+	defer cancel()
+	names, err := ask(ctx, path, env)
+	if err != nil {
+		return nil, fmt.Errorf("kms list: %w", err)
+	}
+	return names, nil
 }

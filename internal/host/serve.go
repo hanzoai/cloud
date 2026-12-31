@@ -149,7 +149,10 @@ func listenAll(plugins []cloud.Plugin, enable []string) error {
 	}
 	defer func() { _ = releaseLease() }()
 
-	deps := buildDeps(cfg)
+	deps, err := buildDepsErr(cfg)
+	if err != nil {
+		return fmt.Errorf("deps: %w", err)
+	}
 	// A pod that cannot take its place in the deployment does not serve as if it
 	// were alone: its KV is unusable, or another live pod holds its id.
 	if err := coord.Default().Err(); err != nil {

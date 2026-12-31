@@ -154,7 +154,10 @@ func MountEmbedded(plugins []cloud.Plugin, opts EmbeddedOptions) (*EmbeddedHandl
 	cfg.Role = resolvedRole
 
 	depsStart := time.Now()
-	deps := buildDepsWithCoord(cfg, opts.Coord)
+	deps, err := buildDepsWithCoordErr(cfg, opts.Coord)
+	if err != nil {
+		return nil, fmt.Errorf("embedded deps: %w", err)
+	}
 	depsDur := time.Since(depsStart)
 	logger := opts.Logger
 	if logger == nil {

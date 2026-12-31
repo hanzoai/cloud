@@ -22,6 +22,7 @@ const App = "kms"
 var Ops = []string{
 	client.KMSDel,
 	client.KMSGet,
+	client.KMSList,
 	client.KMSPut,
 	client.KMSSign,
 }
@@ -38,6 +39,13 @@ func KMSDel(ctx context.Context, in *client.SecretIn) (*client.Secret, error) {
 // Calls client.KMSGet on kms over the peer plane.
 func KMSGet(ctx context.Context, in *client.SecretIn) (*client.Secret, error) {
 	return plane.Call[client.SecretIn, client.Secret](ctx, App, client.KMSGet, in)
+}
+
+// KMSList list secret names at a path.
+//
+// Calls client.KMSList on kms over the peer plane.
+func KMSList(ctx context.Context, in *client.SecretListIn) (*client.SecretList, error) {
+	return plane.Call[client.SecretListIn, client.SecretList](ctx, App, client.KMSList, in)
 }
 
 // KMSPut write one secret.

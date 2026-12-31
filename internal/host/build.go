@@ -28,6 +28,7 @@ import (
 	"hanzo.ai/cloud/sdk/env"
 	"hanzo.ai/cloud/sdk/iam"
 	"hanzo.ai/cloud/sdk/meter"
+	"hanzo.ai/cloud/sdk/network"
 	"hanzo.ai/cloud/sdk/principal"
 	"hanzo.ai/cloud/sdk/spec"
 	"hanzo.ai/cloud/sdk/tenure"
@@ -70,10 +71,20 @@ import (
 // (plane.Call — ZAP bytes on the peer's own socket, addressed by name). JSON
 // happens only at the gateway/ingress edge, through the zip jsonenc helper.
 func buildDeps(cfg *cloud.Config) cloud.Deps {
-	return buildDepsWithCoord(cfg, nil)
+	deps, _ := buildDepsWithCoordErr(cfg, nil)
+	return deps
+}
+
+func buildDepsErr(cfg *cloud.Config) (cloud.Deps, error) {
+	return buildDepsWithCoordErr(cfg, nil)
 }
 
 func buildDepsWithCoord(cfg *cloud.Config, existing *coord.Coord) cloud.Deps {
+	deps, _ := buildDepsWithCoordErr(cfg, existing)
+	return deps
+}
+
+func buildDepsWithCoordErr(cfg *cloud.Config, existing *coord.Coord) (cloud.Deps, error) {
 	transport.SetIdentity(carryIdentity)
 	logger := luxlog.New("cloud")
 
@@ -136,6 +147,19 @@ func buildDepsWithCoord(cfg *cloud.Config, existing *coord.Coord) cloud.Deps {
 	deps.Durable, deps.LiveMembers = buildDurability(cfg, co, logger)
 	deps.Peers = peered(cfg)
 	deps.KMS = pickKMSClient(cfg, deps.Durable, logger)
+	// Tier-1 in-process KMS self-hydration: right after deps.KMS is constructed
+	// and before downstream clients or UseAll subsystems read os.Getenv.
+	hydrated, err := hydrateFromKMS(context.Background(), deps.KMS, logger)
+	if err != nil {
+		logger.Error("kms self-hydration failed (failing closed)", "err", err)
+		return deps, err
+	}
+	if hydrated {
+		if err := network.SandboxMoney(network.NetworkOf(), os.Environ()); err != nil {
+			return deps, fmt.Errorf("sandbox money (post-hydration): %w", err)
+		}
+		refreshConfigFromEnv(cfg)
+	}
 	useBotAuth(deps.KMS)
 	deps.Commerce = pickCommerceClient(cfg, logger)
 	// Metering client BEFORE the AI client: deps.AI is wrapped in the metering
@@ -160,7 +184,7 @@ func buildDepsWithCoord(cfg *cloud.Config, existing *coord.Coord) cloud.Deps {
 	// Payments and Vault never co-resident. Disabled stub when no
 	// endpoint, otherwise RPC.
 
-	return deps
+	return deps, nil
 }
 
 // publicCatalog is what the anonymous lane may be served from a cache, and for how

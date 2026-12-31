@@ -83,7 +83,10 @@ type orgSigner struct {
 	service *signer.Service
 }
 
-var _ secret.Store = (*Client)(nil)
+var (
+	_ secret.Store  = (*Client)(nil)
+	_ secret.Lister = (*Client)(nil)
+)
 
 // Config is the embedded KMS configuration resolved from cloud.Config + env by
 // New. All fields are optional: an empty MasterKeyB64 yields the fail-closed
@@ -275,6 +278,25 @@ func (c *Client) DeleteSecret(ctx context.Context, ref string) error {
 		return fmt.Errorf("%w (%w)", secret.ErrNone, err)
 	}
 	return err
+}
+
+// ListSecrets returns the sorted secret names stored at exact (path, env).
+// Implements secret.Lister for Tier-1 in-process KMS self-hydration. Fails
+// closed with ErrMasterKeyMissing when no master key is configured so boot
+// hydration never silently mistakes an unkeyed store for an empty path.
+func (c *Client) ListSecrets(_ context.Context, path, env string) ([]string, error) {
+	if !c.Ready() {
+		return nil, ErrMasterKeyMissing
+	}
+	metas, err := c.List(normalizePath(path), env)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(metas))
+	for _, m := range metas {
+		names = append(names, m.Name)
+	}
+	return names, nil
 }
 
 // Sign is the legacy raw-payload secret.Store hook and fails closed unless an

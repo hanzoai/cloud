@@ -47,3 +47,23 @@ func TestKMSPeerStatesTheCallersOrgNeverTheRefs(t *testing.T) {
 		}
 	}
 }
+
+func TestKMSPeerListSecrets(t *testing.T) {
+	t.Setenv("ZIP_RUNTIME_DIR", kit.Sockets(t))
+	app := zip.New(zip.Config{ReadBufferSize: 16 << 10, AppName: "kms"})
+	app.Post("/kms/list", func(ctx context.Context, in *client.SecretListIn) (*client.SecretList, error) {
+		return &client.SecretList{Names: []string{cloud.Who(ctx).Org, in.Path, in.Env}}, nil
+	}, zip.WithOperationID(client.KMSList))
+	go func() { _ = app.Listen(zip.SocketPath("kms")) }()
+	t.Cleanup(func() { _ = app.Shutdown() })
+	waitFor(t, "kms")
+
+	got, err := cloud.KMSPeer{}.ListSecrets(cloud.For(context.Background(), "hanzo"), "/orgs/hanzo/cloud", "prod")
+	if err != nil {
+		t.Fatalf("KMSPeer.ListSecrets: %v", err)
+	}
+	want := []string{"hanzo", "/orgs/hanzo/cloud", "prod"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] || got[2] != want[2] {
+		t.Fatalf("ListSecrets = %v, want %v", got, want)
+	}
+}
