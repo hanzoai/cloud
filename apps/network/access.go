@@ -113,7 +113,7 @@ const (
 // newState is the state of a mounted package: the controller's client, and the key and
 // the memory of the Base it grew that the intake keeps.
 func newState(cl *client, c *coord.Coord) state {
-	return state{cl: cl, seal: sealOf(c), grown: new(sync.Map)}
+	return state{cl: cl, seal: sealOf(c), grown: new(sync.Map), meshInitMu: new(sync.Mutex)}
 }
 
 // sealLease is how long a pod that is minting the key keeps every other pod from minting

@@ -102,14 +102,23 @@ func TestMeshStoreReceiptEnvelopeDeterministicReplay(t *testing.T) {
 		t.Fatalf("unexpected failover receipts: %+v (want evicted=%s replacement=%s)", failoverReceipts, victim.NodeID, spare)
 	}
 
-	// Deterministic replay from mesh_receipt_envelopes must match SQL placements exactly.
+	// Deterministic replay from ML-DSA-65 signed mesh_receipt_envelopes must match SQL placements exactly.
+	envelopes, err := st.ListReceiptEnvelopes(ctx, "ledger-ui")
+	if err != nil {
+		t.Fatalf("ListReceiptEnvelopes: %v", err)
+	}
+	for i, env := range envelopes {
+		if err := env.VerifyMLDSA65(st.PublicKey()); err != nil {
+			t.Fatalf("envelope[%d] ML-DSA-65 verify failed: %v", i, err)
+		}
+	}
 	replay1, err := st.ReplayFromReceipts(ctx, "ledger-ui")
 	if err != nil {
 		t.Fatalf("ReplayFromReceipts #1: %v", err)
 	}
-	replay2, err := st.ReplayFromReceipts(ctx, "ledger-ui")
+	replay2, err := st.ReplayVerifiedFromReceipts(ctx, "ledger-ui", st.PublicKey(), "acme")
 	if err != nil {
-		t.Fatalf("ReplayFromReceipts #2: %v", err)
+		t.Fatalf("ReplayVerifiedFromReceipts #2: %v", err)
 	}
 	if replay1.StateHash == "" || replay1.StateHash != replay2.StateHash {
 		t.Fatalf("replay hashes diverged: %q vs %q", replay1.StateHash, replay2.StateHash)

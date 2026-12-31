@@ -31,6 +31,14 @@ type state struct {
 	// mesh is the per-org durable SQL store for HIP-1473 mesh nodes, publish
 	// manifests, placements, and failover receipts (mesh_store.go).
 	mesh *cloud.OrgStore[*meshStore]
+	// meshFencing coordinates monotonic fencing epochs and exclusive replica
+	// slot claims for HIP-1473 mesh placement & failover (mesh_fencing.go).
+	meshFencing *MeshFencingAuthority
+	// meshReceipts signs canonical hanzo.receipt/v1 placement & failover
+	// receipts with FIPS 204 ML-DSA-65 (mesh_receipts.go).
+	meshReceipts *MeshReceiptSigner
+	// meshInitMu guards lazy test initialization of meshFencing/meshReceipts.
+	meshInitMu *sync.Mutex
 	// community is the system-namespace durable SQL store for the Zen 8 Open
 	// Network zero-trust community scheduler and on-chain settlement outbox
 	// (community_store.go).
@@ -87,6 +95,12 @@ func build(b cloud.Base) (state, error) {
 	st := newState(cl, b.Coord)
 	st.mesh = cloud.NewOrgStore[*meshStore](b, "network", openMeshStore)
 	st.now = time.Now
+	meshSigner, err := NewMeshReceiptSignerFromEnv()
+	if err != nil {
+		return state{}, err
+	}
+	st.meshReceipts = meshSigner
+	st.meshFencing = NewMeshFencingAuthority(nil, "network-mesh", func() time.Time { return st.now().UTC() })
 	st.community = newCommunityHolder(b.DataDir, b.Log, func() time.Time { return st.now().UTC() })
 	st.hub = newCommunityZapHub()
 	stopRegistrySync := startRegistrySync(cl)

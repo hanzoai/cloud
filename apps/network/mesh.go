@@ -20,6 +20,7 @@ package network
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"math"
@@ -31,6 +32,7 @@ import (
 	"hanzo.ai/authz"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/principal"
+	"hanzo.ai/ha/lease"
 	"zap-proto.io/zip"
 )
 
@@ -96,6 +98,10 @@ type MeshNodeIn struct {
 	// Version is an optional node agent version string (composable with
 	// apps/node sessions).
 	Version string `json:"version,omitempty"`
+	// FencingToken optionally presents the caller's monotonic fencing epoch;
+	// when non-zero, any token below the node's high-water or eviction fence
+	// is rejected fail-closed with 409 Conflict.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
 }
 
 // MeshNodeView is one node in the organization's mesh pool with both its
@@ -140,6 +146,8 @@ type MeshNodeView struct {
 	Version string `json:"version,omitempty"`
 	// LastHeartbeatAt is the UTC RFC3339 timestamp of the most recent heartbeat.
 	LastHeartbeatAt string `json:"lastHeartbeatAt"`
+	// FencingToken is the highest monotonic fencing epoch observed for this node.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
 }
 
 // MeshNodeList is the GET /v1/network/mesh/nodes response envelope.
@@ -212,6 +220,12 @@ type MeshPublishIn struct {
 	// Policy is the HIP-1473 publish policy governing mode, replication,
 	// execution classes, orthogonal permissions, and fail-closed data safety.
 	Policy MeshPublishPolicy `json:"policy"`
+	// FencingToken optionally presents the caller's monotonic fencing epoch;
+	// any stale token below the app's current high-water epoch fails closed (409).
+	FencingToken uint64 `json:"fencingToken,omitempty"`
+	// ExpectedFencingToken optionally enforces an exact CAS precondition on
+	// the app's current fencing epoch so concurrent contenders fail closed (409).
+	ExpectedFencingToken *uint64 `json:"expectedFencingToken,omitempty"`
 }
 
 // MeshPlacement describes one active or degraded replica assignment on a node.
@@ -231,6 +245,8 @@ type MeshPlacement struct {
 	PlacedAt string `json:"placedAt"`
 	// UpdatedAt is the UTC RFC3339 timestamp of the most recent update.
 	UpdatedAt string `json:"updatedAt"`
+	// FencingToken is the monotonic fencing epoch certifying this placement.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
 }
 
 // MeshFailoverReceipt is a durable record of one replica eviction and
@@ -256,6 +272,11 @@ type MeshFailoverReceipt struct {
 	ReconciledAt string `json:"reconciledAt"`
 	// Status is the reconciliation outcome: replaced, unreplaced, or placed.
 	Status string `json:"status"`
+	// FencingToken is the strictly monotonic fencing epoch assigned to this failover.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
+	// ReceiptID is the deterministic content-addressed identifier of the signed
+	// ML-DSA-65 hanzo.receipt/v1 envelope attesting to this failover.
+	ReceiptID string `json:"receiptId,omitempty"`
 }
 
 // MeshPublishSummary is one row in GET /v1/network/publish with live placement
@@ -304,6 +325,8 @@ type MeshPublishView struct {
 	Org string `json:"org"`
 	// Revision is the monotonically increasing manifest revision number.
 	Revision int64 `json:"revision"`
+	// FencingToken is the app's current high-water monotonic fencing epoch.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
 	// ManifestDigest is the canonical SHA-256 digest of the normalized manifest.
 	ManifestDigest string `json:"manifestDigest"`
 	// Manifest is the normalized, validated HIP-1473 application manifest.
@@ -337,6 +360,12 @@ type MeshReconcileIn struct {
 	// HeartbeatTTLSeconds optionally overrides the heartbeat freshness TTL in
 	// seconds for this reconciliation run (0 uses the default 90s; max 86400s).
 	HeartbeatTTLSeconds int `json:"heartbeatTtlSeconds,omitempty"`
+	// FencingToken optionally presents the caller's monotonic fencing epoch;
+	// any stale token below the app's current high-water epoch fails closed (409).
+	FencingToken uint64 `json:"fencingToken,omitempty"`
+	// ExpectedFencingToken optionally enforces an exact CAS precondition on
+	// the app's current fencing epoch so concurrent failover contenders fail closed (409).
+	ExpectedFencingToken *uint64 `json:"expectedFencingToken,omitempty"`
 }
 
 // MeshReconcileView is the POST /v1/network/publish/:app/reconcile response.
@@ -345,6 +374,8 @@ type MeshReconcileView struct {
 	App string `json:"app"`
 	// Revision is the manifest revision reconciled.
 	Revision int64 `json:"revision"`
+	// FencingToken is the post-reconciliation high-water monotonic fencing epoch.
+	FencingToken uint64 `json:"fencingToken,omitempty"`
 	// Status is the post-reconciliation placement status: healthy, degraded, or
 	// insufficient_capacity.
 	Status string `json:"status"`
@@ -468,6 +499,53 @@ func (o ops) meshNow() time.Time {
 	return time.Now().UTC()
 }
 
+func (o ops) meshFencingAuth() *MeshFencingAuthority {
+	if o.s.State.meshInitMu != nil {
+		o.s.State.meshInitMu.Lock()
+		defer o.s.State.meshInitMu.Unlock()
+	}
+	if o.s.State.meshFencing == nil {
+		o.s.State.meshFencing = NewMeshFencingAuthority(nil, "network-mesh", o.meshNow)
+	}
+	return o.s.State.meshFencing
+}
+
+func (o ops) meshReceiptSigner() (*MeshReceiptSigner, error) {
+	if o.s.State.meshInitMu != nil {
+		o.s.State.meshInitMu.Lock()
+		defer o.s.State.meshInitMu.Unlock()
+	}
+	if o.s.State.meshReceipts == nil {
+		sg, err := NewMeshReceiptSignerFromEnv()
+		if err != nil {
+			return nil, err
+		}
+		o.s.State.meshReceipts = sg
+	}
+	return o.s.State.meshReceipts, nil
+}
+
+func meshErrToZip(err error, notFoundMsg, unavailableMsg string) error {
+	var ferr meshForbiddenError
+	if errors.As(err, &ferr) {
+		return zip.ErrForbidden(ferr.msg)
+	}
+	switch {
+	case errors.Is(err, errMeshNotFound):
+		return zip.ErrNotFound(notFoundMsg)
+	case errors.Is(err, ErrMeshOrgMismatch):
+		return zip.ErrForbidden(err.Error())
+	case errors.Is(err, ErrMeshStaleFencingToken), errors.Is(err, ErrMeshPlacementConflict):
+		return zip.Errorf(http.StatusConflict, "%s", err.Error())
+	case errors.Is(err, ErrMeshQuorumLost), errors.Is(err, lease.ErrQuorumLost),
+		errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled),
+		errors.Is(err, sql.ErrConnDone):
+		return zip.Errorf(http.StatusServiceUnavailable, "mesh quorum or store unavailable")
+	default:
+		return zip.Errorf(http.StatusServiceUnavailable, "%s", unavailableMsg)
+	}
+}
+
 func (o ops) openMesh(org string) (*meshStore, error) {
 	if o.s.State.mesh == nil {
 		return nil, zip.Errorf(http.StatusServiceUnavailable, "mesh store is not initialized")
@@ -479,8 +557,14 @@ func (o ops) openMesh(org string) (*meshStore, error) {
 	st, err := o.s.State.mesh.For(ns)
 	if err != nil {
 		o.s.Log.Error("network: mesh store open failed", "org", org, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "mesh store unavailable")
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "mesh store unavailable")
 	}
+	sg, err := o.meshReceiptSigner()
+	if err != nil {
+		o.s.Log.Error("network: mesh receipt signer unavailable", "org", org, "err", err)
+		return nil, zip.Errorf(http.StatusServiceUnavailable, "mesh receipt signer unavailable")
+	}
+	st.SetSigner(sg)
 	return st, nil
 }
 
@@ -539,6 +623,7 @@ func toMeshNodeView(r meshNodeRow, now time.Time, ttl time.Duration) MeshNodeVie
 		Platform:             r.Platform,
 		Version:              r.Version,
 		LastHeartbeatAt:      r.LastHeartbeatAt.UTC().Format(time.RFC3339),
+		FencingToken:         r.FencingToken,
 	}
 }
 
@@ -578,6 +663,7 @@ func livePlacementsAndHealth(m MeshApplicationManifest, stored []meshPlacementRo
 			Status:         liveState,
 			PlacedAt:       p.PlacedAt.UTC().Format(time.RFC3339),
 			UpdatedAt:      p.UpdatedAt.UTC().Format(time.RFC3339),
+			FencingToken:   p.FencingToken,
 		})
 	}
 	healthyDomains = len(domains)
@@ -594,6 +680,7 @@ func buildPublishView(mRow meshManifestRow, stored []meshPlacementRow, nodes []m
 		App:                mRow.App,
 		Org:                mRow.Org,
 		Revision:           mRow.Revision,
+		FencingToken:       mRow.FencingToken,
 		ManifestDigest:     mRow.ManifestDigest,
 		Manifest:           mRow.Manifest,
 		Status:             status,
@@ -737,6 +824,7 @@ func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView,
 		DisplayName:          displayName,
 		Platform:             platform,
 		Version:              version,
+		FencingToken:         in.FencingToken,
 		LastHeartbeatAt:      now,
 		CreatedAt:            now,
 		UpdatedAt:            now,
@@ -758,12 +846,8 @@ func (o ops) upsertMeshNode(ctx context.Context, in *MeshNodeIn) (*MeshNodeView,
 		return nil
 	})
 	if err != nil {
-		var ferr meshForbiddenError
-		if errors.As(err, &ferr) {
-			return nil, zip.ErrForbidden(ferr.msg)
-		}
 		o.s.Log.Error("network: upsert mesh node failed", "org", org, "nodeId", nodeID, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to store mesh node")
+		return nil, meshErrToZip(err, "mesh node not found", "failed to store mesh node")
 	}
 	if err := o.shipMesh(org); err != nil {
 		return nil, err
@@ -786,7 +870,7 @@ func (o ops) listMeshNodes(ctx context.Context, _ *noIn) (*MeshNodeList, error) 
 	rows, err := st.ListNodes(ctx)
 	if err != nil {
 		o.s.Log.Error("network: list mesh nodes failed", "org", org, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to list mesh nodes")
+		return nil, meshErrToZip(err, "mesh node not found", "failed to list mesh nodes")
 	}
 	now := o.meshNow()
 	out := make([]MeshNodeView, 0, len(rows))
@@ -830,15 +914,8 @@ func (o ops) deleteMeshNode(ctx context.Context, in *MeshNodeRef) (*cloud.Unit, 
 		}
 		return nil
 	}); err != nil {
-		if errors.Is(err, errMeshNotFound) {
-			return nil, zip.ErrNotFound("mesh node not found")
-		}
-		var ferr meshForbiddenError
-		if errors.As(err, &ferr) {
-			return nil, zip.ErrForbidden(ferr.msg)
-		}
 		o.s.Log.Error("network: delete mesh node failed", "org", org, "nodeId", nodeID, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to delete mesh node")
+		return nil, meshErrToZip(err, "mesh node not found", "failed to delete mesh node")
 	}
 	if err := o.shipMesh(org); err != nil {
 		return nil, err
@@ -861,7 +938,7 @@ func (o ops) getMeshCapacity(ctx context.Context, _ *noIn) (*MeshCapacityView, e
 	rows, err := st.ListNodes(ctx)
 	if err != nil {
 		o.s.Log.Error("network: mesh capacity read failed", "org", org, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to compute mesh capacity")
+		return nil, meshErrToZip(err, "mesh node not found", "failed to compute mesh capacity")
 	}
 	return computeCapacity(rows, o.meshNow(), defaultHeartbeatTTL), nil
 }
@@ -896,11 +973,32 @@ func (o ops) publishMeshApp(ctx context.Context, in *MeshPublishIn) (*MeshPublis
 	if err != nil {
 		return nil, err
 	}
+	sqlFence, _, existingCount, _, err := st.AppFenceAndTarget(ctx, manifest.App, org)
+	if err != nil {
+		o.s.Log.Error("network: read app fence failed", "org", org, "app", manifest.App, "err", err)
+		return nil, meshErrToZip(err, "published application not found", "mesh store unavailable")
+	}
+	stride := uint64(max(manifest.Policy.Replication.Min, 1) + existingCount)
+	holder := strings.TrimSpace(cloud.Who(ctx).User)
+	grant, err := o.meshFencingAuth().AcquirePlacementEpoch(
+		ctx, org, manifest.App, holder, in.FencingToken, in.ExpectedFencingToken,
+		sqlFence, stride, defaultHeartbeatTTL,
+	)
+	if err != nil {
+		o.s.Log.Warn("network: publish mesh app fenced", "org", org, "app", manifest.App, "err", err)
+		return nil, meshErrToZip(err, "published application not found", "mesh quorum unavailable")
+	}
+
 	now := o.meshNow()
-	mRow, placements, receipts, err := st.PublishAndPlace(ctx, org, manifest, digest, now, defaultHeartbeatTTL)
+	mRow, placements, receipts, err := st.PublishAndPlaceFenced(ctx, org, manifest, digest, now, defaultHeartbeatTTL, MeshPlaceOptions{
+		PresentedFence: in.FencingToken,
+		ExpectedFence:  in.ExpectedFencingToken,
+		FenceBase:      grant.Base,
+		FenceTop:       grant.Top,
+	})
 	if err != nil {
 		o.s.Log.Error("network: publish mesh app failed", "org", org, "app", manifest.App, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to publish mesh application")
+		return nil, meshErrToZip(err, "published application not found", "failed to publish mesh application")
 	}
 	if err := o.shipMesh(org); err != nil {
 		return nil, err
@@ -908,9 +1006,9 @@ func (o ops) publishMeshApp(ctx context.Context, in *MeshPublishIn) (*MeshPublis
 	nodes, err := st.ListNodes(ctx)
 	if err != nil {
 		o.s.Log.Error("network: list nodes after publish failed", "org", org, "app", manifest.App, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to read mesh nodes")
+		return nil, meshErrToZip(err, "published application not found", "failed to read mesh nodes")
 	}
-	o.s.Log.Info("network: mesh app published", "org", org, "app", manifest.App, "revision", mRow.Revision, "mode", manifest.Policy.Mode, "replicas", len(placements))
+	o.s.Log.Info("network: mesh app published", "org", org, "app", manifest.App, "revision", mRow.Revision, "fencingToken", mRow.FencingToken, "mode", manifest.Policy.Mode, "replicas", len(placements))
 	return buildPublishView(mRow, placements, nodes, receipts, now, defaultHeartbeatTTL), nil
 }
 
@@ -929,7 +1027,7 @@ func (o ops) listMeshApps(ctx context.Context, _ *noIn) (*MeshPublishList, error
 	manifests, placementsByApp, nodes, err := st.ListApps(ctx)
 	if err != nil {
 		o.s.Log.Error("network: list mesh apps failed", "org", org, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to list published mesh applications")
+		return nil, meshErrToZip(err, "published application not found", "failed to list published mesh applications")
 	}
 	now := o.meshNow()
 	out := make([]MeshPublishSummary, 0, len(manifests))
@@ -972,11 +1070,8 @@ func (o ops) getMeshApp(ctx context.Context, in *MeshAppRef) (*MeshPublishView, 
 	}
 	mRow, placements, nodes, receipts, err := st.GetApp(ctx, appName)
 	if err != nil {
-		if errors.Is(err, errMeshNotFound) {
-			return nil, zip.ErrNotFound("published application not found")
-		}
 		o.s.Log.Error("network: get mesh app failed", "org", org, "app", appName, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to read published mesh application")
+		return nil, meshErrToZip(err, "published application not found", "failed to read published mesh application")
 	}
 	return buildPublishView(mRow, placements, nodes, receipts, o.meshNow(), defaultHeartbeatTTL), nil
 }
@@ -1014,14 +1109,35 @@ func (o ops) reconcileMeshApp(ctx context.Context, in *MeshReconcileIn) (*MeshRe
 	if err != nil {
 		return nil, err
 	}
-	now := o.meshNow()
-	mRow, plan, receipts, err := st.Reconcile(ctx, appName, now, ttl)
+	sqlFence, desiredReplicas, existingCount, exists, err := st.AppFenceAndTarget(ctx, appName, org)
 	if err != nil {
-		if errors.Is(err, errMeshNotFound) {
-			return nil, zip.ErrNotFound("published application not found")
-		}
+		o.s.Log.Error("network: read app fence for reconcile failed", "org", org, "app", appName, "err", err)
+		return nil, meshErrToZip(err, "published application not found", "mesh store unavailable")
+	}
+	if !exists {
+		return nil, zip.ErrNotFound("published application not found")
+	}
+	stride := uint64(max(desiredReplicas, existingCount, 1))
+	holder := strings.TrimSpace(cloud.Who(ctx).User)
+	grant, err := o.meshFencingAuth().AcquirePlacementEpoch(
+		ctx, org, appName, holder, in.FencingToken, in.ExpectedFencingToken,
+		sqlFence, stride, ttl,
+	)
+	if err != nil {
+		o.s.Log.Warn("network: reconcile mesh app fenced", "org", org, "app", appName, "err", err)
+		return nil, meshErrToZip(err, "published application not found", "mesh quorum unavailable")
+	}
+
+	now := o.meshNow()
+	mRow, plan, receipts, err := st.ReconcileFenced(ctx, org, appName, now, ttl, MeshReconcileOptions{
+		PresentedFence: in.FencingToken,
+		ExpectedFence:  in.ExpectedFencingToken,
+		FenceBase:      grant.Base,
+		FenceTop:       grant.Top,
+	})
+	if err != nil {
 		o.s.Log.Error("network: reconcile mesh app failed", "org", org, "app", appName, "err", err)
-		return nil, zip.Errorf(http.StatusInternalServerError, "failed to reconcile mesh application")
+		return nil, meshErrToZip(err, "published application not found", "failed to reconcile mesh application")
 	}
 	if err := o.shipMesh(org); err != nil {
 		return nil, err
@@ -1037,15 +1153,17 @@ func (o ops) reconcileMeshApp(ctx context.Context, in *MeshReconcileIn) (*MeshRe
 			Status:         p.Status,
 			PlacedAt:       p.PlacedAt.UTC().Format(time.RFC3339),
 			UpdatedAt:      p.UpdatedAt.UTC().Format(time.RFC3339),
+			FencingToken:   p.FencingToken,
 		})
 	}
 	if receipts == nil {
 		receipts = []MeshFailoverReceipt{}
 	}
-	o.s.Log.Info("network: mesh app reconciled", "org", org, "app", appName, "status", plan.status, "receipts", len(receipts))
+	o.s.Log.Info("network: mesh app reconciled", "org", org, "app", appName, "fencingToken", mRow.FencingToken, "status", plan.status, "receipts", len(receipts))
 	return &MeshReconcileView{
 		App:                mRow.App,
 		Revision:           mRow.Revision,
+		FencingToken:       mRow.FencingToken,
 		Status:             plan.status,
 		DesiredReplicas:    mRow.Manifest.Policy.Replication.Min,
 		ActiveReplicas:     len(placements),
