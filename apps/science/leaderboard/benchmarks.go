@@ -332,8 +332,7 @@ func (o boardOps) putResearchAllocation(ctx context.Context, in *ResearchAllocat
 //
 // Example: {"dao_default_pct": 20}
 func (o boardOps) adminSetDAOAllocation(ctx context.Context, in *DAOAllocationUpdate) (*ResearchAllocationView, error) {
-	c, ok := requestOf(ctx)
-	if !ok || !principal.Super(c) {
+	if !cloud.Super.Admits(cloud.AuthorityIn(ctx)) {
 		return nil, zip.ErrForbidden("SuperAdmin / DAO governance required")
 	}
 	if in == nil || in.DAODefaultPct < 0 || in.DAODefaultPct > 100 {

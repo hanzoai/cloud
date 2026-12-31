@@ -285,8 +285,7 @@ func (o boardOps) assembleBountyBoard(ctx context.Context, callerOrg string, l *
 // opts the recipient's handle into public listing, and sends a celebratory email
 // announcing their points, AI credits, and updated leaderboard rank. SuperAdmin only.
 func (o boardOps) awardBounty(ctx context.Context, in *BountyAwardIn) (*BountyAwardOut, error) {
-	c, ok := requestOf(ctx)
-	if !ok || !principal.Super(c) {
+	if !cloud.Super.Admits(cloud.AuthorityIn(ctx)) {
 		return nil, zip.ErrForbidden("SuperAdmin required")
 	}
 	org := strings.TrimSpace(in.Org)

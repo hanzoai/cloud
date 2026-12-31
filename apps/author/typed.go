@@ -79,7 +79,7 @@ func caller(ctx context.Context) (*zip.Ctx, bool) {
 // for the request rather than the tenant. Fails closed off the HTTP path.
 func requireAdmin(ctx context.Context) error {
 	c, ok := caller(ctx)
-	if !ok || !principal.Super(c) {
+	if !ok || !principal.Validated(c) || !principal.Super(c) {
 		return zip.ErrForbidden("SuperAdmin required")
 	}
 	return nil

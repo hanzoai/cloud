@@ -50,7 +50,7 @@ type backfillResult struct {
 //
 // Example: {"before": "2026-01-01T00:00:00Z"}
 func (o boardOps) backfill(ctx context.Context, in *backfillQuery) (*backfillResult, error) {
-	if !cloud.AuthorityIn(ctx).Super {
+	if !cloud.Super.Admits(cloud.AuthorityIn(ctx)) {
 		return nil, zip.ErrForbidden("SuperAdmin required")
 	}
 	if !datastoreEnabled() {

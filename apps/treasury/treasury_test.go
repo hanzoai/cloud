@@ -264,3 +264,33 @@ func TestAccounts_ScopeIsolation(t *testing.T) {
 		t.Fatalf("house fund:reserve = %d, want 5000", reserve)
 	}
 }
+
+// TestAdmin_OrgAdminForbidden verifies that an org-scoped admin
+// (X-User-IsOrgAdmin=true, owner != "admin") is refused 403 Forbidden on every
+// /v1/admin/treasury* route — org admin is never platform SuperAdmin.
+func TestAdmin_OrgAdminForbidden(t *testing.T) {
+	app, _ := mount(t)
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/v1/admin/treasury"},
+		{http.MethodPost, "/v1/admin/treasury/policy"},
+		{http.MethodPost, "/v1/admin/treasury/sweep"},
+		{http.MethodPost, "/v1/admin/treasury/seed"},
+		{http.MethodPost, "/v1/admin/treasury/anchor"},
+		{http.MethodPut, "/v1/admin/treasury/anchor/signer"},
+	} {
+		r := httptest.NewRequest(tc.method, tc.path, bytes.NewReader([]byte(`{}`)))
+		r.Header.Set("Content-Type", "application/json")
+		r.Header.Set("X-Org-Id", "acme")
+		r.Header.Set("X-User-Id", "u_acme")
+		r.Header.Set("X-User-Owner", "acme")
+		r.Header.Set("X-User-IsOrgAdmin", "true")
+		resp, err := app.Test(r, zip.TestConfig{Timeout: 30 * time.Second, FailOnTimeout: true})
+		if err != nil {
+			t.Fatalf("%s %s: %v", tc.method, tc.path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("org-admin %s %s = %d, want 403", tc.method, tc.path, resp.StatusCode)
+		}
+	}
+}

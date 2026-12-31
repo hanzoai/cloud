@@ -27,7 +27,7 @@ func callerCreds(c *zip.Ctx) creds {
 
 func admitSuper(ctx context.Context) (*zip.Ctx, error) {
 	c, ok := cloud.Request(ctx)
-	if !ok || !principal.Super(c) {
+	if !ok || !principal.Validated(c) || !principal.Super(c) {
 		return nil, zip.ErrForbidden("SuperAdmin required")
 	}
 	return c, nil

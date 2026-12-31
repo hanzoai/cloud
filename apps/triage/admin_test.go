@@ -2,8 +2,11 @@ package triage
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"hanzo.ai/cloud/sdk"
 	"zap-proto.io/zip"
@@ -58,6 +61,45 @@ func TestTheSwitchEndsRunsThroughTheEditor(t *testing.T) {
 		}
 		if len(l.w.stops) != 1 {
 			t.Fatalf("the live run was not stopped: %+v", l.w.stops)
+		}
+	})
+}
+
+// TestAdminHTTP_OrgAdminForbidden verifies that an org-scoped admin
+// (X-User-IsOrgAdmin=true, owner != "admin") is refused 403 Forbidden on every
+// /v1/admin/triage/* route over HTTP.
+func TestAdminHTTP_OrgAdminForbidden(t *testing.T) {
+	each(t, func(t *testing.T) {
+		l := newLoop(t, Config{})
+		o := ops{&cloud.Service[state]{State: state{store: l.store, log: l.log, now: l.state.now}}}
+		app := zip.New(zip.Config{DisableStartupMessage: true})
+		app.Use(cloud.Bridge())
+		g := app.Group("/v1/admin/triage")
+		g.Get("/config", o.config)
+		g.Put("/config", o.setConfig)
+		g.Get("/faults", o.faults)
+		g.Get("/work", o.work)
+
+		for _, tc := range []struct{ method, path string }{
+			{http.MethodGet, "/v1/admin/triage/config"},
+			{http.MethodPut, "/v1/admin/triage/config"},
+			{http.MethodGet, "/v1/admin/triage/faults"},
+			{http.MethodGet, "/v1/admin/triage/work"},
+		} {
+			r := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+			r.Header.Set("Content-Type", "application/json")
+			r.Header.Set("X-Org-Id", "acme")
+			r.Header.Set("X-User-Id", "u_acme")
+			r.Header.Set("X-User-Owner", "acme")
+			r.Header.Set("X-User-IsOrgAdmin", "true")
+			resp, err := app.Test(r, zip.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
+			if err != nil {
+				t.Fatalf("%s %s: %v", tc.method, tc.path, err)
+			}
+			_ = resp.Body.Close()
+			if resp.StatusCode != http.StatusForbidden {
+				t.Fatalf("org-admin %s %s = %d, want 403", tc.method, tc.path, resp.StatusCode)
+			}
 		}
 	})
 }

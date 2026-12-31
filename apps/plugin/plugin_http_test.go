@@ -124,6 +124,9 @@ func TestGate(t *testing.T) {
 		}{
 			{"anonymous", nil},
 			{"tenant admin without a minted IsAdmin", tenant},
+			{"validated org admin (isAdmin=true, owner!=admin)", map[string]string{
+				"X-Org-Id": "acme", "X-User-Id": "acme/alice", "X-User-Owner": "acme", "X-User-IsOrgAdmin": "true",
+			}},
 			{"a forged header the identity boundary strips", map[string]string{"X-User-IsAdmin": "false"}},
 		} {
 			t.Run(r.method+" "+r.path+" / "+caller.name, func(t *testing.T) {

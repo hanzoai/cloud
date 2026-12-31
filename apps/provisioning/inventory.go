@@ -43,6 +43,9 @@ func operatorOf(ctx context.Context) error {
 	if !ok {
 		return principal.RefusedFrom(ctx)
 	}
+	if !principal.Validated(c) {
+		return principal.Refused(c)
+	}
 	if !principal.Super(c) {
 		return zip.ErrForbidden("platform sudo required")
 	}

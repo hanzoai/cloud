@@ -130,7 +130,7 @@ var account = func(c *zip.Ctx, owner, name string) (id, email string, err error)
 // this read is not one an impersonation may make whoever the target is.
 func operator(ctx context.Context) (*zip.Ctx, error) {
 	c, ok := cloud.Request(ctx)
-	if !ok || !principal.Super(c) || zip.CallerOf(ctx).ActedBy != "" {
+	if !ok || !principal.Validated(c) || !principal.Super(c) || zip.CallerOf(ctx).ActedBy != "" {
 		return nil, zip.ErrForbidden("SuperAdmin required")
 	}
 	return c, nil

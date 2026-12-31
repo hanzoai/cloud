@@ -319,6 +319,42 @@ type Reading struct {
 	render func() (*rendered, error)
 }
 
+// withoutZooPaths returns a shallow copy of d omitting /v1/zoo and /v1/zoo/*
+// paths so non-Zoo brand hosts never advertise Zoo operations in GET /v1 or
+// GET /v1/<capability>.
+func withoutZooPaths(d *spec.Document) *spec.Document {
+	cp := *d
+	cp.Paths = make(map[string]spec.PathItem, len(d.Paths))
+	for p, item := range d.Paths {
+		if !isZooPath(p) {
+			cp.Paths[p] = item
+		}
+	}
+	return &cp
+}
+
+func renderIndexMaps(d *spec.Document) (map[string][]byte, []byte, map[string]*Index, error) {
+	root, per := Discover(d)
+	out := make(map[string][]byte, len(per)+1)
+	var err error
+	if out[spec.RootPath], err = json.Marshal(root); err != nil {
+		return nil, nil, nil, err
+	}
+	for name, ix := range per {
+		if out[spec.RootPath+"/"+name], err = json.Marshal(ix); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	// The root without its auth link, for a host this deployment does not
+	// answer as a resource, where the metadata it names is not served.
+	delete(root.Links, "auth")
+	bare, err := json.Marshal(root)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return out, bare, per, nil
+}
+
 // Read is the Reading of the document subsets compose to.
 func Read(subsets func() ([]Part, error)) *Reading {
 	return &Reading{render: sync.OnceValues(func() (*rendered, error) {
@@ -330,24 +366,22 @@ func Read(subsets func() ([]Part, error)) *Reading {
 		if err != nil {
 			return nil, err
 		}
-		root, per := Discover(d)
-		out := make(map[string][]byte, len(per)+1)
-		if out[spec.RootPath], err = json.Marshal(root); err != nil {
-			return nil, err
-		}
-		for name, ix := range per {
-			if out[spec.RootPath+"/"+name], err = json.Marshal(ix); err != nil {
-				return nil, err
-			}
-		}
-		// The root without its auth link, for a host this deployment does not
-		// answer as a resource, where the metadata it names is not served.
-		delete(root.Links, "auth")
-		bare, err := json.Marshal(root)
+		out, bare, per, err := renderIndexMaps(d)
 		if err != nil {
 			return nil, err
 		}
-		return &rendered{endpoints: out, bare: bare, known: addressesOf(d), pages: crawlable(d, per)}, nil
+		outNoZoo, bareNoZoo, _, err := renderIndexMaps(withoutZooPaths(d))
+		if err != nil {
+			return nil, err
+		}
+		return &rendered{
+			endpoints:      out,
+			bare:           bare,
+			endpointsNoZoo: outNoZoo,
+			bareNoZoo:      bareNoZoo,
+			known:          addressesOf(d),
+			pages:          crawlable(d, per),
+		}, nil
 	})}
 }
 
@@ -396,11 +430,11 @@ func answer(c *zip.Ctx, r *rendered) ([]byte, bool) {
 	if path != spec.RootPath && leaf(path) == "" {
 		return nil, false
 	}
+	host := addressed(c)
 	if path == spec.RootPath {
-		return r.root(addressed(c)), true
+		return r.root(host), true
 	}
-	body, mine := r.endpoints[path]
-	return body, mine
+	return r.endpoint(host, path)
 }
 
 // options answers a BARE OPTIONS — RFC 9110 §9.3.7, "what does this resource
@@ -430,6 +464,9 @@ func options(c *zip.Ctx, r *rendered) bool {
 	if c.Header("Access-Control-Request-Method") != "" {
 		return false // a preflight; the edge owns it
 	}
+	if isNonZooBrandHost(addressed(c)) && isZooPath(c.Path()) {
+		return false
+	}
 	a, ok := r.at(c.Path())
 	return ok && a.allow != ""
 }
@@ -446,6 +483,9 @@ func options(c *zip.Ctx, r *rendered) bool {
 // this very response: anything stamped before the hop is overwritten by it.
 func refer(c *zip.Ctx, r *rendered) {
 	if !under(c.Path()) {
+		return
+	}
+	if isNonZooBrandHost(addressed(c)) && isZooPath(c.Path()) {
 		return
 	}
 	h := &c.Fiber().Response().Header
@@ -513,20 +553,38 @@ func leaf(path string) string {
 // The document itself is dropped — see [UseIndex] — and this is deliberately
 // the small residue of it. Per address that is a method list and two booleans.
 type rendered struct {
-	endpoints map[string][]byte
-	bare      []byte // the root without its auth link
-	known     *addresses
-	pages     []string
+	endpoints      map[string][]byte
+	bare           []byte // the root without its auth link
+	endpointsNoZoo map[string][]byte
+	bareNoZoo      []byte // the non-Zoo root without its auth link
+	known          *addresses
+	pages          []string
 }
 
 // root is the API root as host is answered it: with its auth link only on a host
 // this deployment answers as a resource (brand.Resources), the one place the
-// metadata that link names is served.
+// metadata that link names is served. Non-Zoo brand hosts receive the projection
+// with /v1/zoo/* omitted.
 func (r *rendered) root(host string) []byte {
+	if isNonZooBrandHost(host) {
+		if brand.Resource(brand.Origin(host)) {
+			return r.endpointsNoZoo[spec.RootPath]
+		}
+		return r.bareNoZoo
+	}
 	if brand.Resource(brand.Origin(host)) {
 		return r.endpoints[spec.RootPath]
 	}
 	return r.bare
+}
+
+func (r *rendered) endpoint(host, path string) ([]byte, bool) {
+	if isNonZooBrandHost(host) {
+		body, mine := r.endpointsNoZoo[path]
+		return body, mine
+	}
+	body, mine := r.endpoints[path]
+	return body, mine
 }
 
 // at reports what the contract says about the address this path matched.

@@ -155,7 +155,7 @@
     else { el.className = 'pill pill-amber'; el.innerHTML = '<span class="dot"></span><span>' + esc(extra || 'Snapshot + Live HF') + '</span>'; }
   }
   async function fetchJSON(path, opts = {}) {
-    const res = await fetch(state.apiBase + path, {...opts, headers:{...authHeaders(), ...(opts.headers || {})}});
+    const res = await fetch(state.apiBase + path, {...opts, headers:{'X-Brand': 'zoo', ...authHeaders(), ...(opts.headers || {})}});
     if (!res.ok) {
       let detail = '';
       try { const j = await res.json(); detail = j.error || j.message || ''; } catch (_) {}

@@ -217,7 +217,7 @@ func planeReserve(ctx context.Context, _ *cloud.Unit) (*client.Reserved, error) 
 // than an invented identity.
 func admin(ctx context.Context) (*zip.Ctx, error) {
 	c, ok := cloud.Request(ctx)
-	if !ok || !principal.Super(c) {
+	if !ok || !principal.Validated(c) || !principal.Super(c) {
 		return nil, zip.ErrForbidden("SuperAdmin required")
 	}
 	return c, nil
