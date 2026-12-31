@@ -93,7 +93,7 @@ var Apps = []App{
 	{Name: "kv", Prefixes: []string{"/v1/kv"}, Embedded: true, Lazy: true},
 	// Lazy behind its Wire port: the host owns :6379 and the first RESP2/RESP3
 	// connection starts the stateless adapter (App.Wire) over hanzod ZapDB :9182.
-	{Name: "resp", Prefixes: []string{"/v1/resp"}, Wire: 6379},
+	{Name: "resp", Wire: 6379},
 	{Name: "skills", Prefixes: []string{"/.well-known/agent-skills/:skill/SKILL.md", "/.well-known/agent-skills/:product/index.json", "/.well-known/agent-skills/index.json"}, Embedded: true},
 	// Turn because allowance and ai read their ceilings here, over the plane, on
 	// every completion a turn makes.

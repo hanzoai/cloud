@@ -37,6 +37,9 @@ func TestAppsMountWithoutConflict(t *testing.T) {
 			continue
 		}
 		if len(a.Prefixes) == 0 {
+			if a.Wire != 0 {
+				continue // a port, not a path
+			}
 			t.Errorf("%s: no prefixes; zip.Load refuses a plugin with nothing to answer", a.Name)
 			continue
 		}

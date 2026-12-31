@@ -159,7 +159,7 @@ func router(t *testing.T) *zip.App {
 		// The oracle must be the router the HOST builds, and the host skips a
 		// co-resident app (cmd/cloud mount): it claims no prefix, so including it
 		// here would ask the oracle about a route the fleet does not have.
-		if a.Coresident {
+		if a.Coresident || len(a.Prefixes) == 0 {
 			continue
 		}
 		leaf, err := zip.Load(zip.Plugin{Name: a.Name, Addr: "oracle://" + a.Name}, a.Prefixes...)

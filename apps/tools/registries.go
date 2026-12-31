@@ -273,9 +273,13 @@ func (o toolOps) listPlugins(ctx context.Context, in *pluginQuery) (*pluginMount
 				continue
 			}
 			seen[a.Name] = true
+			var prefixes []string // a port-only app answers no path
+			if a.Wire == 0 || len(a.Prefixes) > 0 {
+				prefixes = cloud.UsePrefixes(a.Name, a.Prefixes)
+			}
 			subs = append(subs, cloud.Subsystem{
 				Name:     a.Name,
-				Prefixes: cloud.UsePrefixes(a.Name, a.Prefixes),
+				Prefixes: prefixes,
 				Enabled:  true,
 			})
 		}
