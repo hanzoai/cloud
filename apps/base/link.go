@@ -7,8 +7,8 @@ package base
 //
 // A member who may read and update a record mints a grant for that record alone:
 // the fields its holder reads, the fields its holder writes, an expiry and,
-// optionally, how many writes it takes. The answer carries a token once; the
-// org's Base keeps its SHA-384.
+// optionally, how many writes it takes. The answer carries a token once; only
+// its SHA-384 is kept (sdk/mint).
 //
 //	POST   /v1/base/link                 create (member of the org)
 //	GET    /v1/base/link                 list (owner or admin)
@@ -18,98 +18,63 @@ package base
 //	PATCH  /v1/base/link/{org}/{grant}   write the record (X-Link-Token)
 //
 // No collection rule is opened to anonymous callers. The holder reaches the two
-// routes above and nothing else: no list, query, expansion or file download. A
-// link never does more than its maker: the maker's view and update rules are
-// asked again on every use, with the holder's own body.
+// routes above and nothing else: no list, query, expansion or file download
+// (linkuse.go).
+//
+// A grant names its collection and fields by their ids, so a rename carries a
+// field with it and an old name taken by a new field grants nothing. The token's
+// hash, expiry and revocation are kept in an index of their own (linkindex.go),
+// so no org's Base is opened for a caller who does not hold a link.
+//
+// A link never does more than its maker does NOW: each use asks IAM whether the
+// maker is still a member, and asks the record's view and update rules again
+// with the maker's current role and address and the holder's own body.
 
 import (
-	"bytes"
-	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
-	"hanzo.ai/dbx"
-	"zap-proto.io/zip"
-
 	"hanzo.ai/base/apis"
 	"hanzo.ai/base/core"
-	"hanzo.ai/base/tools/types"
-	"hanzo.ai/cloud/client"
-	iampeer "hanzo.ai/cloud/client/iam"
-	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/audit"
-	"hanzo.ai/cloud/sdk/geo"
-	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/mint"
-	"hanzo.ai/cloud/sdk/principal"
-	"hanzo.ai/cloud/sdk/spec"
 )
 
 const (
-	// linkHeader carries the token. It is never read from the address.
-	linkHeader = "X-Link-Token"
 	// linkCollection holds an org's grants. It is a system collection with no
 	// rules, so the records API answers nobody for it.
 	linkCollection = "_links"
 	maxLinkLife    = 90 * 24 * time.Hour
-	maxLinkBody    = 16 << 10
 	maxLinkFields  = 64
-	// linkRate is per minute, per address and per grant: a person opening a
-	// page, not a crawler.
-	linkRate = 30
+	maxLinkBody    = 16 << 10
+	// passwordType is a field no link reads.
+	passwordType = "password"
 )
-
-// A link's holder has no credential but the link: these two are declared by
-// method, as a public form is.
-func init() {
-	for method, doc := range map[string][2]string{
-		http.MethodGet: {"Read one record by a link",
-			"Answers the fields the link names, of the one record it names, to whoever sends its token in " + linkHeader +
-				". An unknown, revoked or expired link and a wrong token all answer the same 404."},
-		http.MethodPatch: {"Write one record by a link",
-			"Writes fields the link names, and only those, to the one record it names. Any other field in the body is a 400; " +
-				"a link whose writes are spent answers 409."},
-	} {
-		at := "/v1/base/link/:org/:grant"
-		spec.Open(at, method)
-		spec.Describe(at, method, doc[0], doc[1])
-	}
-}
-
-var (
-	linkAddresses = cloud.NewWindow("base-link-address", linkRate, time.Minute)
-	linkGrants    = cloud.NewWindow("base-link-grant", linkRate, time.Minute)
-)
-
-// errLinkUsed is a grant whose writes are spent.
-var errLinkUsed = errors.New("base: this link has been used")
-
-// errNoLink is every refusal a holder may not tell apart.
-var errNoLink = errors.New("base: no such link")
 
 // writableTypes are the field types a holder may write. A relation or a file
 // would reach past the one record; the rest the server owns.
-const passwordType = "password"
-
 var writableTypes = []string{core.FieldTypeText, core.FieldTypeEmail, core.FieldTypeURL, core.FieldTypeEditor,
 	core.FieldTypeSelect, core.FieldTypeDate, core.FieldTypeNumber, core.FieldTypeBool, core.FieldTypeJSON}
 
-// maker is who made a grant, as the rules saw them.
+// shown reports whether a link may read f, and written whether it may write it.
+func shown(f core.Field) bool { return !f.GetHidden() && f.Type() != passwordType }
+
+func written(f core.Field) bool {
+	return !f.GetHidden() && !f.GetSystem() && f.GetName() != "id" && f.GetName() != "org_id" &&
+		slices.Contains(writableTypes, f.Type())
+}
+
+// maker is who made a grant. What they may do is asked again at every use.
 type maker struct {
+	Sub   string `json:"sub"`
 	ID    string `json:"id"`
 	Email string `json:"email"`
-	Role  string `json:"role"`
-	Org   string `json:"org"`
-	Admin bool   `json:"admin"`
 	Name  string `json:"collection"` // the auth collection they were read into
 }
 
@@ -129,16 +94,29 @@ type grantView struct {
 	Created    string   `json:"created"`
 }
 
-func viewOf(g *core.Record) grantView {
+// viewOf names a grant's collection and fields as they are called now. A field
+// since deleted is not among them.
+func viewOf(app core.App, g *core.Record) grantView {
 	var by maker
 	_ = g.UnmarshalJSONField("maker", &by)
-	return grantView{ID: g.Id, Collection: g.GetString("collection"), Record: g.GetString("record"),
-		Read: g.GetStringSlice("read"), Write: g.GetStringSlice("write"), Expires: g.GetDateTime("expires").String(),
-		MaxWrites: g.GetInt("maxWrites"), Writes: g.GetInt("writes"), Revoked: g.GetBool("revoked"),
-		By: by.Email, Created: g.GetDateTime("created").String()}
+	v := grantView{ID: g.Id, Record: g.GetString("record"), Read: []string{}, Write: []string{},
+		Expires: g.GetDateTime("expires").String(), MaxWrites: g.GetInt("maxWrites"), Writes: g.GetInt("writes"),
+		Revoked: g.GetBool("revoked"), By: by.Email, Created: g.GetDateTime("created").String()}
+	if c, err := app.FindCachedCollectionByNameOrId(g.GetString("collection")); err == nil {
+		v.Collection, v.Read, v.Write = c.Name, namesOfFields(c, g.GetStringSlice("read")), namesOfFields(c, g.GetStringSlice("write"))
+	}
+	return v
 }
 
-// ── the org's side, inside the org's Base ───────────────────────────────────
+func namesOfFields(c *core.Collection, ids []string) []string {
+	out := []string{}
+	for _, id := range ids {
+		if f := c.Fields.GetById(id); f != nil {
+			out = append(out, f.GetName())
+		}
+	}
+	return out
+}
 
 // bindLinks serves the signed-in routes on an org's Base, so who the caller is
 // and what the rules allow are Base's own answer.
@@ -173,6 +151,10 @@ type linkRequest struct {
 }
 
 func createLink(e *core.RequestEvent) error {
+	if mounted == nil || mounted.links == nil {
+		return e.InternalServerError("Links are unavailable.", nil)
+	}
+	links := mounted.links
 	// Read before the body is: what the rules see of this request.
 	info, err := e.RequestInfo()
 	if err != nil {
@@ -195,18 +177,21 @@ func createLink(e *core.RequestEvent) error {
 	if err != nil || c.System || strings.HasPrefix(c.Name, "_") || !c.IsBase() {
 		return e.NotFoundError("No such record.", nil)
 	}
+	read, write := []string{}, []string{}
 	for _, name := range in.Read {
-		if f := c.Fields.GetByName(name); f == nil || f.GetHidden() || f.Type() == passwordType {
+		f := c.Fields.GetByName(name)
+		if f == nil || !shown(f) {
 			return e.BadRequestError(fmt.Sprintf("%q is not a field a link reads.", name), nil)
 		}
+		read = append(read, f.GetId())
 	}
 	for _, name := range in.Write {
 		f := c.Fields.GetByName(name)
-		if f == nil || f.GetHidden() || f.GetSystem() || name == "id" || name == "org_id" || !slices.Contains(writableTypes, f.Type()) {
+		if f == nil || !written(f) {
 			return e.BadRequestError(fmt.Sprintf("%q is not a field a link writes.", name), nil)
 		}
+		write = append(write, f.GetId())
 	}
-
 	r, err := e.App.FindRecordById(c, in.Record)
 	if err != nil {
 		return e.NotFoundError("No such record.", nil)
@@ -221,6 +206,12 @@ func createLink(e *core.RequestEvent) error {
 			return e.NotFoundError("No such record.", nil)
 		}
 	}
+	// And a member IAM still holds, which is what every use asks again.
+	org, _ := e.Get(apis.RequestEventKeyOrg).(string)
+	sub, _ := e.Get(apis.RequestEventKeySub).(string)
+	if st, err := links.standing(e.Request.Context(), org, sub); err != nil || !st.Member {
+		return e.ForbiddenError("A link is made by a member of the organization.", nil)
+	}
 
 	grants, err := linksOf(e.App)
 	if err != nil {
@@ -228,18 +219,18 @@ func createLink(e *core.RequestEvent) error {
 	}
 	token, hash := mint.Secret()
 	g := core.NewRecord(grants)
-	g.Set("hash", hash)
-	g.Set("collection", c.Name)
+	g.Set("collection", c.Id)
 	g.Set("record", r.Id)
-	g.Set("read", in.Read)
-	g.Set("write", in.Write)
+	g.Set("read", read)
+	g.Set("write", write)
 	g.Set("expires", expires.UTC())
 	g.Set("maxWrites", in.MaxWrites)
-	org, _ := e.Get(apis.RequestEventKeyOrg).(string)
-	admin, _ := e.Get(apis.RequestEventKeyOrgAdmin).(bool)
-	g.Set("maker", maker{ID: e.Auth.Id, Email: e.Auth.Email(), Role: e.Auth.GetString(core.FieldNameAuthRole),
-		Org: org, Admin: admin, Name: e.Auth.Collection().Name})
+	g.Set("maker", maker{Sub: sub, ID: e.Auth.Id, Email: e.Auth.Email(), Name: e.Auth.Collection().Name})
 	if err := e.App.Save(g); err != nil {
+		return e.InternalServerError("The link was not made.", err)
+	}
+	if err := links.index.put(e.Request.Context(), org, g.Id, hash, expires); err != nil {
+		_ = e.App.Delete(g)
 		return e.InternalServerError("The link was not made.", err)
 	}
 	e.Response.Header().Set("Cache-Control", "no-store")
@@ -254,7 +245,6 @@ func linksOf(app core.App) (*core.Collection, error) {
 	c := core.NewBaseCollection(linkCollection)
 	c.System = true
 	c.Fields.Add(
-		&core.TextField{Name: "hash", Required: true, Hidden: true},
 		&core.TextField{Name: "collection", Required: true},
 		&core.TextField{Name: "record", Required: true},
 		&core.JSONField{Name: "read"},
@@ -282,7 +272,7 @@ func listLinks(e *core.RequestEvent) error {
 		return e.InternalServerError("Links are unavailable.", err)
 	}
 	for _, g := range grants {
-		out = append(out, viewOf(g))
+		out = append(out, viewOf(e.App, g))
 	}
 	return e.JSON(http.StatusOK, out)
 }
@@ -292,298 +282,22 @@ func showLink(e *core.RequestEvent) error {
 	if err != nil {
 		return e.NotFoundError("No such link.", nil)
 	}
-	return e.JSON(http.StatusOK, viewOf(g))
+	return e.JSON(http.StatusOK, viewOf(e.App, g))
 }
 
 func revokeLink(e *core.RequestEvent) error {
 	g, err := e.App.FindRecordById(linkCollection, e.Request.PathValue("grant"))
-	if err != nil {
+	if err != nil || mounted == nil || mounted.links == nil {
 		return e.NotFoundError("No such link.", nil)
+	}
+	// The index first: it is what a holder is checked against.
+	org, _ := e.Get(apis.RequestEventKeyOrg).(string)
+	if err := mounted.links.index.revoke(e.Request.Context(), org, g.Id); err != nil {
+		return e.InternalServerError("The link was not revoked.", err)
 	}
 	g.Set("revoked", true)
 	if err := e.App.Save(g); err != nil {
 		return e.InternalServerError("The link was not revoked.", err)
 	}
-	return e.JSON(http.StatusOK, viewOf(g))
-}
-
-// ── the holder's side, signed out ───────────────────────────────────────────
-
-// exists reports whether org has a Base already, so a signed-out caller never
-// makes one by naming an org.
-func (p *pool) exists(org string) bool {
-	if _, err := os.Stat(filepath.Join(p.dir, tenantSegment(org), "data.db")); err == nil {
-		return true
-	}
-	if locus.DSN() == "" {
-		return false
-	}
-	ns, err := namespaceOf(org)
-	if err != nil {
-		return false
-	}
-	ok, err := locus.Exists(ns, dataSub)
-	return err == nil && ok
-}
-
-// linkOrigins are the origins of the org's registered applications, as IAM holds
-// them. Unanswered is none.
-func linkOrigins(ctx context.Context, org string) []string {
-	out, err := iampeer.IAMAppOrigins(cloud.For(context.WithoutCancel(ctx), org), &client.AppOriginsIn{})
-	if err != nil || out == nil {
-		return nil
-	}
-	return out.Origins
-}
-
-// cors answers a page on one of the org's applications, and no other.
-func (s *subsystem) cors(c *zip.Ctx, org string) {
-	origin := c.Header("Origin")
-	if origin == "" {
-		return
-	}
-	c.Fiber().Vary("Origin")
-	if !slices.Contains(s.origins(c.Context(), org), origin) {
-		return
-	}
-	c.SetHeader("Access-Control-Allow-Origin", origin)
-	c.SetHeader("Access-Control-Allow-Methods", "GET, PATCH")
-	c.SetHeader("Access-Control-Allow-Headers", linkHeader+", Content-Type")
-	c.SetHeader("Access-Control-Max-Age", "600")
-}
-
-func noLink() error { return zip.ErrNotFound(errNoLink.Error()) }
-
-// useLink serves the holder of a link.
-func useLink(c *zip.Ctx) error {
-	s := mounted
-	if s == nil || s.pool == nil {
-		return zip.Errorf(http.StatusServiceUnavailable, "base: hosted Bases are not embedded in this deployment")
-	}
-	return s.serveLink(c)
-}
-
-func (s *subsystem) serveLink(c *zip.Ctx) error {
-	c.SetHeader("Cache-Control", "no-store")
-	address := geo.IP(c)
-	if !linkAddresses.Take(address) {
-		c.SetHeader("Retry-After", "60")
-		return zip.Errorf(http.StatusTooManyRequests, "too many requests; retry later")
-	}
-	org, id := c.Param("org"), c.Param("grant")
-	if org == "" || principal.OrgHasUnsafeRune(org) || !s.pool.exists(org) {
-		return noLink()
-	}
-	s.cors(c, org)
-	if c.Method() == http.MethodOptions {
-		return c.NoContent(http.StatusNoContent)
-	}
-	if !linkGrants.Take(org + "/" + id) {
-		c.SetHeader("Retry-After", "60")
-		return zip.Errorf(http.StatusTooManyRequests, "too many requests; retry later")
-	}
-	app, release, err := s.pool.pin(org)
-	if err != nil {
-		c.SetHeader("Retry-After", "5")
-		return zip.Errorf(http.StatusServiceUnavailable, "try again")
-	}
-	defer release()
-
-	// The same work whether or not the grant exists: look it up, hash what was
-	// presented, compare in constant time.
-	g, _ := app.FindRecordById(linkCollection, id)
-	stored := mint.Hash("")
-	if g != nil {
-		stored = g.GetString("hash")
-	}
-	token := c.Header(linkHeader)
-	valid := mint.Matches(token, stored) && g != nil && !g.GetBool("revoked") && g.GetDateTime("expires").Time().After(time.Now())
-
-	write := c.Method() == http.MethodPatch
-	action, result := "base.link.read", "success"
-	if write {
-		action, result = "base.link.write", "begun"
-	}
-	if !valid {
-		result = "denied"
-	}
-	// Recorded before it is done: a use the trail cannot hold is not made.
-	if err := s.record(c, org, id, action, result); err != nil {
-		return err
-	}
-	if !valid {
-		return noLink()
-	}
-	out, err := s.apply(c, app, g, write)
-	if write {
-		outcome := "success"
-		if err != nil {
-			outcome = "failure"
-		}
-		if rerr := s.record(c, org, id, action, outcome); rerr != nil && err == nil {
-			c.Log().Error("base: a link's write stands; its outcome was not recorded", "org", org, "grant", id, "err", rerr)
-		}
-	}
-	switch {
-	case errors.Is(err, errNoLink):
-		return noLink()
-	case errors.Is(err, errLinkUsed):
-		return zip.Errorf(http.StatusConflict, "%s", errLinkUsed.Error())
-	case err != nil:
-		return err
-	}
-	return c.JSON(http.StatusOK, out)
-}
-
-// record puts one use on the audit trail. It names the grant, the action and the
-// caller's address, and never the token.
-func (s *subsystem) record(c *zip.Ctx, org, grant, action, result string) error {
-	if s.audit == nil {
-		return zip.Errorf(http.StatusServiceUnavailable, "links need the audit trail, which this deployment does not hold")
-	}
-	_, err := s.audit.Append(c.Context(), audit.Record{
-		Actor:     audit.Actor{Org: org, Sub: "link:" + grant},
-		Action:    action,
-		Resource:  audit.Resource{Type: "base.link", ID: grant},
-		Auth:      audit.AuthContext{Method: "link"},
-		Outcome:   audit.Outcome{Result: result},
-		SourceIP:  geo.IP(c),
-		RequestID: c.RequestID(),
-		Method:    c.Method(),
-	})
-	if err != nil {
-		c.Log().Error("base: a link's use was not recorded, so it was refused", "org", org, "grant", grant, "err", err)
-		return zip.Errorf(http.StatusServiceUnavailable, "try again")
-	}
-	return nil
-}
-
-// apply reads, and for a PATCH first writes, the grant's one record.
-func (s *subsystem) apply(c *zip.Ctx, app core.App, g *core.Record, write bool) (map[string]any, error) {
-	var patch map[string]any
-	if write {
-		body := c.Body()
-		if len(body) > maxLinkBody {
-			return nil, zip.Errorf(http.StatusRequestEntityTooLarge, "at most %d bytes", maxLinkBody)
-		}
-		dec := json.NewDecoder(bytes.NewReader(body))
-		if err := dec.Decode(&patch); err != nil || len(patch) == 0 {
-			return nil, zip.ErrBadRequest("the body is an object of the fields to write")
-		}
-		if _, err := dec.Token(); err != io.EOF {
-			return nil, zip.ErrBadRequest("the body is one object")
-		}
-	}
-
-	var by maker
-	if err := g.UnmarshalJSONField("maker", &by); err != nil {
-		return nil, errNoLink
-	}
-	actor := types.Actor{Source: core.ActorApplication, Id: "link:" + g.Id, Name: "link"}
-	ctx := core.WithActor(context.WithoutCancel(c.Context()), actor)
-
-	var out map[string]any
-	err := app.RunInTransaction(func(tx core.App) error {
-		col, err := tx.FindCachedCollectionByNameOrId(g.GetString("collection"))
-		if err != nil {
-			return errNoLink
-		}
-		r, err := tx.FindRecordById(col, g.GetString("record"))
-		if err != nil {
-			return errNoLink
-		}
-		auth, err := authOf(tx, by)
-		if err != nil {
-			return errNoLink
-		}
-		// The maker's rules, asked now: a link never outreaches the person who made it.
-		info := &core.RequestInfo{Method: http.MethodGet, Context: core.RequestInfoContextDefault, Auth: auth,
-			Body: map[string]any{}, Query: map[string]string{}, Headers: map[string]string{}}
-		if ok, err := tx.CanAccessRecord(r, info, col.ViewRule); err != nil || !ok {
-			return errNoLink
-		}
-		if write {
-			allowed := g.GetStringSlice("write")
-			for name, v := range patch {
-				f := col.Fields.GetByName(name)
-				if !slices.Contains(allowed, name) || f == nil || f.GetHidden() || !slices.Contains(writableTypes, f.Type()) {
-					return zip.ErrBadRequest(fmt.Sprintf("%q is not a field this link writes", name))
-				}
-				if !typed(f, v) {
-					return zip.ErrBadRequest(fmt.Sprintf("%q takes a %s", name, f.Type()))
-				}
-			}
-			info.Method, info.Body = http.MethodPatch, patch
-			if ok, err := tx.CanAccessRecord(r, info, col.UpdateRule); err != nil || !ok {
-				return errNoLink
-			}
-			// Spend one write. The condition is the count's own, so two requests
-			// cannot both take the last one.
-			res, err := tx.DB().NewQuery("UPDATE {{" + linkCollection + "}} SET [[writes]] = [[writes]] + 1 WHERE [[id]] = {:id} AND [[revoked]] = {:no} AND ([[maxWrites]] = 0 OR [[writes]] < [[maxWrites]])").
-				Bind(dbx.Params{"id": g.Id, "no": false}).Execute()
-			if err != nil {
-				return fmt.Errorf("base: link: %w", err)
-			}
-			if n, err := res.RowsAffected(); err != nil || n != 1 {
-				return errLinkUsed
-			}
-			for name, v := range patch {
-				r.Set(name, v)
-			}
-			if err := tx.SaveWithContext(ctx, r); err != nil {
-				return zip.ErrBadRequest("the record does not take that: " + err.Error())
-			}
-		}
-		// Only what the grant names. A field added later is not named.
-		out = map[string]any{}
-		for _, name := range g.GetStringSlice("read") {
-			if f := col.Fields.GetByName(name); f != nil && !f.GetHidden() {
-				out[name] = r.Get(name)
-			}
-		}
-		return nil
-	})
-	return out, err
-}
-
-// authOf is the maker as the rules read them.
-func authOf(app core.App, by maker) (*core.Record, error) {
-	users, err := app.FindCachedCollectionByNameOrId(by.Name)
-	if err != nil {
-		return nil, err
-	}
-	auth := core.NewRecord(users)
-	auth.Id = by.ID
-	auth.SetEmail(by.Email)
-	for name, v := range map[string]any{core.FieldNameAuthRole: by.Role, "org_id": by.Org, core.FieldNameAuthAdmin: by.Admin} {
-		if users.Fields.GetByName(name) != nil {
-			auth.Set(name, v)
-		}
-	}
-	return auth, nil
-}
-
-// typed reports whether v is what f holds, so nothing is quietly cast.
-func typed(f core.Field, v any) bool {
-	switch f.Type() {
-	case core.FieldTypeNumber:
-		_, ok := v.(float64)
-		return ok
-	case core.FieldTypeBool:
-		_, ok := v.(bool)
-		return ok
-	case core.FieldTypeJSON:
-		return true
-	case core.FieldTypeSelect:
-		if list, ok := v.([]any); ok {
-			for _, x := range list {
-				if _, ok := x.(string); !ok {
-					return false
-				}
-			}
-			return true
-		}
-	}
-	_, ok := v.(string)
-	return ok
+	return e.JSON(http.StatusOK, viewOf(e.App, g))
 }

@@ -1229,6 +1229,10 @@ const (
 	// registered at, for a route that admits those pages alone.
 	IAMAppOrigins = "iam_app_origins"
 
+	// IAMStanding answers what a subject is in the caller's org now: whether
+	// still a member who may sign in, and with what role.
+	IAMStanding = "iam_standing"
+
 	// IAMRunner is the credential one CI job's runner signs in to the Factory with, signed
 	// for the caller's org as the runner starts and good for the job's life. The org is
 	// the caller's: an input names none.
@@ -2859,6 +2863,16 @@ type Linked struct {
 
 // AppOriginsIn asks for the CALLER's org: the org is the plane identity's.
 type AppOriginsIn struct{}
+
+// MemberStanding is what one subject is in the CALLER's org now.
+type MemberStanding struct {
+	// Member says IAM holds them, lets them sign in, and counts them in the org.
+	Member bool `json:"member"`
+	// Role is owner, admin or member.
+	Role  string `json:"role"`
+	Email string `json:"email"`
+	Name  string `json:"name"`
+}
 
 // AppOrigins are the web origins an org's applications are registered at.
 type AppOrigins struct {

@@ -46,6 +46,7 @@ var SQLStores = map[string]string{
 	"automations":        "auto",
 	"base":               "base",
 	"base-aux":           "base",
+	"base_link_index":    "base",
 	"benchmark":          "science",
 	"campaign":           "campaign",
 	"captable":           "captable",

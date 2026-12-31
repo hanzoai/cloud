@@ -290,6 +290,7 @@ func Use(app cloud.Router, deps cloud.Deps) error {
 	exposeSubject()
 	exposeOrg()
 	exposeOrigins()
+	exposeStanding()
 	exposeGitHub()
 	exposeSelf()
 	exposeVoided()

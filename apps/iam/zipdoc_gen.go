@@ -178,6 +178,13 @@ func init() {
 			"Self.row": "Row is the row's `<owner>/<name>`, the subject an API key of theirs\npresented, and what a record they made with one was keyed on before records\nwere keyed on ID. It is matched to carry such a record across (Is) and is\nnever written: IAM deletes a row outright, which frees its name for whoever\nsigns up next. Empty when it could not be read.",
 		},
 	})
+	zip.Describe("hanzo.ai/cloud/apps/iam POST /iam/standing", zip.Doc{
+		Description: "Answers for the caller's org alone, from the same memberships a token\nis minted with. Nobody held, deleted, barred from sign-in or outside the org is\na member.",
+		Fields: map[string]string{
+			"MemberStanding.member": "Member says IAM holds them, lets them sign in, and counts them in the org.",
+			"MemberStanding.role":   "Role is owner, admin or member.",
+		},
+	})
 	zip.Describe("hanzo.ai/cloud/apps/iam POST /iam/subject", zip.Doc{
 		Description: "Answers whether IAM holds a live record for in.Subject and whether it\nforbids that subject sign-in. No record, or a deleted one, is Held false. The\nplatform alone may ask: a subject is an argument here, so an org-scoped caller\ncould otherwise test anyone's.",
 		Fields: map[string]string{

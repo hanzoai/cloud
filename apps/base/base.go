@@ -25,7 +25,6 @@ import (
 	"hanzo.ai/base/core"
 	"hanzo.ai/cloud/apps/sites"
 	"hanzo.ai/cloud/sdk"
-	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/coord"
 	"hanzo.ai/cloud/sdk/locus"
 	"hanzo.ai/cloud/sdk/principal"
@@ -79,10 +78,8 @@ type subsystem struct {
 	platformErr     error
 	platformReady   chan struct{}
 	platformDone    chan struct{}
-	// audit takes every use of a link, and origins says which pages may make one
-	// (link.go).
-	audit   *audit.Recorder
-	origins func(ctx context.Context, org string) []string
+	// links is what using a link asks of the deployment (linkuse.go).
+	links *links
 }
 
 // mounted is the active subsystem (nil until Mount succeeds with the embed on).
@@ -214,6 +211,10 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 	// So the org still comes from the validated principal, for both, because there
 	// is one handler and one prefix.
 	p := newPool(root, deps, log)
+	index, err := openLinkIndex(cloud.DataDir())
+	if err != nil {
+		return nil, fmt.Errorf("base.Use:  %w", err)
+	}
 	busCtx, stopBus := context.WithCancel(context.Background())
 	p.changes = newChanges(busCtx, log, capture)
 	// The "sweep" policy moves the Bases still files in the background.
@@ -223,9 +224,8 @@ func use(app cloud.Router, deps cloud.Deps, co *coord.Coord, selfURL string) (*s
 		pool:          p,
 		stopBus:       stopBus,
 		realtime:      newRealtimeRouter(co, p, selfURL),
-		audit:         deps.Audit,
-		origins:       linkOrigins,
 		grants:        newRealtimeGrantAuthority(deps, co),
+		links:         newLinks(index, deps.Audit, cloud.NewMeter(deps, "base")),
 		platformReady: make(chan struct{}),
 		platformDone:  make(chan struct{}),
 	}
@@ -551,6 +551,9 @@ func (s *subsystem) shutdown() error {
 		s.stopBus()
 	}
 	s.realtime.stop()
+	if s.links != nil {
+		_ = s.links.index.Close()
+	}
 	if s.platformDone != nil {
 		<-s.platformDone
 	}

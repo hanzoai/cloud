@@ -38,6 +38,7 @@ var Ops = []string{
 	client.IAMRunner,
 	client.IAMSeats,
 	iam.IAMSelf,
+	client.IAMStanding,
 	client.IAMSubject,
 	iam.IAMVoided,
 }
@@ -159,6 +160,13 @@ func IAMSeats(ctx context.Context) (*client.Seats, error) {
 // Calls iam.IAMSelf on iam over the peer plane.
 func IAMSelf(ctx context.Context) (*iam.Self, error) {
 	return plane.Call[struct{}, iam.Self](ctx, App, iam.IAMSelf, &struct{}{})
+}
+
+// IAMStanding whether a subject is still a member of the caller's org, and with what role.
+//
+// Calls client.IAMStanding on iam over the peer plane.
+func IAMStanding(ctx context.Context, in *client.SubjectIn) (*client.MemberStanding, error) {
+	return plane.Call[client.SubjectIn, client.MemberStanding](ctx, App, client.IAMStanding, in)
 }
 
 // IAMSubject one subject as IAM holds it: whether it is held, and whether it is forbidden sign-in.

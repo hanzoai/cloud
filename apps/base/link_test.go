@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +17,7 @@ import (
 	"time"
 
 	"hanzo.ai/base/core"
+	"hanzo.ai/cloud/client"
 	"hanzo.ai/cloud/sdk"
 	"hanzo.ai/cloud/sdk/audit"
 	"hanzo.ai/cloud/sdk/mint"
@@ -23,14 +27,24 @@ import (
 
 const shopPage = "https://portal.acme.example"
 
-// links is one deployment with two orgs, a quote in each, and what was logged.
-type links struct {
+// world is one deployment with two orgs, a quote in each, and what was logged.
+type world struct {
 	t                      *testing.T
 	url                    string
 	admin, member, outside string
 	quote, other           string
 	log                    *safeBuffer
 	trail                  *audit.Recorder
+	mu                     sync.Mutex
+	people                 map[string]client.MemberStanding
+}
+
+// stands sets what IAM says of a person from now on.
+func (l *world) stands(who string, st client.MemberStanding) {
+	l.mu.Lock()
+	l.people[who] = st
+	l.mu.Unlock()
+	mounted.links.standings = remembered[client.MemberStanding]{}
 }
 
 type safeBuffer struct {
@@ -50,7 +64,7 @@ func (s *safeBuffer) String() string {
 	return s.b.String()
 }
 
-func newLinks(t *testing.T) *links {
+func newWorld(t *testing.T) *world {
 	t.Helper()
 	i := newIAM(t)
 	t.Setenv("CLOUD_BASE_EMBED", "1")
@@ -60,10 +74,10 @@ func newLinks(t *testing.T) *links {
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}
-	l := &links{t: t, log: &safeBuffer{}, trail: trail}
+	l := &world{t: t, log: &safeBuffer{}, trail: trail}
 	// Each test has its own minute: the windows are the process's.
-	linkAddresses = cloud.NewWindow("base-link-address", linkRate, time.Minute)
-	linkGrants = cloud.NewWindow("base-link-grant", linkRate, time.Minute)
+	linkAddresses = cloud.NewWindow("base-link-address", linkAddressRate, time.Minute)
+	linkGrants = cloud.NewWindow("base-link-grant", linkGrantRate, time.Minute)
 	app := zip.New(zip.Config{Logger: luxlog.NewWriter(l.log), ReadBufferSize: 32 << 10})
 	app.Use(cloud.SanitizeIdentity(cloud.BoundaryOf(&cloud.Config{IAMIssuer: i.issuer, Discovery: i.issuer + cloud.WellKnown})))
 	if err := Use(app, cloud.Deps{Discovery: i.issuer + cloud.WellKnown, Audit: trail}); err != nil {
@@ -71,11 +85,22 @@ func newLinks(t *testing.T) *links {
 	}
 	t.Cleanup(func() { _ = Shutdown(context.Background()) })
 	mounted.pool.changes = nil
-	mounted.origins = func(_ context.Context, org string) []string {
+	linkOrgs = cloud.NewWindow("base-link-org", linkOrgRate, time.Minute)
+	l.people = map[string]client.MemberStanding{
+		"acme/a":   {Member: true, Role: "admin", Email: "a@test"},
+		"acme/m":   {Member: true, Role: "member", Email: "m@test"},
+		"globex/o": {Member: true, Role: "admin", Email: "o@test"},
+	}
+	mounted.links.ask = func(_ context.Context, org, sub string) (client.MemberStanding, error) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		return l.people[org+"/"+sub], nil
+	}
+	mounted.links.pages = func(_ context.Context, org string) ([]string, error) {
 		if org == "acme" {
-			return []string{shopPage}
+			return []string{shopPage}, nil
 		}
-		return nil
+		return nil, nil
 	}
 	l.url = "http://" + listen(t, app)
 	l.admin, l.member, l.outside = i.token(t, "a", "acme", "admin"), i.token(t, "m", "acme", "member"), i.token(t, "o", "globex", "admin")
@@ -85,7 +110,7 @@ func newLinks(t *testing.T) *links {
 }
 
 // seed makes quotes: members read them, admins update them.
-func (l *links) seed(org string) string {
+func (l *world) seed(org string) string {
 	l.t.Helper()
 	app, err := mounted.pool.appFor(org)
 	if err != nil {
@@ -111,7 +136,7 @@ func (l *links) seed(org string) string {
 	return r.Id
 }
 
-func (l *links) do(method, path string, headers map[string]string, body any) (int, http.Header, map[string]any, string) {
+func (l *world) do(method, path string, headers map[string]string, body any) (int, http.Header, map[string]any, string) {
 	l.t.Helper()
 	var r io.Reader
 	if s, ok := body.(string); ok {
@@ -141,7 +166,7 @@ func (l *links) do(method, path string, headers map[string]string, body any) (in
 
 func bearer(tok string) map[string]string { return map[string]string{"Authorization": "Bearer " + tok} }
 
-func (l *links) body(write []string, extra map[string]any) map[string]any {
+func (l *world) body(write []string, extra map[string]any) map[string]any {
 	in := map[string]any{"collection": "quotes", "record": l.quote, "read": []string{"title", "accepted", "seats"},
 		"write": write, "expires": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
 	for k, v := range extra {
@@ -151,7 +176,7 @@ func (l *links) body(write []string, extra map[string]any) map[string]any {
 }
 
 // make creates a grant as the admin and answers its id and token.
-func (l *links) make(write []string, extra map[string]any) (string, string) {
+func (l *world) make(write []string, extra map[string]any) (string, string) {
 	l.t.Helper()
 	code, _, out, raw := l.do(http.MethodPost, "/v1/base/link", bearer(l.admin), l.body(write, extra))
 	if code != http.StatusOK {
@@ -160,7 +185,7 @@ func (l *links) make(write []string, extra map[string]any) (string, string) {
 	return out["id"].(string), out["token"].(string)
 }
 
-func (l *links) use(method, id, token string, body any) (int, string) {
+func (l *world) use(method, id, token string, body any) (int, string) {
 	l.t.Helper()
 	// The holder as the proxy in front of Cloud names them.
 	code, _, _, raw := l.do(method, "/v1/base/link/acme/"+id, map[string]string{linkHeader: token, "X-Forwarded-For": "203.0.113.9"}, body)
@@ -168,7 +193,7 @@ func (l *links) use(method, id, token string, body any) (int, string) {
 }
 
 func TestALinkReadsAndWritesItsFieldsOfItsRecord(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	id, token := l.make([]string{"accepted"}, map[string]any{"maxWrites": 1})
 	if len(token) != 43 {
 		t.Fatalf("the token is 256 bits, got %d characters", len(token))
@@ -210,7 +235,7 @@ func TestALinkReadsAndWritesItsFieldsOfItsRecord(t *testing.T) {
 }
 
 func TestEveryRefusalOfAHolderLooksTheSame(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	id, token := l.make(nil, nil)
 	second, others := l.make(nil, nil)
 	_, want := l.use(http.MethodGet, "nosuchgrant0000", token, nil)
@@ -230,11 +255,11 @@ func TestEveryRefusalOfAHolderLooksTheSame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if g.GetString("hash") == token || g.GetString("hash") != mint.Hash(token) {
-		t.Fatal("the token itself is kept")
+	h, err := mounted.links.index.get(context.Background(), "acme", id)
+	if err != nil || h.hash != mint.Hash(token) || strings.Contains(fmt.Sprint(g.FieldsData()), token) {
+		t.Fatalf("the token itself is kept, or its hash is not: %v", err)
 	}
-	g.Set("expires", time.Now().Add(-time.Second))
-	if err := app.Save(g); err != nil {
+	if _, err := mounted.links.index.db.Exec(`UPDATE base_links SET expires = $1 WHERE id = $2`, time.Now().Add(-time.Second).Unix(), id); err != nil {
 		t.Fatal(err)
 	}
 	refused("expired", id, token)
@@ -256,13 +281,13 @@ func TestEveryRefusalOfAHolderLooksTheSame(t *testing.T) {
 			t.Errorf("%s: %d %s", org, code, raw)
 		}
 	}
-	if mounted.pool.exists("nobody-org") {
+	if _, err := os.Stat(filepath.Join(mounted.pool.dir, tenantSegment("nobody-org"))); err == nil {
 		t.Fatal("a signed-out request made an org's Base")
 	}
 }
 
 func TestOnlyWhoAnswersForTheRecordMakesALink(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	for what, c := range map[string]struct {
 		who  string
 		body map[string]any
@@ -317,7 +342,7 @@ func TestOnlyWhoAnswersForTheRecordMakesALink(t *testing.T) {
 // A link never does more than its maker: the update rule is asked again with
 // what the holder writes.
 func TestAWriteTheMakersRuleRefusesIsRefused(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	app, _ := mounted.pool.appFor("acme")
 	c, _ := app.FindCollectionByNameOrId("quotes")
 	rule := `@request.auth.role = "admin" && @request.body.seats:isset = false`
@@ -335,23 +360,25 @@ func TestAWriteTheMakersRuleRefusesIsRefused(t *testing.T) {
 }
 
 func TestALinkIsForTheOrgsOwnPages(t *testing.T) {
-	l := newLinks(t)
-	id, token := l.make(nil, nil)
+	l := newWorld(t)
+	id, token := l.make([]string{"accepted"}, nil)
 	at := "/v1/base/link/acme/" + id
-	for origin, want := range map[string]string{shopPage: shopPage, "https://evil.example": ""} {
-		_, h, _, _ := l.do(http.MethodOptions, at, map[string]string{"Origin": origin, "Access-Control-Request-Method": "GET"}, nil)
-		if got := h.Get("Access-Control-Allow-Origin"); got != want {
-			t.Errorf("preflight from %s: %q", origin, got)
-		}
-		_, h, _, _ = l.do(http.MethodGet, at, map[string]string{"Origin": origin, linkHeader: token}, nil)
-		if got := h.Get("Access-Control-Allow-Origin"); got != want {
-			t.Errorf("read from %s: %q", origin, got)
-		}
+	page := func(origin string) map[string]string {
+		return map[string]string{"Origin": origin, linkHeader: token, "X-Forwarded-For": "203.0.113.9"}
+	}
+	if code, _, out, raw := l.do(http.MethodGet, at, page(shopPage), nil); code != http.StatusOK || out["title"] == nil {
+		t.Fatalf("the org's own page: %d %s", code, raw)
+	}
+	if code, _, _, raw := l.do(http.MethodPatch, at, page("https://evil.example"), `{"accepted":true}`); code != http.StatusNotFound || strings.Contains(raw, "Roof") {
+		t.Fatalf("another page's write: %d %s", code, raw)
+	}
+	if _, raw := l.use(http.MethodGet, id, token, nil); !strings.Contains(raw, `"accepted":false`) {
+		t.Fatalf("another page wrote the record: %s", raw)
 	}
 }
 
 func TestATokenIsInNoLogAndNoAuditRecord(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	id, token := l.make([]string{"accepted"}, nil)
 	for _, u := range []struct {
 		method, token, body string
@@ -371,7 +398,7 @@ func TestATokenIsInNoLogAndNoAuditRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	trail, _ := json.Marshal(rows)
-	for _, want := range []string{"base.link.read", "base.link.write", "denied", "link:" + id, "203.0.113.9"} {
+	for _, want := range []string{"base.link.read", "base.link.write", "link:" + id, "203.0.113.9"} {
 		if !strings.Contains(string(trail), want) {
 			t.Errorf("the trail does not say %q: %s", want, trail)
 		}
@@ -382,14 +409,153 @@ func TestATokenIsInNoLogAndNoAuditRecord(t *testing.T) {
 }
 
 func TestALinkIsRateLimited(t *testing.T) {
-	l := newLinks(t)
+	l := newWorld(t)
 	id, token := l.make(nil, nil)
 	var codes []int
-	for range linkRate + 5 {
+	for range linkAddressRate + 5 {
 		code, _ := l.use(http.MethodGet, id, token, nil)
 		codes = append(codes, code)
 	}
 	if !slices.Contains(codes, http.StatusTooManyRequests) {
 		t.Fatalf("never limited after %s requests", strconv.Itoa(len(codes)))
+	}
+}
+
+// answer is everything a signed-out caller can see of one, but the request's own id.
+func (l *world) answer(method, org, id, token, from string) string {
+	l.t.Helper()
+	headers := map[string]string{"Origin": shopPage, "X-Forwarded-For": from, "Access-Control-Request-Method": "PATCH"}
+	if token != "" {
+		headers[linkHeader] = token
+	}
+	var body any
+	if method == http.MethodPatch {
+		body = `{"accepted":true}`
+	}
+	code, h, _, raw := l.do(method, "/v1/base/link/"+org+"/"+id, headers, body)
+	for _, own := range []string{"Date", "X-Request-Id", "Traceparent", "Tracestate", "X-Trace-Id", "Link"} { // Link names the address asked for
+		h.Del(own)
+	}
+	return fmt.Sprintf("%d %v %s", code, h, raw)
+}
+
+func TestNothingTellsWhichRefusalItWas(t *testing.T) {
+	l := newWorld(t)
+	id, token := l.make([]string{"accepted"}, nil)
+	expired, old := l.make(nil, nil)
+	if _, err := mounted.links.index.db.Exec(`UPDATE base_links SET expires = 1 WHERE id = $1`, expired); err != nil {
+		t.Fatal(err)
+	}
+	revoked, gone := l.make(nil, nil)
+	l.do(http.MethodDelete, "/v1/base/link/"+revoked, bearer(l.admin), nil)
+	if err := mounted.pool.closeAll(); err != nil {
+		t.Fatal(err)
+	}
+	before, _, _ := l.trail.Query(context.Background(), audit.Filter{Limit: 1000})
+	n := 0
+	from := func() string { n++; return "198.51.100." + strconv.Itoa(n) }
+	for _, method := range []string{http.MethodGet, http.MethodPatch, http.MethodOptions} {
+		want := l.answer(method, "nobody-org", "nosuchgrant0000", token, from())
+		for what, c := range map[string][3]string{
+			"unknown grant": {"acme", "nosuchgrant0000", token},
+			"wrong token":   {"acme", id, strings.Repeat("A", 43)},
+			"no token":      {"acme", id, ""},
+			"expired":       {"acme", expired, old},
+			"revoked":       {"acme", revoked, gone},
+			"an unsafe org": {"a%20b..", id, token},
+		} {
+			if got := l.answer(method, c[0], c[1], c[2], from()); got != want {
+				t.Errorf("%s %s answered\n %s\nwant\n %s", method, what, got, want)
+			}
+		}
+	}
+	// Junk opens no org, writes no trail and is only counted.
+	mounted.pool.mu.Lock()
+	open := len(mounted.pool.m)
+	mounted.pool.mu.Unlock()
+	after, _, _ := l.trail.Query(context.Background(), audit.Filter{Limit: 1000})
+	if open != 0 || len(after) != len(before) || mounted.links.refused.Load() == 0 {
+		t.Fatalf("junk opened %d Bases, wrote %d rows, counted %d", open, len(after)-len(before), mounted.links.refused.Load())
+	}
+	// And it spends nothing of the link's or the org's: the holder still works.
+	for range linkGrantRate + 5 {
+		l.answer(http.MethodGet, "acme", id, "wrong", from())
+	}
+	if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusOK {
+		t.Fatalf("junk locked the holder out: %d %s", code, raw)
+	}
+}
+
+func TestOneOrgsLinksDoNotSpendAnothers(t *testing.T) {
+	l := newWorld(t)
+	id, token := l.make(nil, nil)
+	for range linkOrgRate {
+		linkOrgs.Take("globex")
+	}
+	if linkOrgs.Take("globex") {
+		t.Fatal("an org has no cap")
+	}
+	if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusOK {
+		t.Fatalf("another org's cap held this one back: %d %s", code, raw)
+	}
+	for range linkOrgRate {
+		linkOrgs.Take("acme")
+	}
+	if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusTooManyRequests {
+		t.Fatalf("the org's cap: %d %s", code, raw)
+	}
+}
+
+func TestAGrantFollowsItsFieldsNotTheirNames(t *testing.T) {
+	l := newWorld(t)
+	id, token := l.make([]string{"accepted"}, map[string]any{"read": []string{"title"}})
+	app, _ := mounted.pool.appFor("acme")
+	c, _ := app.FindCollectionByNameOrId("quotes")
+	c.Fields.GetByName("title").SetName("heading")
+	c.Fields.GetByName("margin").SetName("title")
+	c.Fields.GetByName("accepted").SetName("agreed")
+	c.Fields.Add(&core.BoolField{Name: "accepted"})
+	if err := app.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	code, raw := l.use(http.MethodGet, id, token, nil)
+	if code != http.StatusOK || strings.Contains(raw, "41%") || !strings.Contains(raw, `"heading":"Roof at acme"`) {
+		t.Fatalf("after a rename: %d %s", code, raw)
+	}
+	if code, raw := l.use(http.MethodPatch, id, token, `{"accepted":true}`); code != http.StatusBadRequest {
+		t.Fatalf("a new field with an old name was written: %d %s", code, raw)
+	}
+	if code, raw := l.use(http.MethodPatch, id, token, `{"agreed":true}`); code != http.StatusOK {
+		t.Fatalf("the granted field under its new name: %d %s", code, raw)
+	}
+}
+
+func TestALinkStopsWhenItsMakerNoLongerCouldMakeIt(t *testing.T) {
+	l := newWorld(t)
+	id, token := l.make(nil, nil)
+	for what, st := range map[string]client.MemberStanding{
+		"left, or barred from sign-in":  {},
+		"demoted below the update rule": {Member: true, Role: "member", Email: "a@test"},
+	} {
+		l.stands("acme/a", st)
+		if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusNotFound {
+			t.Errorf("%s: %d %s", what, code, raw)
+		}
+	}
+	l.stands("acme/a", client.MemberStanding{Member: true, Role: "admin", Email: "a@test"})
+	if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusOK {
+		t.Fatalf("restored: %d %s", code, raw)
+	}
+	// The rules see the maker as they are now, not as they were.
+	app, _ := mounted.pool.appFor("acme")
+	c, _ := app.FindCollectionByNameOrId("quotes")
+	rule := `@request.auth.email != "a@suspended.test"`
+	c.ViewRule, c.UpdateRule = &rule, &rule
+	if err := app.Save(c); err != nil {
+		t.Fatal(err)
+	}
+	l.stands("acme/a", client.MemberStanding{Member: true, Role: "admin", Email: "a@suspended.test"})
+	if code, raw := l.use(http.MethodGet, id, token, nil); code != http.StatusNotFound {
+		t.Fatalf("a rule on the maker's address as it is now: %d %s", code, raw)
 	}
 }
