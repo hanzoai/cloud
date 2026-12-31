@@ -3,10 +3,13 @@
 package plane
 
 import (
+	"bufio"
 	"crypto/tls"
 	"encoding/binary"
+	"io"
 	"log"
 	"net"
+	"strings"
 	"sync"
 
 	"github.com/valyala/fasthttp"
@@ -43,6 +46,78 @@ var (
 	}
 	zapStreamEndFrame = zaphttp.MarshalEnd(nil)
 )
+
+func (s *nativePQZAPServer) dispatchHTTP(ctx *fasthttp.RequestCtx) {
+	if routeHandler := lookupZAPRoute(string(ctx.Method()), string(ctx.Path())); routeHandler != nil {
+		routeHandler(ctx)
+		return
+	}
+	if s.handler != nil {
+		s.handler(ctx)
+		return
+	}
+	ctx.SetStatusCode(fasthttp.StatusNotFound)
+}
+
+// isTransitionZapHTTPRequest reports whether frame is an empty-ALPN legacy
+// zap-proto.io/http FrameRequest (0x01) rather than an o11y SpanBatch (msgType 1)
+// or native Binary PQ ZAP OpRequest (0x82).
+func isTransitionZapHTTPRequest(frame []byte) bool {
+	if len(frame) < zaplib.HeaderSize+48 {
+		return false
+	}
+	if string(frame[0:4]) != "ZAP\x00" {
+		return false
+	}
+	if binary.LittleEndian.Uint16(frame[6:8])>>8 != zaphttp.FrameRequest {
+		return false
+	}
+	rootOff := int(binary.LittleEndian.Uint32(frame[8:12]))
+	msgSize := int(binary.LittleEndian.Uint32(frame[12:16]))
+	if rootOff < zaplib.HeaderSize || msgSize > len(frame) || rootOff+48 > msgSize {
+		return false
+	}
+	var probe fasthttp.Request
+	if err := zaphttp.UnmarshalRequest(frame, &probe); err != nil {
+		return false
+	}
+	method := probe.Header.Method()
+	uri := probe.RequestURI()
+	if len(method) == 0 || len(uri) == 0 {
+		return false
+	}
+	for _, c := range method {
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-' || c == '_') {
+			return false
+		}
+	}
+	return uri[0] == '/' || strings.HasPrefix(string(uri), "http://") || strings.HasPrefix(string(uri), "https://") || string(uri) == "*"
+}
+
+// serveTransitionZapHTTPConn serves a Strict Pure-PQ mTLS 1.3 connection that
+// opened with empty ALPN and sent a legacy zap-proto.io/http FrameRequest
+// (e.g. edge egress kms/iam/jwks clients during transition), rewinding firstFrame
+// into zaphttp.Server and blocking until the session closes.
+func (s *nativePQZAPServer) serveTransitionZapHTTPConn(tc *tls.Conn, br *bufio.Reader, firstFrame []byte) {
+	wire := make([]byte, 4+len(firstFrame))
+	binary.BigEndian.PutUint32(wire[:4], uint32(len(firstFrame)))
+	copy(wire[4:], firstFrame)
+
+	done := make(chan struct{})
+	var closeOnce sync.Once
+	wrapped := &closeHookConn{
+		Conn: &rewindConn{
+			Conn:   tc,
+			prefix: wire,
+			rest:   br,
+		},
+		onClose: func() { closeOnce.Do(func() { close(done) }) },
+	}
+	oneLn := newOneConnListener(wrapped)
+	httpSrv := &zaphttp.Server{Handler: s.dispatchHTTP}
+	_ = httpSrv.Serve(oneLn)
+	<-done
+}
 
 // handleTransitionStreamConn serves a Strict Pure-PQ mTLS 1.3 connection that
 // negotiated ALPN "zap-stream/1" (legacy edge:v1.1.25 during zero-downtime
@@ -116,7 +191,7 @@ func (s *nativePQZAPServer) serveTransitionStream(peer net.Conn, method uint32, 
 				log.Printf("plane zap-stream transition: handler panic on %s %s: %v", ctx.Method(), ctx.RequestURI(), r)
 			}
 		}()
-		s.handler(ctx)
+		s.dispatchHTTP(ctx)
 	}()
 
 	if ctx.Response.IsBodyStream() {
@@ -252,4 +327,22 @@ func (c *closeHookConn) Close() error {
 		c.onClose()
 	}
 	return err
+}
+
+type rewindConn struct {
+	net.Conn
+	prefix []byte
+	rest   io.Reader
+}
+
+func (c *rewindConn) Read(p []byte) (int, error) {
+	if len(c.prefix) > 0 {
+		n := copy(p, c.prefix)
+		c.prefix = c.prefix[n:]
+		if len(c.prefix) == 0 {
+			c.prefix = nil
+		}
+		return n, nil
+	}
+	return c.rest.Read(p)
 }

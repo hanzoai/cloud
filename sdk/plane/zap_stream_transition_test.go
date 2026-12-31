@@ -4,9 +4,14 @@ package plane
 
 import (
 	"bufio"
+	"context"
 	"crypto/tls"
+	"fmt"
+	"io"
 	"net"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/valyala/fasthttp"
 	zaplib "lux.network/zap"
@@ -21,6 +26,15 @@ func TestNativePQZAPServer_TransitionALPNAndNative0x82Coexist(t *testing.T) {
 	t.Setenv(envZAPTLSCA, caFile)
 
 	handler := func(ctx *fasthttp.RequestCtx) {
+		if string(ctx.Path()) == "/v1/stream" {
+			ctx.SetStatusCode(fasthttp.StatusOK)
+			ctx.SetContentType("text/event-stream")
+			ctx.SetBodyStreamWriter(func(w *bufio.Writer) {
+				_, _ = fmt.Fprint(w, "data: ok\n\n")
+				_ = w.Flush()
+			})
+			return
+		}
 		ctx.SetStatusCode(fasthttp.StatusOK)
 		ctx.SetContentType("application/json")
 		_, _ = ctx.WriteString(`{"ok":true,"path":"` + string(ctx.Path()) + `"}`)
@@ -111,5 +125,99 @@ func TestNativePQZAPServer_TransitionALPNAndNative0x82Coexist(t *testing.T) {
 	}
 	if fResp.StatusCode() != 200 || string(fResp.Body()) != `{"ok":true,"path":"/v1/health"}` {
 		t.Fatalf("zap-stream/1 got status=%d body=%q", fResp.StatusCode(), string(fResp.Body()))
+	}
+
+	// 3. Empty-ALPN legacy zaphttp.Transport client (edge egress kms/iam/jwks).
+	// Also keep an o11y SpanBatch handler registered on msgType=1 to prove
+	// HTTP FrameRequest (0x01) is distinguished accurately from SpanBatch (1).
+	var spanHandlerCalled atomic.Bool
+	RegisterZAPHandler(1, func(_ context.Context, _ ZAPMsgContext, _ *zaplib.Message) (*zaplib.Message, error) {
+		spanHandlerCalled.Store(true)
+		return nil, nil
+	})
+	t.Cleanup(func() { RegisterZAPHandler(1, nil) })
+
+	legacyTLS := zaptransport.PurePQTLSConfig(&tls.Config{
+		Certificates: []tls.Certificate{cliPair},
+		RootCAs:      caPool,
+		ServerName:   "127.0.0.1",
+		MinVersion:   tls.VersionTLS13,
+		NextProtos:   nil,
+	})
+	tr := zaphttp.Dial("tcp", ln.Addr().String())
+	tr.SetDialContext(func(ctx context.Context, network, address string) (net.Conn, error) {
+		return (&tls.Dialer{Config: legacyTLS}).DialContext(ctx, network, address)
+	})
+
+	for _, path := range []string{"/v1/iam/.well-known/jwks", "/v1/kms/secrets/hanzo/prod"} {
+		lReq := fasthttp.AcquireRequest()
+		lResp := fasthttp.AcquireResponse()
+		lReq.Header.SetMethod(fasthttp.MethodGet)
+		lReq.SetRequestURI("http://cloud.zt:9653" + path)
+		if err := tr.Do(lReq, lResp); err != nil {
+			fasthttp.ReleaseRequest(lReq)
+			fasthttp.ReleaseResponse(lResp)
+			t.Fatalf("legacy zaphttp Do(%s): %v", path, err)
+		}
+		gotStatus := lResp.StatusCode()
+		gotBody := string(lResp.Body())
+		fasthttp.ReleaseRequest(lReq)
+		fasthttp.ReleaseResponse(lResp)
+		wantBody := `{"ok":true,"path":"` + path + `"}`
+		if gotStatus != 200 || gotBody != wantBody {
+			t.Fatalf("legacy zaphttp(%s) = (%d, %q), want (200, %q)", path, gotStatus, gotBody, wantBody)
+		}
+	}
+
+	// Verify streaming response over empty-ALPN legacy zaphttp.Transport.
+	sReq := fasthttp.AcquireRequest()
+	sResp := fasthttp.AcquireResponse()
+	sReq.Header.SetMethod(fasthttp.MethodGet)
+	sReq.SetRequestURI("http://cloud.zt:9653/v1/stream")
+	if err := tr.Do(sReq, sResp); err != nil {
+		fasthttp.ReleaseRequest(sReq)
+		fasthttp.ReleaseResponse(sResp)
+		t.Fatalf("legacy zaphttp Do(/v1/stream): %v", err)
+	}
+	streamBytes, err := io.ReadAll(sResp.BodyStream())
+	fasthttp.ReleaseRequest(sReq)
+	fasthttp.ReleaseResponse(sResp)
+	if err != nil || string(streamBytes) != "data: ok\n\n" {
+		t.Fatalf("legacy zaphttp stream = (%q, %v), want %q", string(streamBytes), err, "data: ok\n\n")
+	}
+
+	// Verify registered ZAP handler on msgType=1 still works via lux.network/zap Node.
+	node := zaplib.NewNode(zaplib.NodeConfig{
+		NodeID:      "transition-o11y-span",
+		ServiceType: "_o11y._tcp",
+		Port:        0,
+		NoDiscovery: true,
+		TLS:         legacyTLS,
+	})
+	if err := node.Start(); err != nil {
+		t.Fatalf("node.Start: %v", err)
+	}
+	defer node.Stop()
+	peerID, err := node.ConnectDirectID(ln.Addr().String())
+	if err != nil {
+		t.Fatalf("node.ConnectDirectID: %v", err)
+	}
+	b := zaplib.NewBuilder(64)
+	ob := b.StartObject(16)
+	ob.SetBytes(0, []byte(`{"spans":[]}`))
+	ob.FinishAsRoot()
+	spanMsg, err := zaplib.Parse(b.FinishWithFlags(1 << 8))
+	if err != nil {
+		t.Fatalf("zap.Parse: %v", err)
+	}
+	if err := node.Send(context.Background(), peerID, spanMsg); err != nil {
+		t.Fatalf("node.Send(1): %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) && !spanHandlerCalled.Load() {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !spanHandlerCalled.Load() {
+		t.Fatalf("msgType=1 ZAP handler was not invoked for o11y SpanBatch")
 	}
 }

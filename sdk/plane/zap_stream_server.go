@@ -266,12 +266,20 @@ func (s *nativePQZAPServer) handleConn(raw net.Conn, tlsCfg *tls.Config) {
 		return
 	}
 
+	firstFrame := true
 	var rbuf, wbuf []byte
 
 	for {
 		rbuf, err = readNativeZAPFrameInto(br, rbuf, maxNativeZAPFrame)
 		if err != nil {
 			return
+		}
+		if firstFrame {
+			firstFrame = false
+			if isTransitionZapHTTPRequest(rbuf) {
+				s.serveTransitionZapHTTPConn(tc, br, rbuf)
+				return
+			}
 		}
 		msg, err := zaplib.Parse(rbuf)
 		if err != nil {
@@ -466,11 +474,7 @@ func (s *nativePQZAPServer) serveOp(w io.Writer, peer net.Conn, opReq nativeOpRe
 				log.Printf("plane native-pq-zap: handler panic on %s %s: %v", ctx.Method(), ctx.RequestURI(), r)
 			}
 		}()
-		if routeHandler := lookupZAPRoute(string(ctx.Method()), string(ctx.Path())); routeHandler != nil {
-			routeHandler(ctx)
-		} else {
-			s.handler(ctx)
-		}
+		s.dispatchHTTP(ctx)
 	}()
 
 	hdrs := collectFastHTTPRespHeaders(&ctx.Response.Header)
