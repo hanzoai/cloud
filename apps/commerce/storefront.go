@@ -618,7 +618,7 @@ type StoreLocalesOut struct {
 
 // StorePaymentProvider is a payment provider advertised to the storefront checkout.
 type StorePaymentProvider struct {
-	// ID is the provider identifier (e.g. "pp_system_default").
+	// ID is the provider identifier (e.g. "pp_stripe_stripe").
 	ID string `json:"id"`
 	// IsEnabled reports whether this payment provider is active for the storefront.
 	IsEnabled bool `json:"is_enabled"`
@@ -1186,8 +1186,7 @@ func (storefrontOps) paymentProviders(ctx context.Context, _ *StoreEmptyQuery) (
 		return nil, err
 	}
 	if !found {
-		providers := []StorePaymentProvider{{ID: "pp_system_default", IsEnabled: true}}
-		return &StorePaymentProvidersOut{PaymentProviders: providers, Count: len(providers)}, nil
+		return &StorePaymentProvidersOut{PaymentProviders: []StorePaymentProvider{}}, nil
 	}
 	raw, err := commercestore.StorefrontPaymentProviders(ctx, org)
 	if err != nil {

@@ -482,7 +482,7 @@ func init() {
 	zip.Describe("hanzo.ai/cloud/apps/commerce GET /v1/commerce/store/payment-providers", zip.Doc{
 		Description: "Lists the payment providers enabled for the authenticated organization's storefront.\n\nStrictly read-only and exposes only provider identifiers and enabled flags (never secrets\nor credentials). Requires an Admin, Published (x-publishable-api-key) or ReadStore credential.",
 		Fields: map[string]string{
-			"StorePaymentProvider.id":                    "ID is the provider identifier (e.g. \"pp_system_default\").",
+			"StorePaymentProvider.id":                    "ID is the provider identifier (e.g. \"pp_stripe_stripe\").",
 			"StorePaymentProvider.is_enabled":            "IsEnabled reports whether this payment provider is active for the storefront.",
 			"StorePaymentProvidersOut.count":             "Count is the number of entries in PaymentProviders.",
 			"StorePaymentProvidersOut.payment_providers": "PaymentProviders is the list of storefront payment providers.",

@@ -301,23 +301,50 @@ func init() {
 		"POST /v1/commerce/store/payment-collections/{paycolid}/payment-sessions",
 		"POST /v1/commerce/store/token",
 		"POST /v1/commerce/store/{storeid}",
-		"POST /v1/commerce/store/{storeid}/authorize",
-		"POST /v1/commerce/store/{storeid}/authorize/{orderid}",
-		"POST /v1/commerce/store/{storeid}/capture/{orderid}",
-		"POST /v1/commerce/store/{storeid}/charge",
-		"POST /v1/commerce/store/{storeid}/checkout/authorize",
-		"POST /v1/commerce/store/{storeid}/checkout/authorize/{orderid}",
-		"POST /v1/commerce/store/{storeid}/checkout/capture/{orderid}",
-		"POST /v1/commerce/store/{storeid}/checkout/charge",
-		"POST /v1/commerce/store/{storeid}/checkout/paypal/cancel/{payKey}",
-		"POST /v1/commerce/store/{storeid}/checkout/paypal/confirm/{payKey}",
-		"POST /v1/commerce/store/{storeid}/checkout/paypal/pay",
 		"POST /v1/commerce/store/{storeid}/listing/{key}",
-		"POST /v1/commerce/store/{storeid}/paypal/cancel/{payKey}",
-		"POST /v1/commerce/store/{storeid}/paypal/confirm/{payKey}",
-		"POST /v1/commerce/store/{storeid}/paypal/pay",
 		"PUT /v1/commerce/store/{storeid}",
 		"PUT /v1/commerce/store/{storeid}/listing/{key}",
+	)
+
+	// The content pages, the connected shop, the checkout session and the shopper's
+	// own reads (pageapi, sourceapi, commercestore).
+	add(typingOwed, "the connected shop, content pages and shopper reads. "+moduleHandler,
+		"DELETE /v1/commerce/page/{pageid}",
+		"DELETE /v1/commerce/source/sources/{sourceid}",
+		"GET /v1/commerce/page",
+		"GET /v1/commerce/page/{pageid}",
+		"GET /v1/commerce/source/shopify/app",
+		"GET /v1/commerce/source/shopify/app/app.js",
+		"GET /v1/commerce/source/shopify/app/overview",
+		"GET /v1/commerce/source/shopify/app/view.js",
+		"GET /v1/commerce/source/shopify/callback",
+		"GET /v1/commerce/source/sources",
+		"GET /v1/commerce/source/sources/{sourceid}",
+		"GET /v1/commerce/store/customers/me",
+		"GET /v1/commerce/store/orders",
+		"GET /v1/commerce/store/orders/{orderid}",
+		"PATCH /v1/commerce/page/{pageid}",
+		"PATCH /v1/commerce/source/sources/{sourceid}",
+		"POST /v1/commerce/checkout/sessions",
+		"POST /v1/commerce/page",
+		"POST /v1/commerce/page/{pageid}",
+		"POST /v1/commerce/source/publish/{kind}",
+		"POST /v1/commerce/source/shopify/callback",
+		"POST /v1/commerce/source/shopify/flow",
+		"POST /v1/commerce/source/shopify/link",
+		"POST /v1/commerce/source/shopify/pixel",
+		"POST /v1/commerce/source/shopify/session",
+		"POST /v1/commerce/source/shopify/webhook",
+		"POST /v1/commerce/source/sources",
+		"POST /v1/commerce/source/sources/{sourceid}/reconcile",
+		"POST /v1/commerce/source/woocommerce/connect",
+		"POST /v1/commerce/source/woocommerce/erase",
+		"POST /v1/commerce/source/woocommerce/export",
+		"POST /v1/commerce/source/woocommerce/ingest",
+		"POST /v1/commerce/source/woocommerce/outbound",
+		"POST /v1/commerce/source/woocommerce/sync",
+		"POST /v1/commerce/source/woocommerce/webhook",
+		"PUT /v1/commerce/page/{pageid}",
 	)
 
 	// catalogapi.AdminRoute (mount.go) — the platform-admin product CMS, minus the
@@ -624,9 +651,12 @@ func TestTheLedgersSumToTheServedSurface(t *testing.T) {
 	// storefront payment-collection/payment-session and order-tracking routes in
 	// commercestore.RouteCore (plus POST /v1/commerce/store/webhooks/stripe in
 	// untypedByDesign for raw-body Stripe signature verification).
+	// owedCeil moved 276 → 298: commerce's one way removed the 14 charge, authorize,
+	// capture and PayPal store routes, and added 36 for the connected shop
+	// (/source/*), the content pages, the checkout session and a shopper's own reads.
 	const (
 		typedFloor = 36
-		owedCeil   = 276
+		owedCeil   = 298
 	)
 	if len(typed) < typedFloor {
 		t.Errorf("typed ops fell to %d, below the floor of %d — a typed op was removed or stopped "+

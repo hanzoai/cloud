@@ -375,13 +375,14 @@ func TestStorefrontTypedRoutesHappyPath(t *testing.T) {
 		t.Fatalf("unexpected locales: err=%v out=%+v", err, locOut)
 	}
 
-	// 11. GET /v1/commerce/store/payment-providers
+	// 11. GET /v1/commerce/store/payment-providers: carbon has set up no way to take
+	// money, so it is offered none.
 	code, _, body = doStorefront(t, app, http.MethodGet, "/v1/commerce/store/payment-providers", pub, "")
 	if code != http.StatusOK {
 		t.Fatalf("GET /payment-providers: %d %s", code, body)
 	}
 	var ppOut StorePaymentProvidersOut
-	if err := json.Unmarshal(body, &ppOut); err != nil || ppOut.Count != 1 || ppOut.PaymentProviders[0].ID != "pp_system_default" {
+	if err := json.Unmarshal(body, &ppOut); err != nil || ppOut.Count != 0 {
 		t.Fatalf("unexpected payment providers: err=%v out=%+v", err, ppOut)
 	}
 

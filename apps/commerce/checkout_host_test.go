@@ -84,6 +84,7 @@ func TestCheckoutHost_CrossTenantStripeIsolationThroughMountedCloud(t *testing.T
 	secrets.Set(fakeSecretStore{
 		"orgs/acme/stripe/STRIPE_TEST_ACCESS_TOKEN":    "sk_test_acme_only",
 		"orgs/acme/stripe/STRIPE_TEST_PUBLISHABLE_KEY": "pk_test_acme_only",
+		"orgs/acme/stripe/STRIPE_TEST_WEBHOOK_SECRET":  "whsec_acme_only",
 	})
 
 	for _, mode := range []string{"test", "live"} {

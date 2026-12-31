@@ -159,7 +159,8 @@ func TestClientStorefrontLiveIntegration(t *testing.T) {
 
 	// 11. listStorePaymentProviders
 	providers, err := carbon.ListStorePaymentProviders(ctx)
-	if err != nil || providers.Count == 0 || len(providers.PaymentProviders) == 0 {
+	// Carbon has set up no way to take money, so it is offered none.
+	if err != nil || providers.Count != 0 || len(providers.PaymentProviders) != 0 {
 		t.Fatalf("ListStorePaymentProviders: err=%v out=%+v", err, providers)
 	}
 
