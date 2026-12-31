@@ -248,7 +248,7 @@ func TestCloudNamesOneArbiter(t *testing.T) {
 	if Cloud.Branch != "main" {
 		t.Errorf("the cloud sequence is numbered along one branch, got %q", Cloud.Branch)
 	}
-	if Cloud.Image != "ghcr.io/hanzo-inc/cloud" {
+	if Cloud.Image != "oci.hanzo.ai/hanzo-inc/cloud" {
 		t.Errorf("the cloud sequence names one image, got %q", Cloud.Image)
 	}
 }

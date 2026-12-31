@@ -51,7 +51,7 @@ type Arbiter struct {
 var Cloud = Arbiter{
 	Remote: "https://factory.hanzo.ai/hanzo-inc/cloud",
 	Branch: "main",
-	Image:  "ghcr.io/hanzo-inc/cloud",
+	Image:  "oci.hanzo.ai/hanzo-inc/cloud",
 }
 
 // Dev is the same repository and image read along the dev branch, whose builds
